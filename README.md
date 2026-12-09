@@ -7,9 +7,10 @@ Run:
 
 ## Client galleries
 
-Set `GALLERY_ADMIN_EMAILS` to the dashboard accounts that can publish. The Gallery tab uses
-the existing server-side R2 credentials. If the Pixora CDN points to a separate bucket,
-set `PIXORA_R2_BUCKET_NAME` and give those credentials access to it. The bucket must allow
+Set `GALLERY_ADMIN_EMAILS` to the dashboard accounts that can publish. The Gallery tab
+uses the `pixora` bucket by default. To use another client gallery bucket, set
+`PIXORA_R2_BUCKET_NAME` and make sure the gallery CDN points to that bucket. The
+existing server-side R2 credentials need read and write access to the bucket. It must allow
 `PUT` with the `Content-Type` header and `GET` from the site origin in its R2 CORS policy.
 
 In **Dashboard → Gallery → Create Project**, enter a project name and add named albums.

@@ -5,7 +5,7 @@ import { PIXORA_CONFIG } from "@/components/pixora/lib/config";
 import type { Gallery } from "@/components/pixora/lib/types";
 import { encodeWebpVariants } from "@/lib/image-variants";
 import { IMMUTABLE_CACHE } from "@/lib/media";
-import { r2, R2_CONFIG } from "@/lib/r2";
+import { r2 } from "@/lib/r2";
 import {
   albumSlug, isGalleryId, isPhotoMime, MAX_ALBUMS, MAX_PHOTO_BYTES, MAX_PROJECT_PHOTOS,
   PHOTO_FORMATS, projectSlug, type AlbumDraft, type PhotoSource, type UploadedPhoto,
@@ -17,7 +17,7 @@ export class GalleryProjectError extends Error {
   }
 }
 
-const bucket = process.env.PIXORA_R2_BUCKET_NAME ?? R2_CONFIG.bucket;
+const bucket = process.env.PIXORA_R2_BUCKET_NAME?.trim() || "pixora";
 
 function storagePrefix(project: string) {
   return `${PIXORA_CONFIG.PREFIX}/${project}/`;
