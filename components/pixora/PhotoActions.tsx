@@ -31,7 +31,7 @@ export default function PhotoActions({ photo }: { photo: Photo }) {
                 aria-label="Share"
                 onClick={async (e) => {
                     e.stopPropagation();
-                    const result = await shareLink(photo.original || photo.display, photo.name || "Photo");
+                    const result = await shareLink(photo.display, photo.name || "Photo");
                     if (result === "copied") toast("Link copied");
                 }}
             >

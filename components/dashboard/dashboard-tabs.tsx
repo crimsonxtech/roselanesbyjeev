@@ -6,6 +6,7 @@ import { Spinner } from "./spinner";
 const TABS = [
   { key: "studio", label: "Studio", href: "/dashboard" },
   { key: "portfolio", label: "Portfolio", href: "/dashboard?section=portfolio" },
+  { key: "gallery", label: "Gallery", href: "/dashboard?section=gallery" },
 ] as const;
 
 function Pending() {
@@ -13,7 +14,7 @@ function Pending() {
   return pending ? <Spinner className="h-3.5 w-3.5" /> : null;
 }
 
-export function DashboardTabs({ active }: { active: "studio" | "portfolio" }) {
+export function DashboardTabs({ active }: { active: (typeof TABS)[number]["key"] }) {
   return (
     <nav aria-label="Dashboard sections" className="mb-8 flex gap-6 border-b border-neutral-800">
       {TABS.map((tab) => {

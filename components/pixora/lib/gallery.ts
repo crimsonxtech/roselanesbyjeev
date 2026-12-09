@@ -115,7 +115,7 @@ function triggerDownload(href: string, filename: string) {
 // Downloads the full-resolution original, keeping the filename from the URL.
 export async function downloadOriginal(photo: Photo) {
     const src = photo.original || photo.display;
-    const filename = decodeURIComponent(src.split("/").pop()!.split("?")[0]);
+    const filename = photo.originalFilename ?? decodeURIComponent(src.split("/").pop()!.split("?")[0]);
 
     try {
         const response = await fetch(src);
@@ -164,9 +164,11 @@ export async function downloadZip(
 
         try {
             const res = await fetch(url);
+            if (!res.ok) throw new Error("Failed to fetch image");
             const blob = await res.blob();
             const ext = url.split(".").pop()!.split("?")[0] || "jpg";
-            zip.file(`${photo.name || "photo-" + (i + 1)}.${ext}`, blob);
+            const filename = photo.originalFilename ?? `${photo.name || "photo-" + (i + 1)}.${ext}`;
+            zip.file(zip.file(filename) ? `${i + 1}/${filename}` : filename, blob);
         } catch (err) {
             console.warn("Could not fetch for zip (likely CORS):", url, err);
         }

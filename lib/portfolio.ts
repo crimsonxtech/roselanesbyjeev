@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import sharp from "sharp";
+import { encodeWebpVariants } from "@/lib/image-variants";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
@@ -12,23 +12,6 @@ import {
 } from "@/lib/r2";
 import { IMMUTABLE_CACHE } from "@/lib/media";
 import { galleryPath } from "@/lib/portfolio-dto";
-
-/**
- * Photography-grade WebP settings.
- *
- * thumb   640px wide  q76  -> grid is ~300 css px wide on desktop (2x = 600px)
- *                             and ~190 css px on phones (3x = 570px)
- * display 2400px long q82  -> covers a 2x laptop (3024x1964) lightbox fit
- *
- * smartSubsample keeps chroma detail on edges (red fabric, jewellery, lashes)
- * that plain 4:2:0 subsampling smears. effort 6 squeezes ~5-8% more out of the
- * same quality. Embedded colour profiles (P3 / AdobeRGB) are converted to sRGB
- * so colours match in every browser.
- */
-export const GALLERY_IMAGE = {
-  thumb: { width: 640, quality: 76, effort: 5 },
-  display: { longEdge: 2400, quality: 82, effort: 6 },
-} as const;
 
 export const ALT_MAX = 80;
 export const ORIGINAL_MAX_BYTES = 60 * 1024 * 1024;
@@ -84,47 +67,9 @@ export async function buildVariants(assetId: string, originalKey: string) {
     throw new PortfolioError("Uploaded file was not found. Try again.");
   }
 
-  let thumb: Buffer;
-  let display: Buffer;
-  let width: number;
-  let height: number;
-  try {
-    const base = sharp(bytes, { failOn: "error", limitInputPixels: 400_000_000 }).rotate();
-
-    const [thumbOut, displayOut] = await Promise.all([
-      base
-        .clone()
-        .resize({ width: GALLERY_IMAGE.thumb.width, withoutEnlargement: true })
-        .sharpen({ sigma: 0.5 })
-        .webp({
-          quality: GALLERY_IMAGE.thumb.quality,
-          effort: GALLERY_IMAGE.thumb.effort,
-          smartSubsample: true,
-        })
-        .toBuffer(),
-      base
-        .clone()
-        .resize({
-          width: GALLERY_IMAGE.display.longEdge,
-          height: GALLERY_IMAGE.display.longEdge,
-          fit: "inside",
-          withoutEnlargement: true,
-        })
-        .webp({
-          quality: GALLERY_IMAGE.display.quality,
-          effort: GALLERY_IMAGE.display.effort,
-          smartSubsample: true,
-        })
-        .toBuffer({ resolveWithObject: true }),
-    ]);
-
-    thumb = thumbOut;
-    display = displayOut.data;
-    width = displayOut.info.width;
-    height = displayOut.info.height;
-  } catch {
+  const { thumb, display, width, height } = await encodeWebpVariants(bytes).catch(() => {
     throw new PortfolioError("That file isn't a valid image");
-  }
+  });
 
   await Promise.all([
     putR2Object(galleryPath(assetId, "thumb.webp"), thumb, "image/webp", IMMUTABLE_CACHE),

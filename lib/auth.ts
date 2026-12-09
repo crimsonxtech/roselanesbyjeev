@@ -4,6 +4,8 @@ import { prisma } from "./prisma";
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "postgresql" }),
+  // Admin accounts are provisioned by scripts/create-admin.ts.
+  disabledPaths: ["/sign-up/email"],
   emailAndPassword: {
     enabled: true,
   },

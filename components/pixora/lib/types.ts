@@ -4,6 +4,7 @@ export interface Photo {
     thumb: string;
     display: string;
     original?: string;
+    originalFilename?: string;
     width?: number;
     height?: number;
     date?: string;
