@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { Resend } from "resend";
+import { getResend } from "@/lib/resend";
 import { prisma } from "@/lib/prisma";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
 const FROM_EMAIL = "Roselanes by Jeev <contact@roselanesbyjeev.in>";
 
 type Service = {
@@ -127,9 +126,11 @@ function renderAddOns(items: AddOnItem[]) {
 
 export async function POST(request: Request) {
   try {
-    if (!process.env.RESEND_API_KEY) {
+    const resend = getResend();
+    if (!resend) {
+      console.error("RESEND_API_KEY is not configured.");
       return NextResponse.json(
-        { success: false, error: "RESEND_API_KEY is not configured." },
+        { success: false, error: "Email service is not configured." },
         { status: 500 },
       );
     }

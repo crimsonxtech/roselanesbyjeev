@@ -73,7 +73,7 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
 
     const onShare = async () => {
         flash("share");
-        const result = await shareLink(photo.original || photo.display, photo.id || "Photo");
+        const result = await shareLink(photo.display, photo.id || "Photo");
         if (result === "copied") toast("Link copied");
     };
 

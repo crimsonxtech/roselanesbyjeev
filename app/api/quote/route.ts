@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { Resend } from "resend";
+import { getResend } from "@/lib/resend";
 import { prisma } from "@/lib/prisma";
-
-const resend = new Resend(process.env.RESEND_API_KEY);
 
 const INTERNAL_EMAIL = "roselanesbyjeev@gmail.com";
 const FROM_EMAIL = "Roselanes by Jeev <contact@roselanesbyjeev.in>";
@@ -1138,7 +1136,8 @@ function clientEmailHtml(quote: QuoteRequest): string {
 
 export async function POST(request: Request) {
   try {
-    if (!process.env.RESEND_API_KEY) {
+    const resend = getResend();
+    if (!resend) {
       console.error("RESEND_API_KEY is not configured.");
       return NextResponse.json(
         {

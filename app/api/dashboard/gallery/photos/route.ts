@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server";
+import { createPhotoUpload, GalleryProjectError, getPhotoUpload, optimizePhoto } from "@/lib/gallery-project-r2";
+import { galleryAdminStatus } from "@/lib/require-session";
+
+export const runtime = "nodejs";
+
+async function handle(req: Request, process: boolean) {
+  const status = await galleryAdminStatus();
+  if (status) return NextResponse.json({ error: status === 401 ? "Sign in first." : "Gallery admin access is required." }, { status });
+  try {
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") throw new GalleryProjectError("Invalid photo.");
+    const { keys, type } = getPhotoUpload(body);
+    return NextResponse.json(process ? await optimizePhoto(keys, type) : await createPhotoUpload(keys, type, body.size));
+  } catch (error) {
+    if (error instanceof GalleryProjectError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error("Gallery photo operation failed", error);
+    return NextResponse.json({ error: "Could not prepare the photo. Try again." }, { status: 500 });
+  }
+}
+
+export function POST(req: Request) {
+  return handle(req, false);
+}
+
+export function PUT(req: Request) {
+  return handle(req, true);
+}

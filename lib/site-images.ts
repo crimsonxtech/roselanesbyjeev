@@ -4,7 +4,7 @@ import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { r2, R2_CONFIG, r2Key, getR2Object, putR2Object, deleteR2Object } from "@/lib/r2";
 import { IMMUTABLE_CACHE } from "@/lib/media";
-import { GALLERY_IMAGE } from "@/lib/portfolio";
+import { GALLERY_IMAGE } from "@/lib/image-variants";
 import {
   SITE_MAIN_KEY_RE,
   SITE_ORIGINAL_KEY_RE,

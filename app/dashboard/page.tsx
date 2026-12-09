@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { KanbanBoard } from "@/components/dashboard/kanban-board";
+import { GalleryProjects } from "@/components/dashboard/gallery-projects";
 import { DashboardTabs } from "@/components/dashboard/dashboard-tabs";
 import { PortfolioTabs } from "@/components/dashboard/portfolio-tabs";
 import { PortfolioManager } from "@/components/dashboard/portfolio-manager";
@@ -13,6 +14,7 @@ import { AboutEditor } from "@/components/dashboard/about-editor";
 import { ContactEditor } from "@/components/dashboard/contact-editor";
 import { toDTO } from "@/lib/testimonials";
 import { toPortfolioDTO } from "@/lib/portfolio-dto";
+import { isGalleryAdmin } from "@/lib/require-session";
 import { getSection } from "@/lib/site-content-server";
 
 export default async function DashboardPage({
@@ -26,7 +28,7 @@ export default async function DashboardPage({
   const { section, view } = await searchParams;
 
   const active =
-    section === "portfolio" ? "portfolio" : "studio";
+    section === "portfolio" || section === "gallery" ? section : "studio";
 
   const portfolioView =
     view === "gallery"
@@ -47,6 +49,10 @@ export default async function DashboardPage({
       <DashboardTabs active={active} />
 
       {active === "studio" && <StudioSection />}
+      {active === "gallery" && (
+        isGalleryAdmin(session.user.email) ? <GalleryProjects /> :
+          <p className="text-sm text-neutral-300">This account does not have access to client galleries.</p>
+      )}
 
       {active === "portfolio" && (
         <PortfolioSection view={portfolioView} />
