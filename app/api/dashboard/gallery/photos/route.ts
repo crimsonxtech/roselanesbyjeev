@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createPhotoUpload, GalleryProjectError, galleryStorageError, getPhotoUpload, optimizePhoto } from "@/lib/gallery-project-r2";
+import { assertUploadProject, createPhotoUpload, GalleryProjectError, galleryStorageError, getPhotoUpload, optimizePhoto } from "@/lib/gallery-project-r2";
 import { galleryAdminStatus } from "@/lib/require-session";
 
 export const runtime = "nodejs";
@@ -10,7 +10,8 @@ async function handle(req: Request, process: boolean) {
   try {
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") throw new GalleryProjectError("Invalid photo.");
-    const { keys, type } = getPhotoUpload(body);
+    const { project, existing, keys, type } = getPhotoUpload(body);
+    await assertUploadProject(project, existing);
     return NextResponse.json(process ? await optimizePhoto(keys, type) : await createPhotoUpload(keys, type, body.size));
   } catch (error) {
     const storageError = galleryStorageError(error);

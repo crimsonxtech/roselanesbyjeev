@@ -1,6 +1,7 @@
 export const MAX_PHOTO_BYTES = 60 * 1024 * 1024;
 export const MAX_PROJECT_PHOTOS = 5000;
 export const MAX_ALBUMS = 50;
+export const HIGHLIGHTS_COLLECTION = "$highlights";
 
 export const PHOTO_FORMATS = {
   "image/jpeg": "jpg",
@@ -39,3 +40,38 @@ export function isPhotoMime(value: unknown): value is PhotoMime {
 export function isGalleryId(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 }
+
+
+export function isGallerySegment(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 255 &&
+    value === value.trim() && value !== "." && value !== ".." && !/[\/\\%?#\u0000-\u001f\u007f]/.test(value);
+}
+
+export type GalleryListItem = {
+  slug: string;
+  title: string;
+  cover?: string;
+  albums?: number;
+  deleting?: boolean;
+};
+
+export type GalleryEdit = {
+  revision: string;
+  name: string;
+  cover: string;
+  albums: import("@/components/pixora/lib/types").Album[];
+  highlights: import("@/components/pixora/lib/types").Photo[];
+  cleanupPending?: boolean;
+};
+
+export type GalleryOperation =
+  | { action: "rename"; name: string }
+  | { action: "add-album"; name: string }
+  | { action: "rename-album"; album: string; name: string }
+  | { action: "order-albums"; order: string[] }
+  | { action: "add-photos"; album: string; section: number; photos: UploadedPhoto[] }
+  | { action: "order-photos"; album: string; section: number; order: number[] }
+  | { action: "rename-photo"; album: string; section: number; index: number; name: string }
+  | { action: "delete-photo"; album: string; section: number; index: number }
+  | { action: "delete-album"; album: string }
+  | { action: "cleanup" };

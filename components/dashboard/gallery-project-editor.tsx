@@ -1,0 +1,355 @@
+"use client";
+
+import { useState, type ChangeEvent, type FormEvent } from "react";
+import { ArrowLeft, ArrowRight, Grip, ImageIcon, Pencil, Plus, Trash2, X } from "lucide-react";
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import type { Album, Photo, Section } from "@/components/pixora/lib/types";
+import { HIGHLIGHTS_COLLECTION, type GalleryEdit, type GalleryOperation } from "@/lib/gallery-project";
+import { LocalGalleryPreview } from "./local-gallery-preview";
+import {
+  errorText, galleryControl, galleryInput, galleryPrimary, photoStatus,
+  prepareGalleryFiles, uploadGalleryPhotos, type PendingPhoto,
+} from "./gallery-upload";
+
+const smallButton = "grid size-8 shrink-0 place-items-center rounded-md text-neutral-300 hover:bg-neutral-800 disabled:opacity-40";
+const dangerButton = "rounded-md border border-red-900 px-3 py-2 text-sm text-red-300 hover:bg-red-950/40 disabled:opacity-50";
+
+type SaveChange = (operation: GalleryOperation) => Promise<boolean>;
+
+function NameForm({ label, initial = "", button, onSubmit, disabled, limit = 90 }: {
+  label: string;
+  initial?: string;
+  button: string;
+  onSubmit: (value: string) => Promise<boolean>;
+  disabled: boolean;
+  limit?: number;
+}) {
+  const [value, setValue] = useState(initial);
+  const changed = !!value.trim() && value.trim() !== initial;
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (changed && await onSubmit(value.trim()) && !initial) setValue("");
+  }
+
+  return (
+    <form onSubmit={submit} className="flex min-w-0 flex-wrap items-end gap-2">
+      <label className="min-w-0 flex-1 space-y-1 text-sm text-neutral-300">
+        <span className="block">{label}</span>
+        <input value={value} onChange={(event) => setValue(event.target.value)} maxLength={limit}
+          disabled={disabled} required className={`${galleryInput} block w-full`} />
+      </label>
+      <button type="submit" disabled={disabled || !changed} className={galleryControl}>{button}</button>
+    </form>
+  );
+}
+
+function SortablePhoto({ photo, index, disabled, onPreview, onRename, onDelete }: {
+  photo: Photo;
+  index: number;
+  disabled: boolean;
+  onPreview: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: index, disabled });
+  const name = photo.name || photo.originalFilename || "Photo";
+  return (
+    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={`min-w-0 overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900 ${isDragging ? "z-10 border-neutral-500 shadow-xl" : ""}`}>
+      <button type="button" className="block aspect-[4/3] w-full overflow-hidden bg-neutral-800"
+        aria-label={`Preview ${name}`} onClick={onPreview}>
+        <img src={photo.thumb || photo.display} alt="" loading="lazy" className="size-full object-cover transition hover:scale-105" />
+      </button>
+      <div className="flex items-center gap-0.5 p-1.5">
+        <button type="button" className={`${smallButton} touch-none cursor-grab active:cursor-grabbing`}
+          aria-label={`Reorder ${name}`} disabled={disabled} {...attributes} {...listeners}>
+          <Grip className="size-4" aria-hidden="true" />
+        </button>
+        <span className="min-w-0 flex-1 truncate px-1 text-xs text-neutral-200" title={name}>{name}</span>
+        <button type="button" className={smallButton} disabled={disabled} aria-label={`Rename ${name}`} onClick={onRename}><Pencil className="size-3.5" aria-hidden="true" /></button>
+        <button type="button" className={`${smallButton} hover:text-red-300`} disabled={disabled}
+          aria-label={`Delete ${name}`} onClick={onDelete}><Trash2 className="size-3.5" aria-hidden="true" /></button>
+      </div>
+    </li>
+  );
+}
+
+function SectionPhotos({ album, section, sectionIndex, disabled, save }: {
+  album: Album;
+  section: Section;
+  sectionIndex: number;
+  disabled: boolean;
+  save: SaveChange;
+}) {
+  const [order, setOrder] = useState(() => section.photos.map((_, i) => i));
+  const [preview, setPreview] = useState<number | null>(null);
+  const [rename, setRename] = useState<number | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+
+  const dirty = order.some((id, index) => id !== index);
+  function onDragEnd(event: DragEndEvent) {
+    if (!event.over || event.active.id === event.over.id) return;
+    const from = order.indexOf(Number(event.active.id));
+    const to = order.indexOf(Number(event.over.id));
+    if (from >= 0 && to >= 0) setOrder(arrayMove(order, from, to));
+  }
+
+  async function deletePhoto(index: number) {
+    if (!window.confirm("Delete this photo, including its source file and WebP versions, from the gallery?")) return;
+    await save({ action: "delete-photo", album: album.id, section: sectionIndex, index });
+  }
+
+  return (
+    <div className="space-y-3">
+      {section.photos.length ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-neutral-400">Drag photos by the handle to reorder.</p>
+            {dirty && (
+              <div className="flex gap-2">
+                <button type="button" className={galleryControl} disabled={disabled}
+                  onClick={() => setOrder(section.photos.map((_, i) => i))}>Reset</button>
+                <button type="button" className={galleryPrimary} disabled={disabled}
+                  onClick={() => save({ action: "order-photos", album: album.id, section: sectionIndex, order })}>Save photo order</button>
+              </div>
+            )}
+          </div>
+          <DndContext id="pixora-photo-order" sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={order} strategy={rectSortingStrategy}>
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]">
+                {order.map((index) => (
+                  <SortablePhoto key={index} index={index} photo={section.photos[index]} disabled={disabled}
+                    onPreview={() => setPreview(index)} onRename={() => setRename(index)} onDelete={() => deletePhoto(index)} />
+                ))}
+              </ul>
+            </SortableContext>
+          </DndContext>
+        </>
+      ) : <p className="rounded-lg border border-dashed border-neutral-800 p-8 text-center text-sm text-neutral-400">This album has no photos yet.</p>}
+
+      {preview !== null && (
+        <dialog ref={(node) => { if (node && !node.open) node.showModal(); }} onClose={() => setPreview(null)}
+          aria-label="Photo preview" className="m-auto max-h-[92vh] w-[min(94vw,1200px)] overflow-auto rounded-xl bg-neutral-950 p-4 text-white backdrop:bg-black/80">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="min-w-0 truncate text-sm">{section.photos[preview].name || section.photos[preview].originalFilename || "Photo preview"}</h3>
+            <button type="button" className={smallButton} autoFocus aria-label="Close preview" onClick={() => setPreview(null)}><X className="size-5" aria-hidden="true" /></button>
+          </div>
+          <img src={section.photos[preview].display || section.photos[preview].thumb} alt=""
+            className="mx-auto max-h-[76vh] w-full object-contain" />
+        </dialog>
+      )}
+      {rename !== null && (
+        <dialog ref={(node) => { if (node && !node.open) node.showModal(); }} onClose={() => setRename(null)}
+          aria-label="Rename photo" className="m-auto w-[min(92vw,480px)] rounded-xl border border-neutral-800 bg-neutral-950 p-4 text-white backdrop:bg-black/75">
+          <div className="mb-3 flex justify-end">
+            <button type="button" className={smallButton} aria-label="Close rename" onClick={() => setRename(null)}><X className="size-5" aria-hidden="true" /></button>
+          </div>
+          <NameForm label="Photo name" button="Save name" initial={section.photos[rename].name ?? ""} limit={255}
+            disabled={disabled} onSubmit={async (name) => {
+              const ok = await save({ action: "rename-photo", album: album.id, section: sectionIndex, index: rename, name });
+              if (ok) setRename(null);
+              return ok;
+            }} />
+        </dialog>
+      )}
+    </div>
+  );
+}
+
+function AlbumUploader({ slug, album, section, disabled, onBusy, save }: {
+  slug: string;
+  album: Album;
+  section: number;
+  disabled: boolean;
+  onBusy: (busy: boolean) => void;
+  save: SaveChange;
+}) {
+  const [queue, setQueue] = useState<PendingPhoto[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [message, setMessage] = useState("");
+
+  function addFiles(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    const valid = prepareGalleryFiles(files);
+    setMessage(valid.length === files.length ? "" : "Choose JPG, PNG, WebP, or TIFF images up to 60 MB.");
+    setQueue((current) => [...current, ...valid]);
+  }
+
+  async function upload() {
+    setUploading(true);
+    onBusy(true);
+    setMessage("");
+    try {
+      const uploaded = await uploadGalleryPhotos(queue, { project: slug, album: album.id, existing: true },
+        (id, changes) => setQueue((current) => current.map((photo) => photo.id === id ? { ...photo, ...changes } : photo)));
+      if (uploaded.length && await save({ action: "add-photos", album: album.id, section, photos: uploaded })) {
+        const saved = new Set(uploaded.map((photo) => photo.id));
+        setQueue((current) => current.filter((photo) => !saved.has(photo.id)));
+        if (uploaded.length !== queue.length) setMessage("The ready photos were added. Retry files that failed.");
+      }
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      setUploading(false);
+      onBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-neutral-800 p-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="block text-sm font-medium">
+          Add photos
+          <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/tiff,.tif,.tiff"
+            disabled={disabled || uploading} onChange={addFiles}
+            className="mt-1 block max-w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-neutral-800 file:px-3 file:py-2 file:text-white" />
+        </label>
+        {queue.length > 0 && <button type="button" disabled={disabled || uploading} className={galleryPrimary} onClick={upload}>
+          {uploading ? "Uploading…" : "Upload and add to album"}
+        </button>}
+      </div>
+      {message && <p role="status" className="text-sm text-neutral-300">{message}</p>}
+      {queue.length > 0 && (
+        <ul className="grid max-h-56 gap-2 overflow-auto sm:grid-cols-2 lg:grid-cols-3">
+          {queue.map((photo) => (
+            <li key={photo.id} className="flex min-w-0 items-center gap-2 rounded-md bg-neutral-900 p-2">
+              <LocalGalleryPreview file={photo.file} className="size-10 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs" title={photo.file.name}>{photo.file.name}</p>
+                <p className={`text-xs ${photo.state === "failed" ? "text-red-300" : "text-neutral-400"}`}>{photoStatus(photo)}</p>
+              </div>
+              <button type="button" className={smallButton} disabled={disabled || uploading} aria-label={`Remove ${photo.file.name} from upload queue`}
+                onClick={() => setQueue((current) => current.filter((entry) => entry.id !== photo.id))}><X className="size-4" aria-hidden="true" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function GalleryProjectEditor({ slug, gallery, onChange, onBusy, disabled }: {
+  slug: string;
+  gallery: GalleryEdit;
+  onChange: (operation: GalleryOperation) => Promise<void>;
+  onBusy: (busy: boolean) => void;
+  disabled: boolean;
+}) {
+  const [activeId, setActiveId] = useState(gallery.albums[0]?.id);
+  const [activeSection, setActiveSection] = useState(0);
+  const [working, setWorking] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState("");
+  const highlights: Album | null = gallery.highlights.length ? {
+    id: HIGHLIGHTS_COLLECTION, name: "Highlights", sections: [{ name: "Highlights", photos: gallery.highlights }],
+  } : null;
+  const album = activeId === HIGHLIGHTS_COLLECTION && highlights
+    ? highlights
+    : gallery.albums.find((item) => item.id === activeId) ?? gallery.albums[0] ?? highlights;
+  const index = album ? gallery.albums.indexOf(album) : -1;
+  const sectionIndex = album?.sections[activeSection] ? activeSection : 0;
+  const section = album?.sections[sectionIndex];
+  const busy = disabled || working || uploading;
+
+  async function save(operation: GalleryOperation) {
+    setError("");
+    setWorking(true);
+    onBusy(true);
+    try {
+      await onChange(operation);
+      return true;
+    } catch (error) {
+      setError(errorText(error));
+      return false;
+    } finally {
+      setWorking(false);
+      onBusy(false);
+    }
+  }
+
+  function shiftAlbum(delta: number) {
+    const order = gallery.albums.map((item) => item.id);
+    void save({ action: "order-albums", order: arrayMove(order, index, index + delta) });
+  }
+
+  return (
+    <section className="space-y-5">
+      {error && <p role="alert" className="rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>}
+      {gallery.cleanupPending && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-amber-900 p-3 text-sm text-amber-200">
+          Some removed files are still in R2.
+          <button type="button" className={galleryControl} disabled={busy} onClick={() => save({ action: "cleanup" })}>Retry cleanup</button>
+        </div>
+      )}
+      <div className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
+        <NameForm key={gallery.name} label="Gallery name" initial={gallery.name} button="Save name" disabled={busy}
+          onSubmit={(name) => save({ action: "rename", name })} />
+        <p className="mt-2 break-all text-xs text-neutral-400">Client link /{slug}</p>
+      </div>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Albums</h2>
+          <button type="button" disabled={busy} className={`${galleryControl} inline-flex items-center gap-2`} onClick={() => setAdding(!adding)}>
+            <Plus className="size-4" aria-hidden="true" /> Add album
+          </button>
+        </div>
+        {adding && (
+          <NameForm label="New album name" button="Create album" disabled={busy} onSubmit={async (name) => {
+            const ok = await save({ action: "add-album", name });
+            if (ok) setAdding(false);
+            return ok;
+          }} />
+        )}
+        {gallery.albums.length === 0 && !adding && <p className="text-sm text-neutral-400">Add an album to upload photos.</p>}
+        {(gallery.albums.length > 0 || highlights) && (
+          <nav aria-label="Gallery albums" className="flex flex-wrap gap-2">
+            {[...gallery.albums, ...(highlights ? [highlights] : [])].map((item) => (
+              <button key={item.id} type="button" disabled={busy} aria-pressed={album?.id === item.id}
+                onClick={() => { setActiveId(item.id); setActiveSection(0); setError(""); }}
+                className={`${galleryControl} max-w-full break-words ${album?.id === item.id ? "border-neutral-400 bg-neutral-800" : ""}`}>
+                {item.name}
+              </button>
+            ))}
+          </nav>
+        )}
+        {album && (
+          <div className="space-y-4 rounded-xl border border-neutral-800 p-4">
+            {album.id !== HIGHLIGHTS_COLLECTION && <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-0 flex-1">
+                <NameForm key={`${album.id}:${album.name}`} label="Album name" initial={album.name} button="Save name" disabled={busy}
+                  onSubmit={(name) => save({ action: "rename-album", album: album.id, name })} />
+              </div>
+              <div className="flex items-center gap-1">
+                <button type="button" className={smallButton} disabled={busy || index === 0} aria-label="Move album earlier" onClick={() => shiftAlbum(-1)}>
+                  <ArrowLeft className="size-4" aria-hidden="true" />
+                </button>
+                <button type="button" className={smallButton} disabled={busy || index === gallery.albums.length - 1} aria-label="Move album later" onClick={() => shiftAlbum(1)}>
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </button>
+              </div>
+              <button type="button" className={dangerButton} disabled={busy} onClick={() => {
+                if (window.confirm(`Delete “${album.name}” and its photos?`)) void save({ action: "delete-album", album: album.id });
+              }}>Delete album</button>
+            </div>}
+            {album.sections.length > 1 && (
+              <label className="flex flex-wrap items-center gap-2 text-sm text-neutral-300">
+                <ImageIcon className="size-4" aria-hidden="true" /> Section
+                <select className={galleryInput} value={sectionIndex} disabled={busy} onChange={(event) => setActiveSection(Number(event.target.value))}>
+                  {album.sections.map((entry, i) => <option key={i} value={i}>{entry.name}</option>)}
+                </select>
+              </label>
+            )}
+            {section && <SectionPhotos key={`${album.id}:${sectionIndex}:${gallery.revision}`} album={album} section={section} sectionIndex={sectionIndex} disabled={busy} save={save} />}
+            <AlbumUploader key={`${album.id}:${sectionIndex}`} slug={slug} album={album} section={sectionIndex} disabled={busy}
+              onBusy={(value) => { setUploading(value); onBusy(value); }} save={save} />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -28,6 +28,13 @@ The manifest is written to `<Pixora prefix>/<project>/temp.json` by default. Eac
 has an `original/`, `thumb/`, and `display/` folder under the project. The first photo
 of the first album is the project cover.
 
+Published projects are discovered from the gallery prefix in R2. Open a project
+in **Dashboard → Gallery** to edit its display name, albums, and photos. Drag
+the photo handles and click **Save photo order**. Renaming keeps existing share
+links. Deleting an album or photo removes its unused media from the gallery
+bucket. Deleting a project clears its folder and leaves a small deletion marker
+at the manifest key so the old client URL stays closed.
+
 ## Email on Vercel
 
 Set the server-only `RESEND_API_KEY` in each Vercel environment that should send

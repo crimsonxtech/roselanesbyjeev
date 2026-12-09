@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { listGalleries } from "@/lib/gallery-admin-r2";
 import { checkProjectName, GalleryProjectError, galleryStorageError, publishGallery } from "@/lib/gallery-project-r2";
 import { galleryAdminStatus } from "@/lib/require-session";
 
@@ -8,13 +9,16 @@ export async function GET(req: Request) {
   const status = await galleryAdminStatus();
   if (status) return NextResponse.json({ error: status === 401 ? "Sign in first." : "Gallery admin access is required." }, { status });
   try {
-    await checkProjectName(new URL(req.url).searchParams.get("name"));
+    const params = new URL(req.url).searchParams;
+    if (!params.has("name")) return NextResponse.json(await listGalleries(params.get("cursor") ?? undefined));
+    await checkProjectName(params.get("name"));
     return NextResponse.json({ available: true });
   } catch (error) {
     const storageError = galleryStorageError(error);
     if (storageError) return NextResponse.json({ error: storageError.message }, { status: storageError.status });
-    console.error("Could not check gallery name", error);
-    return NextResponse.json({ error: "Could not check the project name. Try again." }, { status: 500 });
+    console.error("Could not read galleries", error);
+    const message = new URL(req.url).searchParams.has("name") ? "Could not check the project name." : "Could not load the galleries.";
+    return NextResponse.json({ error: message + " Try again." }, { status: 500 });
   }
 }
 

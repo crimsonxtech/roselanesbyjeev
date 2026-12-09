@@ -1,0 +1,333 @@
+import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
+import { PIXORA_CONFIG } from "@/components/pixora/lib/config";
+import type { Album, Gallery, Photo } from "@/components/pixora/lib/types";
+import { albumSlug, HIGHLIGHTS_COLLECTION, isGallerySegment, MAX_ALBUMS, MAX_PROJECT_PHOTOS, type GalleryEdit, type GalleryListItem } from "@/lib/gallery-project";
+import {
+  galleryBucket, galleryPhoto, GalleryProjectError, galleryStorage, httpStatus, manifestKey,
+  storagePrefix, uploadedKeys, validateAlbums,
+} from "@/lib/gallery-project-r2";
+
+type StoredGallery = Gallery & { ogImage?: string; deleted?: boolean; pendingRemoval?: string[] };
+type Snapshot = {
+  key: string;
+  revision: string;
+  gallery: StoredGallery;
+  metadata: Record<string, string>;
+};
+
+function bad(message = "Invalid gallery change.") {
+  return new GalleryProjectError(message);
+}
+
+function conflict() {
+  return new GalleryProjectError("This gallery changed in another session. Reload it and try again.", 409);
+}
+
+export function requireGalleryFolder(slug: unknown) {
+  if (!isGallerySegment(slug)) throw bad("Invalid gallery folder.");
+  return slug;
+}
+
+function isManifest(gallery: unknown): gallery is StoredGallery {
+  if (!gallery || typeof gallery !== "object") return false;
+  const manifest = gallery as StoredGallery;
+  if (manifest.deleted === true) return true;
+  return typeof manifest.projectName === "string" && Array.isArray(manifest.albums ?? []) &&
+    Array.isArray(manifest.highlights ?? []) && (manifest.albums ?? []).every((album) =>
+      album && typeof album.id === "string" && Array.isArray(album.sections) &&
+      album.sections.every((section) => section && Array.isArray(section.photos)),
+    );
+}
+
+async function snapshot(slug: string): Promise<Snapshot | null> {
+  const keys = [...new Set([manifestKey(slug), storagePrefix(slug) + "gallery.json"])];
+  for (const key of keys) {
+    try {
+      const response = await galleryStorage().send(new GetObjectCommand({ Bucket: galleryBucket, Key: key }));
+      const gallery: unknown = JSON.parse(await response.Body!.transformToString());
+      if (!isManifest(gallery) || !response.ETag) throw bad("This folder has an invalid Pixora gallery file.");
+      return { key, gallery, revision: response.ETag, metadata: response.Metadata ?? {} };
+    } catch (error) {
+      if (httpStatus(error) !== 404) throw error;
+    }
+  }
+  return null;
+}
+
+export async function listGalleries(cursor?: string) {
+  const root = `${PIXORA_CONFIG.PREFIX}/`;
+  const page = await galleryStorage().send(new ListObjectsV2Command({
+    Bucket: galleryBucket, Prefix: root, Delimiter: "/", MaxKeys: 12, ContinuationToken: cursor,
+  }));
+  const items = await Promise.all((page.CommonPrefixes ?? []).map(async (entry): Promise<GalleryListItem | null> => {
+    const slug = entry.Prefix?.slice(root.length, -1);
+    if (!isGallerySegment(slug)) return null;
+    const item = await snapshot(slug).catch((error) => {
+      if (error instanceof SyntaxError || error instanceof GalleryProjectError && error.status === 400) return null;
+      throw error;
+    });
+    if (!item || item.metadata["gallery-deleted"] === "complete") return null;
+    return {
+      slug, title: item.gallery.coupleNames || item.gallery.projectName || slug,
+      cover: item.gallery.coverImage, albums: item.gallery.albums?.length ?? 0,
+      deleting: item.gallery.deleted === true,
+    };
+  }));
+  return { items: items.filter((item): item is GalleryListItem => item !== null), cursor: page.NextContinuationToken };
+}
+
+function summary(item: Snapshot): GalleryEdit {
+  return {
+    revision: item.revision,
+    name: item.gallery.coupleNames || item.gallery.projectName,
+    cover: item.gallery.coverImage,
+    albums: item.gallery.albums ?? [],
+    highlights: item.gallery.highlights ?? [],
+    cleanupPending: Boolean(item.gallery.pendingRemoval?.length),
+  };
+}
+
+async function requireGallery(slug: string) {
+  const item = await snapshot(slug);
+  if (!item || item.gallery.deleted) throw new GalleryProjectError("Gallery not found.", 404);
+  return item;
+}
+
+export async function readGallery(slug: string) {
+  return summary(await requireGallery(slug));
+}
+
+async function write(item: Snapshot, gallery: StoredGallery, metadata = item.metadata): Promise<Snapshot> {
+  try {
+    const result = await galleryStorage().send(new PutObjectCommand({
+      Bucket: galleryBucket, Key: item.key, Body: JSON.stringify(gallery),
+      ContentType: "application/json", CacheControl: "no-store", Metadata: metadata, IfMatch: item.revision,
+    }));
+    if (!result.ETag) throw Error("R2 did not return a revision.");
+    return { ...item, gallery, revision: result.ETag, metadata };
+  } catch (error) {
+    if (httpStatus(error) === 412) throw conflict();
+    throw error;
+  }
+}
+
+function localKey(slug: string, value: unknown) {
+  if (typeof value !== "string" || !value) return;
+  try {
+    const url = new URL(value);
+    const cdn = new URL(PIXORA_CONFIG.R2_BASE_URL);
+    const prefix = cdn.pathname.replace(/\/$/, "") + "/";
+    if (url.origin !== cdn.origin || !url.pathname.startsWith(prefix)) return;
+    const key = decodeURIComponent(url.pathname.slice(prefix.length));
+    if (key.startsWith(storagePrefix(slug))) return key;
+  } catch {
+    return;
+  }
+}
+
+function photosOf(album: Album) {
+  return album.sections.flatMap((section) => section.photos);
+}
+
+function photoUrls(photo: Photo) {
+  return [photo.thumb, photo.display, photo.original];
+}
+
+function mediaKeys(slug: string, gallery: StoredGallery) {
+  const albums = gallery.albums ?? [];
+  const photos = [...albums.flatMap(photosOf), ...(gallery.highlights ?? [])];
+  return new Set(
+    [gallery.coverImage, gallery.ogImage, ...albums.flatMap((album) => [album.coverImage, album.thumbnail]),
+      ...photos.flatMap(photoUrls)]
+      .map((url) => localKey(slug, url)).filter((key): key is string => Boolean(key)),
+  );
+}
+
+async function deleteObjects(keys: string[]) {
+  for (let i = 0; i < keys.length; i += 1000) {
+    const result = await galleryStorage().send(new DeleteObjectsCommand({
+      Bucket: galleryBucket, Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: true },
+    }));
+    if (result.Errors?.length) throw Error(`R2 could not delete ${result.Errors.length} objects.`);
+  }
+}
+
+function updateCover(album: Album) {
+  const photos = photosOf(album);
+  album.photoCount = photos.length;
+  album.thumbnail = photos[0]?.thumb;
+  album.coverImage = photos[0]?.display;
+}
+
+function reorder<T, K>(entries: T[], order: unknown, key: (value: T, index: number) => K): T[] {
+  const byKey = new Map(entries.map((entry, i) => [key(entry, i), entry]));
+  if (!Array.isArray(order) || order.length !== entries.length || new Set(order).size !== entries.length ||
+      byKey.size !== entries.length || order.some((id) => !byKey.has(id))) throw bad("Invalid arrangement.");
+  return order.map((id) => byKey.get(id)!);
+}
+
+function validName(value: unknown, max = 90) {
+  if (typeof value !== "string" || !value.trim() || value.trim().length > max) throw bad("Enter a valid name.");
+  return value.trim();
+}
+
+function validIndex(value: unknown, size: number) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value >= size) throw bad("This item no longer exists.");
+  return value;
+}
+
+function galleryCover(gallery: StoredGallery, oldCover: ReadonlySet<string>) {
+  if (!gallery.coverImage || oldCover.has(gallery.coverImage)) {
+    gallery.coverImage = gallery.highlights?.[0]?.display || gallery.albums?.find((item) => item.coverImage)?.coverImage || "";
+  }
+  if (gallery.ogImage && oldCover.has(gallery.ogImage)) gallery.ogImage = gallery.coverImage;
+}
+
+async function applyEdit(slug: string, gallery: StoredGallery, body: Record<string, unknown>) {
+  const albums = gallery.albums ??= [];
+  if (body.action === "rename") {
+    const name = validName(body.name);
+    gallery.coupleNames = name;
+    return;
+  }
+  if (body.action === "add-album") {
+    const name = validName(body.name);
+    const id = albumSlug(name);
+    if (!id || albums.some((item) => item.id === id || albumSlug(item.name) === id)) throw bad("Choose a unique album name.");
+    if (albums.length >= MAX_ALBUMS) throw bad(`A gallery can have up to ${MAX_ALBUMS} albums.`);
+    albums.push({ id, name, sections: [{ name: "Photos", photos: [] }] });
+    return;
+  }
+  if (body.action === "order-albums") {
+    gallery.albums = reorder(albums, body.order, (album) => album.id);
+    return;
+  }
+
+  const highlights = body.album === HIGHLIGHTS_COLLECTION;
+  const albumIndex = albums.findIndex((item) => item.id === body.album);
+  if (albumIndex < 0 && !highlights) throw bad("This album no longer exists.");
+  const album = highlights ? {
+    id: HIGHLIGHTS_COLLECTION, name: "Highlights", thumbnail: undefined, coverImage: undefined,
+    sections: [{ name: "Highlights", photos: gallery.highlights ??= [] }],
+  } satisfies Album : albums[albumIndex];
+  if (highlights && (body.action === "rename-album" || body.action === "delete-album")) throw bad();
+
+  if (body.action === "rename-album") {
+    const name = validName(body.name);
+    if (!albumSlug(name) || albums.some((item) => item !== album && albumSlug(item.name) === albumSlug(name))) {
+      throw bad("Choose a unique album name.");
+    }
+    album.name = name;
+    return;
+  }
+  if (body.action === "delete-album") {
+    albums.splice(albumIndex, 1);
+    galleryCover(gallery, new Set([album.coverImage, ...photosOf(album).map((photo) => photo.display)].filter((url): url is string => Boolean(url))));
+    return [album.coverImage, album.thumbnail, ...photosOf(album).flatMap(photoUrls)];
+  }
+  if (body.action === "add-photos") {
+    const [{ photos }] = validateAlbums([{ name: "Photos", photos: body.photos }]);
+    const all = albums.flatMap(photosOf).concat(gallery.highlights ?? []);
+    if (all.length + photos.length > MAX_PROJECT_PHOTOS) throw bad(`A gallery can have up to ${MAX_PROJECT_PHOTOS} photos.`);
+    const ids = new Set(all.map((photo) => photo.id));
+    if (photos.some((photo) => ids.has(photo.id))) throw bad("These photos are already in this gallery.");
+    const folder = highlights ? "highlights" : album.id;
+    const available = await uploadedKeys(slug, folder);
+    const inserted = photos.map((photo) => galleryPhoto(slug, folder, photo, available));
+    const pending = new Set(gallery.pendingRemoval ?? []);
+    if (inserted.some((photo) => photoUrls(photo).some((url) => pending.has(localKey(slug, url) ?? "")))) {
+      throw bad("A deleted photo cannot be reused. Select the files again to upload new copies.");
+    }
+    const index = body.section === undefined ? 0 : validIndex(body.section, album.sections.length);
+    const section = album.sections[index] ?? { name: "Photos", photos: [] };
+    if (!album.sections[index]) album.sections.push(section);
+    section.photos.push(...inserted);
+    const oldCover = new Set(album.coverImage ? [album.coverImage] : []);
+    if (!highlights) updateCover(album);
+    galleryCover(gallery, oldCover);
+    return;
+  }
+
+  const section = album.sections[validIndex(body.section, album.sections.length)];
+  const oldCover = new Set(album.coverImage ? [album.coverImage] : []);
+  if (body.action === "order-photos") {
+    if (highlights) {
+      gallery.highlights = reorder(section.photos, body.order, (_, index) => index);
+      galleryCover(gallery, new Set(section.photos.map((photo) => photo.display)));
+      return;
+    }
+    section.photos = reorder(section.photos, body.order, (_, index) => index);
+  } else if (body.action === "rename-photo") {
+    section.photos[validIndex(body.index, section.photos.length)].name = validName(body.name, 255);
+    return;
+  } else if (body.action === "delete-photo") {
+    const [photo] = section.photos.splice(validIndex(body.index, section.photos.length), 1);
+    if (!highlights) {
+      if (photo.display === album.coverImage || photo.thumb === album.thumbnail) updateCover(album);
+      else album.photoCount = photosOf(album).length;
+    }
+    galleryCover(gallery, new Set([photo.display]));
+    return photoUrls(photo);
+  } else {
+    throw bad();
+  }
+  updateCover(album);
+  galleryCover(gallery, oldCover);
+}
+
+export async function editGallery(slug: string, body: Record<string, unknown>) {
+  let item = await requireGallery(slug);
+  if (item.revision !== body.revision) throw conflict();
+
+  if (body.action !== "cleanup") {
+    const updated = structuredClone(item.gallery);
+    const candidates = await applyEdit(slug, updated, body);
+    const after = mediaKeys(slug, updated);
+    const removed = (candidates ?? []).map((url) => localKey(slug, url))
+      .filter((key): key is string => Boolean(key && !after.has(key)));
+    if (removed.length) updated.pendingRemoval = [...new Set([...(updated.pendingRemoval ?? []), ...removed])];
+    item = await write(item, updated);
+  }
+
+  if (item.gallery.pendingRemoval?.length) {
+    try {
+      const active = mediaKeys(slug, item.gallery);
+      await deleteObjects(item.gallery.pendingRemoval.filter((key) =>
+        key.startsWith(storagePrefix(slug)) && !active.has(key) && key !== item.key &&
+        key !== manifestKey(slug) && key !== storagePrefix(slug) + "gallery.json"));
+      const { pendingRemoval: _, ...clean } = item.gallery;
+      item = await write(item, clean);
+    } catch (error) {
+      console.error("Could not finish deleting removed gallery media", error);
+    }
+  }
+  return summary(item);
+}
+
+export async function deleteGallery(slug: string, revision: unknown) {
+  let item = await snapshot(slug);
+  if (!item) throw new GalleryProjectError("Gallery not found.", 404);
+  if (item.metadata["gallery-deleted"] === "complete") return { deleted: true };
+  if (!item.gallery.deleted) {
+    if (item.revision !== revision) throw conflict();
+    // Reserve the project URL while deleting so pending writes cannot republish it.
+    item = await write(item, { projectName: item.gallery.projectName, coverImage: "", deleted: true }, {
+      ...item.metadata, "gallery-deleted": "pending",
+    });
+  }
+
+  const keys = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page = await galleryStorage().send(new ListObjectsV2Command({
+      Bucket: galleryBucket, Prefix: storagePrefix(slug), ContinuationToken: cursor,
+    }));
+    for (const entry of page.Contents ?? []) {
+      if (entry.Key?.startsWith(storagePrefix(slug)) && entry.Key !== item.key) keys.add(entry.Key);
+    }
+    cursor = page.NextContinuationToken;
+  } while (cursor);
+  await deleteObjects([...keys]);
+  await write(item, item.gallery, { ...item.metadata, "gallery-deleted": "complete" });
+  return { deleted: true };
+}

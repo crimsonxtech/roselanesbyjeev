@@ -9,14 +9,16 @@ import type { Gallery, Photo } from "./types";
 export async function loadGallery(client: string): Promise<Gallery> {
     if (!client) throw new Error("Missing event.");
 
-    const url =
-        `${PIXORA_CONFIG.R2_BASE_URL}/${PIXORA_CONFIG.PREFIX}/` +
-        `${encodeURIComponent(client)}/${PIXORA_CONFIG.GALLERY_FILE}`;
-
-    const res = await fetch(url, { cache: "no-store" });
+    const folder =
+        `${PIXORA_CONFIG.R2_BASE_URL}/${PIXORA_CONFIG.PREFIX}/${encodeURIComponent(client)}/`;
+    let res = await fetch(folder + PIXORA_CONFIG.GALLERY_FILE, { cache: "no-store" });
+    if (res.status === 404 && PIXORA_CONFIG.GALLERY_FILE !== "gallery.json") {
+        res = await fetch(folder + "gallery.json", { cache: "no-store" });
+    }
     if (!res.ok) throw new Error("Failed to load gallery.");
-
-    return (await res.json()) as Gallery;
+    const gallery = (await res.json()) as Gallery & { deleted?: boolean };
+    if (gallery.deleted || typeof gallery.projectName !== "string") throw new Error("Failed to load gallery.");
+    return gallery;
 }
 
 // ── Photos & favorites ───────────────────────────────────────────────

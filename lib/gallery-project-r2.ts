@@ -7,7 +7,7 @@ import { encodeWebpVariants } from "@/lib/image-variants";
 import { IMMUTABLE_CACHE } from "@/lib/media";
 import { createR2Client, r2 } from "@/lib/r2";
 import {
-  albumSlug, isGalleryId, isPhotoMime, MAX_ALBUMS, MAX_PHOTO_BYTES, MAX_PROJECT_PHOTOS,
+  HIGHLIGHTS_COLLECTION, isGallerySegment, albumSlug, isGalleryId, isPhotoMime, MAX_ALBUMS, MAX_PHOTO_BYTES, MAX_PROJECT_PHOTOS,
   PHOTO_FORMATS, projectSlug, type AlbumDraft, type PhotoSource, type UploadedPhoto,
 } from "@/lib/gallery-project";
 
@@ -17,10 +17,10 @@ export class GalleryProjectError extends Error {
   }
 }
 
-const bucket = process.env.PIXORA_R2_BUCKET_NAME?.trim() || "pixora";
+export const galleryBucket = process.env.PIXORA_R2_BUCKET_NAME?.trim() || "pixora";
 let pixoraClient: ReturnType<typeof createR2Client> | undefined;
 
-function galleryStorage() {
+export function galleryStorage() {
   const accessKeyId = process.env.PIXORA_R2_ACCESS_KEY_ID?.trim();
   const secretAccessKey = process.env.PIXORA_R2_SECRET_ACCESS_KEY?.trim();
   const accountId = process.env.PIXORA_R2_ACCOUNT_ID?.trim();
@@ -35,20 +35,20 @@ export function galleryStorageError(error: unknown) {
   if (error instanceof GalleryProjectError) return error;
   if (!(error instanceof S3ServiceException)) return null;
   if (error.name === "NoSuchBucket") {
-    return new GalleryProjectError(`R2 could not find the ${bucket} gallery bucket. Check the bucket name and R2 account.`, 502);
+    return new GalleryProjectError(`R2 could not find the ${galleryBucket} gallery bucket. Check the bucket name and R2 account.`, 502);
   }
   if ([401, 403].includes(error.$metadata.httpStatusCode ?? 0)) {
-    return new GalleryProjectError(`R2 denied access to ${bucket}. Check that the Pixora R2 token has Object Read & Write access to this bucket.`, 502);
+    return new GalleryProjectError(`R2 denied access to ${galleryBucket}. Check that the Pixora R2 token has Object Read & Write access to this bucket.`, 502);
   }
   return null;
 }
 
 
-function storagePrefix(project: string) {
+export function storagePrefix(project: string) {
   return `${PIXORA_CONFIG.PREFIX}/${project}/`;
 }
 
-function manifestKey(project: string) {
+export function manifestKey(project: string) {
   return storagePrefix(project) + PIXORA_CONFIG.GALLERY_FILE;
 }
 
@@ -65,7 +65,7 @@ function cdnUrl(key: string) {
   return PIXORA_CONFIG.R2_BASE_URL + "/" + key.split("/").map(encodeURIComponent).join("/");
 }
 
-function httpStatus(error: unknown) {
+export function httpStatus(error: unknown) {
   return error instanceof S3ServiceException ? error.$metadata.httpStatusCode : undefined;
 }
 
@@ -77,32 +77,52 @@ function requireProjectSlug(name: unknown) {
 
 async function existingProjectId(slug: string) {
   try {
-    const manifest = await galleryStorage().send(new HeadObjectCommand({ Bucket: bucket, Key: manifestKey(slug) }));
-    return manifest.Metadata?.["project-id"] ?? "";
+    const manifest = await galleryStorage().send(new HeadObjectCommand({ Bucket: galleryBucket, Key: manifestKey(slug) }));
+    return manifest.Metadata?.["gallery-deleted"] ? "deleted" : manifest.Metadata?.["project-id"] ?? "";
   } catch (error) {
-    if (httpStatus(error) === 404) return null;
+    if (httpStatus(error) === 404) {
+      if (PIXORA_CONFIG.GALLERY_FILE === "gallery.json") return null;
+      try {
+        const legacy = await galleryStorage().send(new HeadObjectCommand({
+          Bucket: galleryBucket, Key: storagePrefix(slug) + "gallery.json",
+        }));
+        return legacy.Metadata?.["gallery-deleted"] ? "deleted" : legacy.Metadata?.["project-id"] ?? "";
+      } catch (legacyError) {
+        if (httpStatus(legacyError) === 404) return null;
+        throw legacyError;
+      }
+    }
     throw error;
   }
 }
 
 export async function checkProjectName(name: unknown) {
   const slug = requireProjectSlug(name);
-  const key = manifestKey(slug);
-  const page = await galleryStorage().send(new ListObjectsV2Command({
-    Bucket: bucket, Prefix: key, MaxKeys: 1,
-  }));
-  if (page.Contents?.some((item) => item.Key === key)) {
-    throw new GalleryProjectError("This project link already exists. Choose a different name.", 409);
+  const galleryFiles = [...new Set([manifestKey(slug), storagePrefix(slug) + "gallery.json"])];
+  for (const key of galleryFiles) {
+    const page = await galleryStorage().send(new ListObjectsV2Command({ Bucket: galleryBucket, Prefix: key, MaxKeys: 1 }));
+    if (page.Contents?.some((item) => item.Key === key)) {
+      throw new GalleryProjectError("This project link already exists. Choose a different name.", 409);
+    }
+  }
+}
+
+export async function assertUploadProject(project: string, existing: boolean) {
+  const projectId = await existingProjectId(project);
+  if (projectId === "deleted" || (existing ? projectId === null : projectId !== null)) {
+    throw new GalleryProjectError("This project is unavailable for uploads. Reload the gallery and try again.", 409);
   }
 }
 
 export function getPhotoUpload(body: Record<string, unknown>) {
-  const project = requireProjectSlug(body.project);
-  const album = albumSlug(body.album);
-  if (!album || !isGalleryId(body.id) || !isPhotoMime(body.type)) {
+  const existing = body.existing === true;
+  const project = existing ? body.project : requireProjectSlug(body.project);
+  const album = existing ? body.album : albumSlug(body.album);
+  if (!isGallerySegment(project) || !isGallerySegment(album) || !isGalleryId(body.id) || !isPhotoMime(body.type)) {
     throw new GalleryProjectError("Use a valid album name and a JPG, PNG, WebP, or TIFF image.");
   }
-  return { keys: photoKeys(project, album, { id: body.id, type: body.type }), type: body.type };
+  const folder = album === HIGHLIGHTS_COLLECTION ? "highlights" : album;
+  return { project, existing, keys: photoKeys(project, folder, { id: body.id, type: body.type }), type: body.type };
 }
 
 export async function createPhotoUpload(keys: ReturnType<typeof photoKeys>, type: PhotoSource["type"], size: unknown) {
@@ -110,7 +130,7 @@ export async function createPhotoUpload(keys: ReturnType<typeof photoKeys>, type
     throw new GalleryProjectError("Each source image must be between 1 byte and 60 MB.");
   }
   const uploadUrl = await getSignedUrl(galleryStorage(), new PutObjectCommand({
-    Bucket: bucket,
+    Bucket: galleryBucket,
     Key: keys.original,
     ContentType: type,
     ContentLength: size,
@@ -122,7 +142,7 @@ export async function createPhotoUpload(keys: ReturnType<typeof photoKeys>, type
 export async function optimizePhoto(keys: ReturnType<typeof photoKeys>, type: PhotoSource["type"]) {
   let source;
   try {
-    source = await galleryStorage().send(new GetObjectCommand({ Bucket: bucket, Key: keys.original }));
+    source = await galleryStorage().send(new GetObjectCommand({ Bucket: galleryBucket, Key: keys.original }));
   } catch (error) {
     if (httpStatus(error) === 404) throw new GalleryProjectError("The source photo was not uploaded.");
     throw error;
@@ -140,13 +160,13 @@ export async function optimizePhoto(keys: ReturnType<typeof photoKeys>, type: Ph
   });
 
   await Promise.all([
-    galleryStorage().send(new PutObjectCommand({ Bucket: bucket, Key: keys.thumb, Body: thumb, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE })),
-    galleryStorage().send(new PutObjectCommand({ Bucket: bucket, Key: keys.display, Body: display, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE })),
+    galleryStorage().send(new PutObjectCommand({ Bucket: galleryBucket, Key: keys.thumb, Body: thumb, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE })),
+    galleryStorage().send(new PutObjectCommand({ Bucket: galleryBucket, Key: keys.display, Body: display, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE })),
   ]);
   return { width, height };
 }
 
-function validateAlbums(input: unknown): AlbumDraft[] {
+export function validateAlbums(input: unknown): AlbumDraft[] {
   if (!Array.isArray(input) || input.length < 1 || input.length > MAX_ALBUMS) {
     throw new GalleryProjectError(`Add between 1 and ${MAX_ALBUMS} albums.`);
   }
@@ -176,12 +196,13 @@ function validateAlbums(input: unknown): AlbumDraft[] {
   });
 }
 
-async function uploadedKeys(slug: string) {
+export async function uploadedKeys(slug: string, album?: string) {
   const keys = new Set<string>();
+  const prefix = storagePrefix(slug) + (album ? `${album}/` : "");
   let token: string | undefined;
   do {
     const page = await galleryStorage().send(new ListObjectsV2Command({
-      Bucket: bucket, Prefix: storagePrefix(slug), ContinuationToken: token,
+      Bucket: galleryBucket, Prefix: prefix, ContinuationToken: token,
     }));
     for (const item of page.Contents ?? []) {
       if (item.Key && item.Size && item.Size > 0) keys.add(item.Key);
@@ -189,6 +210,18 @@ async function uploadedKeys(slug: string) {
     token = page.NextContinuationToken;
   } while (token);
   return keys;
+}
+
+export function galleryPhoto(slug: string, album: string, photo: UploadedPhoto, available: Set<string>) {
+  const keys = photoKeys(slug, album, photo);
+  if (!Object.values(keys).every((key) => available.has(key))) {
+    throw new GalleryProjectError("Some photos are missing from storage. Retry their uploads.");
+  }
+  return {
+    id: photo.id, name: photo.name.replace(/\.[^.]+$/, ""), originalFilename: photo.name,
+    original: cdnUrl(keys.original), thumb: cdnUrl(keys.thumb), display: cdnUrl(keys.display),
+    width: photo.width, height: photo.height,
+  };
 }
 
 export async function publishGallery(body: Record<string, unknown>) {
@@ -204,17 +237,7 @@ export async function publishGallery(body: Record<string, unknown>) {
   const available = await uploadedKeys(slug);
   const albums = drafts.map((draft) => {
     const id = albumSlug(draft.name);
-    const photos = draft.photos.map((photo) => {
-      const keys = photoKeys(slug, id, photo);
-      if (!Object.values(keys).every((key) => available.has(key))) {
-        throw new GalleryProjectError("Some photos are missing from storage. Retry their uploads.");
-      }
-      return {
-        id: photo.id, name: photo.name.replace(/\.[^.]+$/, ""), originalFilename: photo.name,
-        original: cdnUrl(keys.original), thumb: cdnUrl(keys.thumb), display: cdnUrl(keys.display),
-        width: photo.width, height: photo.height,
-      };
-    });
+    const photos = draft.photos.map((photo) => galleryPhoto(slug, id, photo, available));
     return {
       id, name: draft.name, thumbnail: photos[0].thumb, coverImage: photos[0].display,
       photoCount: photos.length, sections: [{ name: "Photos", photos }],
@@ -224,7 +247,7 @@ export async function publishGallery(body: Record<string, unknown>) {
 
   try {
     await galleryStorage().send(new PutObjectCommand({
-      Bucket: bucket, Key: manifestKey(slug), Body: JSON.stringify(gallery),
+      Bucket: galleryBucket, Key: manifestKey(slug), Body: JSON.stringify(gallery),
       ContentType: "application/json", CacheControl: "no-store", IfNoneMatch: "*",
       Metadata: { "project-id": body.projectId },
     }));
