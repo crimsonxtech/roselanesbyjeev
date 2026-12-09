@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { Resend } from "resend";
-
-const resend = new Resend(process.env.RESEND_API_KEY);
+import { getResend } from "@/lib/resend";
 
 const purposeMap: Record<string, string> = {
   enquiry: "New Enquiry",
@@ -88,6 +86,15 @@ export async function POST(request: Request) {
     // ---------------------------------------------------------
     // Send email through Resend
     // ---------------------------------------------------------
+
+    const resend = getResend();
+    if (!resend) {
+      console.error("RESEND_API_KEY is not configured.");
+      return NextResponse.json(
+        { success: false, message: "Email service is temporarily unavailable." },
+        { status: 500 }
+      );
+    }
 
     const { data, error } = await resend.emails.send({
       from: "Roselanes by Jeev <contact@roselanesbyjeev.in>",

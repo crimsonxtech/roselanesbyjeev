@@ -20,3 +20,10 @@ with the link can view the gallery and download originals.
 The manifest is written to `<Pixora prefix>/<project>/temp.json` by default. Each album
 has an `original/`, `thumb/`, and `display/` folder under the project. The first photo
 of the first album is the project cover.
+
+## Email on Vercel
+
+Set the server-only `RESEND_API_KEY` in each Vercel environment that should send
+contact or quotation emails. Branch previews use the Preview environment.
+The site can build without a Resend key. Email requests return an error until
+a key is configured and a new deployment is created.
