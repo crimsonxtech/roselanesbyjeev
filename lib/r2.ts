@@ -31,17 +31,18 @@ if (!basePath) {
   throw new Error("Missing R2_BASE_PATH");
 }
 
-export const r2 = new S3Client({
-  region: "auto",
-  endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-  // Newer AWS SDKs add a CRC32 checksum to presigned URLs, which R2 rejects.
-  requestChecksumCalculation: "WHEN_REQUIRED",
-  responseChecksumValidation: "WHEN_REQUIRED",
-  credentials: {
-    accessKeyId,
-    secretAccessKey,
-  },
-});
+export function createR2Client(accessKeyId: string, secretAccessKey: string, r2AccountId = accountId) {
+  return new S3Client({
+    region: "auto",
+    endpoint: `https://${r2AccountId}.r2.cloudflarestorage.com`,
+    // Newer AWS SDKs add a CRC32 checksum to presigned URLs, which R2 rejects.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+    credentials: { accessKeyId, secretAccessKey },
+  });
+}
+
+export const r2 = createR2Client(accessKeyId, secretAccessKey);
 
 export const R2_CONFIG = {
   bucket: bucketName,

@@ -5,7 +5,7 @@ import { PIXORA_CONFIG } from "@/components/pixora/lib/config";
 import type { Gallery } from "@/components/pixora/lib/types";
 import { encodeWebpVariants } from "@/lib/image-variants";
 import { IMMUTABLE_CACHE } from "@/lib/media";
-import { r2 } from "@/lib/r2";
+import { createR2Client, r2 } from "@/lib/r2";
 import {
   albumSlug, isGalleryId, isPhotoMime, MAX_ALBUMS, MAX_PHOTO_BYTES, MAX_PROJECT_PHOTOS,
   PHOTO_FORMATS, projectSlug, type AlbumDraft, type PhotoSource, type UploadedPhoto,
@@ -18,6 +18,31 @@ export class GalleryProjectError extends Error {
 }
 
 const bucket = process.env.PIXORA_R2_BUCKET_NAME?.trim() || "pixora";
+let pixoraClient: ReturnType<typeof createR2Client> | undefined;
+
+function galleryStorage() {
+  const accessKeyId = process.env.PIXORA_R2_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.PIXORA_R2_SECRET_ACCESS_KEY?.trim();
+  const accountId = process.env.PIXORA_R2_ACCOUNT_ID?.trim();
+  if (!accessKeyId && !secretAccessKey && !accountId) return r2;
+  if (!accessKeyId || !secretAccessKey) {
+    throw new GalleryProjectError("Configure both Pixora R2 credential fields in Vercel Production.", 503);
+  }
+  return pixoraClient ??= createR2Client(accessKeyId, secretAccessKey, accountId);
+}
+
+export function galleryStorageError(error: unknown) {
+  if (error instanceof GalleryProjectError) return error;
+  if (!(error instanceof S3ServiceException)) return null;
+  if (error.name === "NoSuchBucket") {
+    return new GalleryProjectError(`R2 could not find the ${bucket} gallery bucket. Check the bucket name and R2 account.`, 502);
+  }
+  if ([401, 403].includes(error.$metadata.httpStatusCode ?? 0)) {
+    return new GalleryProjectError(`R2 denied access to ${bucket}. Check that the Pixora R2 token has Object Read & Write access to this bucket.`, 502);
+  }
+  return null;
+}
+
 
 function storagePrefix(project: string) {
   return `${PIXORA_CONFIG.PREFIX}/${project}/`;
@@ -52,7 +77,7 @@ function requireProjectSlug(name: unknown) {
 
 async function existingProjectId(slug: string) {
   try {
-    const manifest = await r2.send(new HeadObjectCommand({ Bucket: bucket, Key: manifestKey(slug) }));
+    const manifest = await galleryStorage().send(new HeadObjectCommand({ Bucket: bucket, Key: manifestKey(slug) }));
     return manifest.Metadata?.["project-id"] ?? "";
   } catch (error) {
     if (httpStatus(error) === 404) return null;
@@ -62,7 +87,11 @@ async function existingProjectId(slug: string) {
 
 export async function checkProjectName(name: unknown) {
   const slug = requireProjectSlug(name);
-  if (await existingProjectId(slug) !== null) {
+  const key = manifestKey(slug);
+  const page = await galleryStorage().send(new ListObjectsV2Command({
+    Bucket: bucket, Prefix: key, MaxKeys: 1,
+  }));
+  if (page.Contents?.some((item) => item.Key === key)) {
     throw new GalleryProjectError("This project link already exists. Choose a different name.", 409);
   }
 }
@@ -80,7 +109,7 @@ export async function createPhotoUpload(keys: ReturnType<typeof photoKeys>, type
   if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 1 || size > MAX_PHOTO_BYTES) {
     throw new GalleryProjectError("Each source image must be between 1 byte and 60 MB.");
   }
-  const uploadUrl = await getSignedUrl(r2, new PutObjectCommand({
+  const uploadUrl = await getSignedUrl(galleryStorage(), new PutObjectCommand({
     Bucket: bucket,
     Key: keys.original,
     ContentType: type,
@@ -93,7 +122,7 @@ export async function createPhotoUpload(keys: ReturnType<typeof photoKeys>, type
 export async function optimizePhoto(keys: ReturnType<typeof photoKeys>, type: PhotoSource["type"]) {
   let source;
   try {
-    source = await r2.send(new GetObjectCommand({ Bucket: bucket, Key: keys.original }));
+    source = await galleryStorage().send(new GetObjectCommand({ Bucket: bucket, Key: keys.original }));
   } catch (error) {
     if (httpStatus(error) === 404) throw new GalleryProjectError("The source photo was not uploaded.");
     throw error;
@@ -111,8 +140,8 @@ export async function optimizePhoto(keys: ReturnType<typeof photoKeys>, type: Ph
   });
 
   await Promise.all([
-    r2.send(new PutObjectCommand({ Bucket: bucket, Key: keys.thumb, Body: thumb, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE })),
-    r2.send(new PutObjectCommand({ Bucket: bucket, Key: keys.display, Body: display, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE })),
+    galleryStorage().send(new PutObjectCommand({ Bucket: bucket, Key: keys.thumb, Body: thumb, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE })),
+    galleryStorage().send(new PutObjectCommand({ Bucket: bucket, Key: keys.display, Body: display, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE })),
   ]);
   return { width, height };
 }
@@ -151,7 +180,7 @@ async function uploadedKeys(slug: string) {
   const keys = new Set<string>();
   let token: string | undefined;
   do {
-    const page = await r2.send(new ListObjectsV2Command({
+    const page = await galleryStorage().send(new ListObjectsV2Command({
       Bucket: bucket, Prefix: storagePrefix(slug), ContinuationToken: token,
     }));
     for (const item of page.Contents ?? []) {
@@ -194,7 +223,7 @@ export async function publishGallery(body: Record<string, unknown>) {
   const gallery: Gallery = { projectName: name, coverImage: albums[0].coverImage, albums };
 
   try {
-    await r2.send(new PutObjectCommand({
+    await galleryStorage().send(new PutObjectCommand({
       Bucket: bucket, Key: manifestKey(slug), Body: JSON.stringify(gallery),
       ContentType: "application/json", CacheControl: "no-store", IfNoneMatch: "*",
       Metadata: { "project-id": body.projectId },

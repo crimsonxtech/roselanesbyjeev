@@ -10,8 +10,14 @@ Run:
 Set `GALLERY_ADMIN_EMAILS` to the dashboard accounts that can publish. The Gallery tab
 uses the `pixora` bucket by default. To use another client gallery bucket, set
 `PIXORA_R2_BUCKET_NAME` and make sure the gallery CDN points to that bucket. The
-existing server-side R2 credentials need read and write access to the bucket. It must allow
-`PUT` with the `Content-Type` header and `GET` from the site origin in its R2 CORS policy.
+gallery CDN must allow the site origin to read gallery files. The R2 bucket must also
+allow browser `PUT` requests with the `Content-Type` header.
+
+The gallery uses the existing R2 credentials unless you set both
+`PIXORA_R2_ACCESS_KEY_ID` and `PIXORA_R2_SECRET_ACCESS_KEY`. If the existing token only
+covers the portfolio bucket, create a separate Cloudflare R2 token with Object Read &
+Write access to `pixora` and add its S3 credentials as those two server-only variables.
+Set `PIXORA_R2_ACCOUNT_ID` as well if that bucket is in another Cloudflare account.
 
 In **Dashboard → Gallery → Create Project**, enter a project name and add named albums.
 Choose each album's images separately, then upload and publish. Keep the dashboard open
