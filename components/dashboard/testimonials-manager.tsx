@@ -1,4 +1,6 @@
 "use client";
+import { MessageCircleHeart } from "lucide-react";
+import { PhotoPreview } from "./photo-preview";
 import { dashboardFetch } from "./studio";
 
 import * as React from "react";
@@ -95,6 +97,7 @@ export function TestimonialsManager({ initial }: { initial: TestimonialDTO[] }) 
       const res = await dashboardFetch(`/api/dashboard/testimonials/${t.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error();
       setItems((prev) => prev.filter((i) => i.id !== t.id));
+      setSavedOrder((prev) => prev.filter((id) => id !== t.id));
     } catch {
       setError("Could not delete that testimonial. Try again.");
     } finally {
@@ -103,6 +106,7 @@ export function TestimonialsManager({ initial }: { initial: TestimonialDTO[] }) 
   }
 
   function handleSaved(saved: TestimonialDTO) {
+    if (editing === "new") setSavedOrder((prev) => [...prev, saved.id]);
     setItems((prev) =>
       prev.some((i) => i.id === saved.id)
         ? prev.map((i) => (i.id === saved.id ? saved : i))
@@ -115,7 +119,7 @@ export function TestimonialsManager({ initial }: { initial: TestimonialDTO[] }) 
     <>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-sm text-neutral-500">
-          Drag a card by its number to change the order on the website.
+          {items.length > 1 && "Drag a card by its number to change the order on the website."}
           {orderDirty && <span className="text-amber-400">Unsaved order</span>}
           {savingOrder && (
             <span className="inline-flex items-center gap-1.5 text-neutral-300">
@@ -143,9 +147,10 @@ export function TestimonialsManager({ initial }: { initial: TestimonialDTO[] }) 
       )}
 
       {items.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-neutral-800 p-10 text-center">
-          <p className="text-sm text-neutral-300">No testimonials yet.</p>
-          <p className="mt-1 text-xs text-neutral-500">Add the first one to show it on the website.</p>
+        <div className="studio-empty">
+          <MessageCircleHeart size={30} strokeWidth={1.5} />
+          <h2>Share a client story</h2>
+          <p>Add a photo and a few words from your first client.</p>
         </div>
       ) : (
         <DndContext
@@ -217,8 +222,7 @@ function SortableCard({
       }`}
     >
       <div className="relative aspect-[4/5] bg-neutral-800">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={item.imageUrl} alt={item.name} className="h-full w-full object-cover" draggable={false} />
+        <PhotoPreview src={item.imageUrl} alt={item.name} className="h-full w-full object-cover" draggable={false} />
         <button
           ref={setActivatorNodeRef}
           {...attributes}
@@ -357,7 +361,7 @@ function TestimonialForm({
             <div className="relative aspect-[4/5] overflow-hidden rounded-md border border-neutral-800 bg-neutral-900">
               {preview ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={preview} alt="" className="h-full w-full object-cover" />
+                <PhotoPreview src={preview} alt="" className="h-full w-full object-cover" />
               ) : (
                 <span className="absolute inset-0 grid place-items-center px-3 text-center text-xs text-neutral-600">
                   No image yet
@@ -375,7 +379,7 @@ function TestimonialForm({
               />
             </label>
             <p className="mt-1.5 text-[11px] leading-snug text-neutral-600">
-              Cropped to 4:5 and saved as WebP automatically.
+              Your photo will be cropped to a 4:5 portrait.
             </p>
           </div>
 

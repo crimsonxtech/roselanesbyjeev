@@ -151,6 +151,7 @@ export function GalleryProjectCreator({ onPublished, onBusy }: {
                     <li key={photo.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                       <span className="flex min-w-0 items-center gap-2 break-all"><LocalGalleryPreview file={photo.file} className="size-10 shrink-0" />{photo.file.name}</span>
                       <span className={photo.state === "failed" ? "text-red-300" : "text-neutral-400"}>{photoStatus(photo)}</span>
+                {(photo.state === "uploading" || photo.state === "optimizing") && <progress aria-label={photo.file.name} max={100} value={photo.state === "uploading" ? photo.progress : undefined} />}
                       {(photo.state === "queued" || photo.state === "failed") && (
                         <button type="button" className={control} aria-label={`Remove ${photo.file.name}`}
                           onClick={() => updateAlbum(album.id, (item) => ({ ...item, photos: item.photos.filter((entry) => entry.id !== photo.id) }))}>Remove</button>
@@ -171,7 +172,7 @@ export function GalleryProjectCreator({ onPublished, onBusy }: {
             disabled={!!busy || !ready || ready !== allPhotos.length || albums.some((album) => !album.photos.length)}>
             {busy === "publish" ? "Publishing…" : "Publish gallery"}
           </button>
-          <span role="status" className="text-sm text-neutral-400">{ready} of {allPhotos.length} photos ready</span>
+          <span role="status" className="text-sm text-neutral-400">{ready} of {allPhotos.length} photos ready{allPhotos.length > 0 && <progress aria-label="Photos ready" max={allPhotos.length} value={ready} />}</span>
         </div>
       </form>
     </section>

@@ -31,7 +31,7 @@ export function ContactEditor({ initial }: { initial: ContactContent }) {
           type="email"
           value={c.email}
           max={254}
-          hint="Display only. Where form enquiries are delivered is set in your contact API route."
+          hint="Changing this address updates the website only. Enquiries still go to your current inbox."
           onChange={(v) => set({ email: v })}
         />
       </Card>

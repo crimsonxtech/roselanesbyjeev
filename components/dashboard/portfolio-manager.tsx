@@ -1,4 +1,8 @@
 "use client";
+import { Images } from "lucide-react";
+import { PhotoPreview, UploadProgress } from "./photo-preview";
+import { uploadSource } from "./photo-upload";
+import { LocalGalleryPreview } from "./local-gallery-preview";
 import { usePetal } from "@/components/studio-context";
 import { familyServices } from "@/lib/studios";
 import { dashboardFetch } from "./studio";
@@ -52,7 +56,7 @@ const json = (method: string, body: unknown): RequestInit => ({
 });
 
 /** Original goes browser -> R2 directly (presigned), so file size isn't limited by the server. */
-async function uploadOriginal(file: File) {
+async function uploadOriginal(file: File, onProgress: (value: number) => void) {
   if (!ALLOWED_TYPES.includes(file.type)) throw new Error("Only JPG, PNG or WebP files are supported");
   if (file.size > MAX_BYTES) throw new Error("File is larger than 60 MB");
 
@@ -62,13 +66,8 @@ async function uploadOriginal(file: File) {
     uploadUrl: string;
   }>("/api/dashboard/portfolio/upload-url", json("POST", { contentType: file.type }));
 
-  let res: Response;
-  try {
-    res = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
-  } catch {
-    throw new Error("Could not reach storage. Check the R2 CORS rule for this site.");
-  }
-  if (!res.ok) throw new Error(`Storage rejected the upload (${res.status})`);
+  await uploadSource(uploadUrl, file, file.type, onProgress);
+  onProgress(100);
 
   return { assetId, originalKey };
 }
@@ -141,6 +140,7 @@ export function PortfolioManager({ initial }: { initial: PortfolioDTO[] }) {
     try {
       await api(`/api/dashboard/portfolio/${item.id}`, { method: "DELETE" });
       setItems((prev) => prev.filter((i) => i.id !== item.id));
+      setSavedOrder((prev) => prev.filter((id) => id !== item.id));
     } catch {
       setError("Could not delete that photo. Try again.");
     } finally {
@@ -152,7 +152,7 @@ export function PortfolioManager({ initial }: { initial: PortfolioDTO[] }) {
     <>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-sm text-neutral-500">
-          {items.length} photo{items.length === 1 ? "" : "s"}. Drag by the number to reorder.
+          {items.length} photo{items.length === 1 ? "" : "s"}{items.length > 1 && ". Drag by the number to reorder."}
           {orderDirty && <span className="text-amber-400">Unsaved order</span>}
           {savingOrder && (
             <span className="inline-flex items-center gap-1.5 text-neutral-300">
@@ -180,9 +180,10 @@ export function PortfolioManager({ initial }: { initial: PortfolioDTO[] }) {
       )}
 
       {items.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-neutral-800 p-10 text-center">
-          <p className="text-sm text-neutral-300">No photos yet.</p>
-          <p className="mt-1 text-xs text-neutral-500">Add photos to build the gallery on the website.</p>
+        <div className="studio-empty">
+          <Images size={30} strokeWidth={1.5} />
+          <h2>Your portfolio starts here</h2>
+          <p>Choose your favourite photos to share with visitors.</p>
         </div>
       ) : (
         <DndContext id="portfolio-sort" sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -207,7 +208,10 @@ export function PortfolioManager({ initial }: { initial: PortfolioDTO[] }) {
         <AddPhotosModal
           captions={captions}
           onClose={() => setAdding(false)}
-          onAdded={(created) => setItems((prev) => [...prev, created])}
+          onAdded={(created) => {
+            setItems((prev) => [...prev, created]);
+            setSavedOrder((prev) => [...prev, created.id]);
+          }}
         />
       )}
 
@@ -252,8 +256,7 @@ function SortableCard({
       }`}
     >
       <div className="relative aspect-[4/5] bg-neutral-900">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={item.thumbUrl} alt={item.alt} loading="lazy" className="h-full w-full object-contain" draggable={false} />
+        <PhotoPreview src={item.thumbUrl} alt={item.alt} loading="lazy" className="h-full w-full object-contain" draggable={false} />
         <button
           ref={setActivatorNodeRef}
           {...attributes}
@@ -290,6 +293,7 @@ function SortableCard({
 /* ------------------------------ add (bulk) modal ----------------------------- */
 
 type QueueItem = {
+  progress?: number;
   key: string;
   file: File;
   status: "queued" | "uploading" | "done" | "error";
@@ -372,9 +376,9 @@ function AddPhotosModal({
 
     // One at a time keeps positions in upload order and memory use low on the server.
     for (const item of pending) {
-      patch(item.key, { status: "uploading", error: undefined });
+      patch(item.key, { status: "uploading", progress: 0, error: undefined });
       try {
-        const { assetId, originalKey } = await uploadOriginal(item.file);
+        const { assetId, originalKey } = await uploadOriginal(item.file, (progress) => patch(item.key, { progress }));
         const created = await api<PortfolioDTO>(
           "/api/dashboard/portfolio",
           json("POST", { assetId, originalKey, alt: caption })
@@ -403,7 +407,7 @@ function AddPhotosModal({
             maxLength={ALT_MAX}
             disabled={running}
             onChange={(e) => setAlt(e.target.value)}
-            placeholder="Bride portrait"
+            placeholder={captions[0] || "Photo description"}
           />
           <datalist id="p-captions">
             {captions.map((c) => (
@@ -441,7 +445,12 @@ function AddPhotosModal({
                   {q.status === "done" && <span className="text-emerald-400">✓</span>}
                   {q.status === "error" && <span className="text-red-400">!</span>}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-neutral-300">{q.file.name}</span>
+                <LocalGalleryPreview file={q.file} className="size-10 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-neutral-300">{q.file.name}</p>
+                  {q.status === "uploading" && <UploadProgress value={q.progress ?? 0} />}
+                  {q.status === "error" && <p className="text-red-400">{q.error}</p>}
+                </div>
                 <span className="shrink-0 text-neutral-600">{formatSize(q.file.size)}</span>
                 {q.status === "queued" && !running && (
                   <button
@@ -452,7 +461,6 @@ function AddPhotosModal({
                     ✕
                   </button>
                 )}
-                {q.status === "error" && <span className="shrink-0 text-red-400">{q.error}</span>}
               </li>
             ))}
           </ul>
@@ -466,7 +474,7 @@ function AddPhotosModal({
 
         <div className="flex items-center justify-between gap-2 pt-1">
           <span className="text-xs text-neutral-500">
-            {running ? "Optimising and uploading…" : doneCount > 0 ? `${doneCount} added` : ""}
+            {running ? `${doneCount} of ${queue.length} added` : doneCount > 0 ? `${doneCount} added` : ""}
           </span>
           <div className="flex gap-2">
             <button className={btnGhost} onClick={onClose} disabled={running}>
@@ -503,6 +511,7 @@ function EditPhotoModal({
   const petal = usePetal();
   const [alt, setAlt] = React.useState(item.alt);
   const [file, setFile] = React.useState<File | null>(null);
+  const [progress, setProgress] = React.useState(0);
   const [preview, setPreview] = React.useState(item.thumbUrl);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -520,7 +529,8 @@ function EditPhotoModal({
     setError(null);
     setSaving(true);
     try {
-      const replace = file ? await uploadOriginal(file) : undefined;
+      setProgress(0);
+      const replace = file ? await uploadOriginal(file, setProgress) : undefined;
       const saved = await api<PortfolioDTO>(`/api/dashboard/portfolio/${item.id}`, json("PATCH", { alt: caption, replace }));
       onSaved(saved);
     } catch (e) {
@@ -534,8 +544,7 @@ function EditPhotoModal({
       <div className="grid gap-5 sm:grid-cols-[150px_1fr]">
         <div>
           <div className="aspect-[4/5] overflow-hidden rounded-md border border-neutral-800 bg-neutral-900">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={preview} alt="" className="h-full w-full object-contain" />
+            <PhotoPreview src={preview} alt="" className="h-full w-full object-contain" />
           </div>
           <label className="mt-2 block cursor-pointer rounded-md border border-neutral-700 px-3 py-1.5 text-center text-xs text-neutral-300 hover:border-neutral-500">
             Replace photo
@@ -574,8 +583,8 @@ function EditPhotoModal({
             ))}
           </datalist>
           <p className="mt-2 text-[11px] leading-snug text-neutral-600">
-            Shown on hover and used as the image description. Thumbnail and display versions are generated
-            automatically as WebP.
+            Shown on hover and used as the image description. Previews are created automatically.
+            {saving && file && <UploadProgress value={progress} />}
           </p>
         </div>
       </div>

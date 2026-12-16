@@ -1,4 +1,5 @@
 "use client";
+import { PhotoPreview } from "./photo-preview";
 
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Grip, ImageIcon, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -60,7 +61,7 @@ function SortablePhoto({ photo, index, disabled, onPreview, onRename, onDelete }
       className={`min-w-0 overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900 ${isDragging ? "z-10 border-neutral-500 shadow-xl" : ""}`}>
       <button type="button" className="block aspect-[4/3] w-full overflow-hidden bg-neutral-800"
         aria-label={`Preview ${name}`} onClick={onPreview}>
-        <img src={photo.thumb || photo.display} alt="" loading="lazy" className="size-full object-cover transition hover:scale-105" />
+        <PhotoPreview src={photo.thumb || photo.display} alt="" loading="lazy" className="size-full object-cover transition hover:scale-105" />
       </button>
       <div className="flex items-center gap-0.5 p-1.5">
         <button type="button" className={`${smallButton} touch-none cursor-grab active:cursor-grabbing`}
@@ -98,7 +99,7 @@ function SectionPhotos({ album, section, sectionIndex, disabled, save }: {
   }
 
   async function deletePhoto(index: number) {
-    if (!window.confirm("Delete this photo, including its source file and WebP versions, from the gallery?")) return;
+    if (!window.confirm("Permanently delete this photo and its original file?")) return;
     await save({ action: "delete-photo", album: album.id, section: sectionIndex, index });
   }
 
@@ -137,7 +138,7 @@ function SectionPhotos({ album, section, sectionIndex, disabled, save }: {
             <h3 className="min-w-0 truncate text-sm">{section.photos[preview].name || section.photos[preview].originalFilename || "Photo preview"}</h3>
             <button type="button" className={smallButton} autoFocus aria-label="Close preview" onClick={() => setPreview(null)}><X className="size-5" aria-hidden="true" /></button>
           </div>
-          <img src={section.photos[preview].display || section.photos[preview].thumb} alt=""
+          <PhotoPreview src={section.photos[preview].display || section.photos[preview].thumb} alt=""
             className="mx-auto max-h-[76vh] w-full object-contain" />
         </dialog>
       )}
@@ -221,6 +222,7 @@ function AlbumUploader({ slug, album, section, disabled, onBusy, save }: {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs" title={photo.file.name}>{photo.file.name}</p>
                 <p className={`text-xs ${photo.state === "failed" ? "text-red-300" : "text-neutral-400"}`}>{photoStatus(photo)}</p>
+                {(photo.state === "uploading" || photo.state === "optimizing") && <progress aria-label={photo.file.name} max={100} value={photo.state === "uploading" ? photo.progress : undefined} />}
               </div>
               <button type="button" className={smallButton} disabled={disabled || uploading} aria-label={`Remove ${photo.file.name} from upload queue`}
                 onClick={() => setQueue((current) => current.filter((entry) => entry.id !== photo.id))}><X className="size-4" aria-hidden="true" /></button>
@@ -282,7 +284,7 @@ export function GalleryProjectEditor({ slug, gallery, onChange, onBusy, disabled
       {error && <p role="alert" className="rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>}
       {gallery.cleanupPending && (
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-amber-900 p-3 text-sm text-amber-200">
-          Some removed files are still in R2.
+          Some files could not be deleted from storage.
           <button type="button" className={galleryControl} disabled={busy} onClick={() => save({ action: "cleanup" })}>Retry cleanup</button>
         </div>
       )}

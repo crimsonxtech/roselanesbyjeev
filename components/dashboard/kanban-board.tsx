@@ -1,6 +1,23 @@
 "use client";
 import { dashboardFetch } from "./studio";
 
+import {
+  Inbox,
+  CalendarCheck,
+  Camera,
+  Search,
+  LayoutGrid,
+  List,
+  ChevronLeft,
+  ChevronRight,
+  Mail,
+  Clock3,
+  Send,
+  CheckCheck,
+  CircleX,
+  ArrowRight,
+} from "lucide-react";
+import { Landscape } from "./landscape";
 import * as React from "react";
 import {
   DndContext,
@@ -19,24 +36,52 @@ export type QuoteWithRelations = Prisma.QuoteGetPayload<{
   include: { events: { include: { services: true } }; addOns: true };
 }>;
 
-const glass =
-  "border border-[var(--glass-border)] bg-[var(--glass-bg)] shadow-[0_8px_24px_rgba(0,0,0,.22)]";
+const icons = {
+  NEW: Inbox,
+  ACCEPTED: Send,
+  REJECTED: CircleX,
+  CONFIRMED: CalendarCheck,
+  FINISHED: CheckCheck,
+  WAITLISTED: Clock3,
+  IN_PROGRESS: Camera,
+};
+const counts = [
+  { label: "New requests", key: "NEW", icon: Inbox },
+  { label: "Confirmed", key: "CONFIRMED", icon: CalendarCheck },
+  { label: "In progress", key: "IN_PROGRESS", icon: Camera },
+] as const;
+type Move = (id: string, status: QuoteStatus) => void;
 
 export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelations[] }) {
   const [quotes, setQuotes] = React.useState(initialQuotes);
   const [selected, setSelected] = React.useState<QuoteWithRelations | null>(null);
   const [pendingId, setPendingId] = React.useState<string | null>(null);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
+  const [search, setSearch] = React.useState("");
+  const [list, setList] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const track = React.useRef<HTMLDivElement>(null);
+  const query = search.trim().toLowerCase();
+  const matches = React.useMemo(
+    () =>
+      quotes.filter((q) =>
+        [q.name, q.email, q.phone, ...q.events.map((e) => e.label)].join(" ").toLowerCase().includes(query),
+      ),
+    [quotes, query],
   );
+  const events = quotes
+    .filter((q) => q.status === "IN_PROGRESS" || q.status === "FINISHED")
+    .flatMap((q) => q.events);
+  const delivered = events.filter((e) => e.productionStage === "DELIVERED").length;
+  const percent = events.length ? Math.round((100 * delivered) / events.length) : 0;
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   const byStatus = React.useMemo(() => {
     const map = new Map<string, QuoteWithRelations[]>();
     for (const col of STATUS_COLUMNS) map.set(col.status, []);
-    for (const q of quotes) map.get(q.status)?.push(q);
+    for (const q of matches) map.get(q.status)?.push(q);
     return map;
-  }, [quotes]);
+  }, [matches]);
 
   async function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
@@ -44,14 +89,18 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
 
     const quoteId = active.id as string;
     const newStatus = over.id as QuoteStatus;
+    void move(quoteId, newStatus);
+  }
+
+  async function move(quoteId: string, newStatus: QuoteStatus) {
+    if (pendingId) return;
+    setError("");
     const quote = quotes.find((q) => q.id === quoteId);
     if (!quote || quote.status === newStatus) return;
 
     const prevStatus = quote.status;
 
-    setQuotes((prev) =>
-      prev.map((q) => (q.id === quoteId ? { ...q, status: newStatus } : q))
-    );
+    setQuotes((prev) => prev.map((q) => (q.id === quoteId ? { ...q, status: newStatus } : q)));
     setPendingId(quoteId);
 
     try {
@@ -62,9 +111,8 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
       });
       if (!res.ok) throw new Error("Request failed");
     } catch {
-      setQuotes((prev) =>
-        prev.map((q) => (q.id === quoteId ? { ...q, status: prevStatus } : q))
-      );
+      setError("Couldn’t move that request. Your previous status has been restored.");
+      setQuotes((prev) => prev.map((q) => (q.id === quoteId ? { ...q, status: prevStatus } : q)));
     } finally {
       setPendingId(null);
     }
@@ -82,20 +130,133 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
 
   return (
     <>
-      <DndContext id="quotes-kanban" sensors={sensors} onDragEnd={handleDragEnd}>
-        <div className="flex gap-4 overflow-x-auto pb-4">
-          {STATUS_COLUMNS.map((col) => (
-            <Column
-              key={col.status}
-              status={col.status}
-              label={col.label}
-              items={byStatus.get(col.status) ?? []}
-              pendingId={pendingId}
-              onCardClick={setSelected}
-            />
+      <section className="requests-intro">
+        <Landscape />
+        <div>
+          <div className="eyebrow">Studio overview</div>
+          <h1>Client requests</h1>
+          <p>
+            {quotes.length
+              ? `${quotes.length} request${quotes.length === 1 ? "" : "s"} across all stages`
+              : "New quote requests from your website will appear here."}
+          </p>
+        </div>
+      </section>
+      <div className="studio-metrics">
+        {counts.map(({ key, label, icon: Icon }) => (
+          <div key={key} data-stage={key}>
+            <span className="stage-icon">
+              <Icon size={21} />
+            </span>
+            <div>
+              <div>{label}</div>
+              <strong>{quotes.filter((q) => q.status === key).length}</strong>
+            </div>
+          </div>
+        ))}
+        <div title="Events delivered across in-progress and finished requests">
+          <div
+            className="delivery-ring"
+            role="img"
+            aria-label={events.length ? percent + "% delivered" : "No events in production"}
+          >
+            <svg viewBox="0 0 42 42">
+              <circle cx="21" cy="21" r="18" />
+              <circle cx="21" cy="21" r="18" pathLength="100" strokeDasharray={percent + " 100"} />
+            </svg>
+            <small>{events.length ? percent + "%" : "–"}</small>
+          </div>
+          <div>
+            Events delivered
+            <strong>
+              {delivered}
+              <small> / {events.length}</small>
+            </strong>
+          </div>
+        </div>
+      </div>
+      <div className="board-toolbar">
+        <label className="find-client">
+          <Search size={17} />
+          <input
+            type="search"
+            aria-label="Search requests"
+            placeholder="Search clients or events"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        <div className="view-options">
+          <button aria-pressed={!list} onClick={() => setList(false)}>
+            <LayoutGrid size={16} />
+            Board
+          </button>
+          <button aria-pressed={list} onClick={() => setList(true)}>
+            <List size={17} />
+            List
+          </button>
+        </div>
+        {!list && (
+          <div className="board-nav">
+            {[-1, 1].map((direction) => (
+              <button
+                key={direction}
+                className="icon-btn"
+                aria-label={direction === 1 ? "Next stages" : "Previous stages"}
+                onClick={() => {
+                  const el = track.current;
+                  if (el) el.scrollBy({ left: direction * ((el.firstElementChild?.clientWidth || 230) + 16) });
+                }}
+              >
+                {direction === 1 ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-red-400">
+          {error}
+        </p>
+      )}
+      {query && !matches.length ? (
+        <p role="status" className="board-empty">
+          No matching requests. <button onClick={() => setSearch("")}>Clear search</button>
+        </p>
+      ) : list ? (
+        <div className="request-list">
+          {!matches.length && <p className="board-empty">No requests yet</p>}
+          {matches.map((q) => (
+            <div key={q.id} data-stage={q.status}>
+              <button onClick={() => setSelected(q)} disabled={!!pendingId}>
+                <span className="avatar">{q.name[0]}</span>
+                <span>
+                  <strong>{q.name}</strong>
+                  <small>{q.events.map((e) => e.label).join(", ")}</small>
+                </span>
+                <ArrowRight size={16} />
+              </button>
+              <StageSelect quote={q} move={move} disabled={!!pendingId} />
+            </div>
           ))}
         </div>
-      </DndContext>
+      ) : (
+        <DndContext id="quotes-kanban" sensors={sensors} onDragEnd={handleDragEnd}>
+          <div ref={track} className="request-track">
+            {STATUS_COLUMNS.map((col) => (
+              <Column
+                move={move}
+                key={col.status}
+                status={col.status}
+                label={col.label}
+                items={byStatus.get(col.status) ?? []}
+                pendingId={pendingId}
+                onCardClick={setSelected}
+              />
+            ))}
+          </div>
+        </DndContext>
+      )}
 
       {selected && (
         <QuoteDetailModal
@@ -110,13 +271,15 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
 }
 
 function Column({
+  move,
   status,
   label,
   items,
   pendingId,
   onCardClick,
 }: {
-  status: string;
+  move: Move;
+  status: QuoteStatus;
   label: string;
   items: QuoteWithRelations[];
   pendingId: string | null;
@@ -124,90 +287,94 @@ function Column({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
 
+  const Icon = icons[status];
   return (
-    <div className="w-[280px] shrink-0">
-      <div className="mb-2 flex items-center justify-between px-1">
-        <span className="text-[.72rem] font-semibold text-[var(--cream)]/70">
-          {label}
-        </span>
-        <span className="text-[.68rem] text-[var(--cream)]/40">{items.length}</span>
+    <section className="request-lane" data-stage={status} data-over={isOver} ref={setNodeRef}>
+      <div className="lane-title">
+        <i />
+        {status === "ACCEPTED" ? "Awaiting client" : label}
+        <span>{items.length}</span>
       </div>
+      {!items.length ? (
+        <div className="lane-empty">
+          <Icon size={24} strokeWidth={1.4} />
+          <span>{isOver ? "Release to move" : "No requests"}</span>
+        </div>
+      ) : (
+        items.map((q) => (
+          <QuoteCard key={q.id} quote={q} disabled={!!pendingId} move={move} onClick={() => onCardClick(q)} />
+        ))
+      )}
+    </section>
+  );
+}
 
-      <div
-        ref={setNodeRef}
-        className={`flex flex-col gap-2 rounded-[12px] p-2 min-h-[120px] transition-colors ${glass} ${
-          isOver ? "border-[var(--secondary)]/60 bg-[var(--secondary)]/[0.06]" : ""
-        }`}
-      >
-        {items.length === 0 ? (
-          <p className="px-1 py-4 text-center text-[.72rem] text-[var(--cream)]/30">
-            Drop here
-          </p>
-        ) : (
-          items.map((q) => (
-            <QuoteCard
-              key={q.id}
-              quote={q}
-              isPending={pendingId === q.id}
-              onClick={() => onCardClick(q)}
-            />
-          ))
-        )}
-      </div>
-    </div>
+function StageSelect({ quote, move, disabled }: { quote: QuoteWithRelations; move: Move; disabled: boolean }) {
+  return (
+    <select
+      className="stage-select"
+      aria-label={"Stage for " + quote.name}
+      disabled={disabled}
+      value={quote.status}
+      onChange={(e) => move(quote.id, e.target.value as QuoteStatus)}
+    >
+      {STATUS_COLUMNS.map((col) => (
+        <option key={col.status} value={col.status}>
+          {col.label}
+        </option>
+      ))}
+    </select>
   );
 }
 
 function QuoteCard({
   quote,
-  isPending,
+  disabled,
   onClick,
+  move,
 }: {
   quote: QuoteWithRelations;
-  isPending: boolean;
+  disabled: boolean;
   onClick: () => void;
+  move: Move;
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: quote.id,
-  });
-
-  const style = transform
-    ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, zIndex: 50 }
-    : undefined;
-
-  const pendingEmail = isEmailPending(quote);
-  const deliveredCount = quote.events.filter((e) => e.productionStage === "DELIVERED").length;
-
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: quote.id, disabled });
+  const delivered = quote.events.filter((e) => e.productionStage === "DELIVERED").length;
   return (
-    <div
+    <article
+      className="request-card"
       ref={setNodeRef}
-      style={style}
-      {...listeners}
-      {...attributes}
-      role="button"
-      tabIndex={0}
-      onClick={onClick}
-      className={`cursor-grab rounded-[8px] border border-[var(--cream)]/[0.08] bg-[var(--cream)]/[0.03] p-3 text-left transition-colors hover:border-[var(--secondary)]/50 active:cursor-grabbing ${
-        isDragging ? "opacity-50" : ""
-      } ${isPending ? "opacity-60" : ""}`}
+      style={
+        transform ? { transform: `translate3d(${transform.x}px,${transform.y}px,0)`, zIndex: 5 } : undefined
+      }
+      data-dragging={isDragging}
     >
-      <p className="truncate text-[.86rem] font-medium text-[var(--cream)]">{quote.name}</p>
-      <p className="mt-0.5 truncate text-[.72rem] text-[var(--cream)]/50">
-        {quote.events.map((e) => e.label).join(", ")}
-      </p>
-
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {pendingEmail && (
-          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[.62rem] font-medium text-amber-300">
-            ⚠ Email not sent
-          </span>
+      <button type="button" {...attributes} {...listeners} onClick={onClick} disabled={disabled}>
+        <strong>{quote.name}</strong>
+        <small>{quote.events.map((e) => e.label).join(", ")}</small>
+        <small>
+          {new Date(quote.createdAt).toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+            timeZone: "Asia/Kolkata",
+          })}
+        </small>
+        {isEmailPending(quote) && (
+          <small className="text-amber-400">
+            <Mail size={13} /> Email not sent
+          </small>
         )}
-        {quote.status === "IN_PROGRESS" && (
-          <span className="rounded-full bg-[var(--secondary)]/15 px-2 py-0.5 text-[.62rem] font-medium text-[var(--secondary-light)]">
-            {deliveredCount}/{quote.events.length} delivered
-          </span>
+        {quote.status === "IN_PROGRESS" && quote.events.length > 0 && (
+          <>
+            <progress value={delivered} max={quote.events.length} aria-label="Events delivered" />
+            <small>
+              {delivered} of {quote.events.length} delivered
+            </small>
+          </>
         )}
-      </div>
-    </div>
+      </button>
+      <StageSelect quote={quote} move={move} disabled={disabled} />
+    </article>
   );
 }

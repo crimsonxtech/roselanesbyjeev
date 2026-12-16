@@ -1,4 +1,7 @@
 "use client";
+import { PhotoPreview, UploadProgress } from "./photo-preview";
+import { uploadSource } from "./photo-upload";
+import { useStudioOrigin } from "../studio-context";
 import { dashboardFetch } from "./studio";
 
 import * as React from "react";
@@ -99,12 +102,13 @@ export function EditorShell({
   >;
   children: React.ReactNode;
 }) {
+  const origin = useStudioOrigin();
   return (
     <div className="max-w-3xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-neutral-500">{description}</p>
         <a
-          href={viewHref}
+          href={origin + viewHref}
           target="_blank"
           rel="noopener noreferrer"
           className="text-xs text-neutral-400 underline-offset-2 hover:text-white hover:underline"
@@ -264,7 +268,7 @@ export function NumberField({
 
 /* ------------------------------- image upload ------------------------------ */
 
-async function uploadSiteImage(file: File, preset: "hero" | "about") {
+async function uploadSiteImage(file: File, preset: "hero" | "about", onProgress: (value: number) => void) {
   if (!ALLOWED_TYPES.includes(file.type)) throw new Error("Only JPG, PNG or WebP files are supported");
   if (file.size > MAX_BYTES) throw new Error("File is larger than 60 MB");
 
@@ -275,15 +279,10 @@ async function uploadSiteImage(file: File, preset: "hero" | "about") {
     uploadUrl: string;
   }>("/api/dashboard/site/upload-url", json("POST", { contentType: file.type }));
 
-  let res: Response;
-  try {
-    res = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
-  } catch {
-    throw new Error("Could not reach storage. Check the R2 CORS rule for this site.");
-  }
-  if (!res.ok) throw new Error(`Storage rejected the upload (${res.status})`);
+  await uploadSource(uploadUrl, file, file.type, onProgress);
+  onProgress(100);
 
-  return api<Pick<SiteImage, "key" | "url" | "width" | "height">>(
+  return api<Pick<SiteImage, "key" | "url" | "thumbUrl" | "width" | "height">>(
     "/api/dashboard/site/image",
     json("POST", { assetId, originalKey, preset }),
   );
@@ -308,15 +307,17 @@ export function ImageField({
 }) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [progress, setProgress] = React.useState(0);
   const altId = React.useId();
 
   async function pick(file: File | undefined) {
     if (!file) return;
     setError(null);
     setBusy(true);
+    setProgress(0);
     onBusy(1);
     try {
-      const uploaded = await uploadSiteImage(file, preset);
+      const uploaded = await uploadSiteImage(file, preset, setProgress);
       onChange({ ...image, ...uploaded });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed");
@@ -330,8 +331,7 @@ export function ImageField({
     <div className="flex gap-4">
       <div className="w-28 shrink-0">
         <div className={`relative overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 ${frameClass}`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={image.url} alt="" className="h-full w-full object-contain" />
+          <PhotoPreview src={image.thumbUrl || image.url} alt="" className="h-full w-full object-contain" />
           {busy && (
             <div className="absolute inset-0 grid place-items-center bg-black/70">
               <Spinner className="h-5 w-5 text-neutral-100" />
@@ -342,10 +342,11 @@ export function ImageField({
 
       <div className="min-w-0 flex-1">
         <p className="text-xs text-neutral-400">{label}</p>
+        {busy && <UploadProgress value={progress} />}
         {hint && <p className="mt-0.5 text-[11px] text-neutral-600">{hint}</p>}
 
         <label className="mt-2 inline-block cursor-pointer rounded-md border border-neutral-700 px-3 py-1.5 text-xs text-neutral-300 hover:border-neutral-500">
-          {busy ? "Uploading…" : "Replace photo"}
+          {busy ? "Please wait…" : "Replace photo"}
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"

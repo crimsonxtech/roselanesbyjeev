@@ -1,4 +1,5 @@
 "use client";
+import { PhotoPreview } from "./photo-preview";
 
 import { ArrowLeft, ExternalLink, ImageIcon, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -145,7 +146,7 @@ export function GalleryProjects({ origin }: { origin: string }) {
                     <button type="button" disabled={busy} onClick={() => openGallery(item.slug)}
                       aria-current={active?.slug === item.slug ? "true" : undefined}
                       className={`flex w-full min-w-0 items-center gap-3 rounded-lg border p-2 text-left hover:bg-neutral-800 disabled:opacity-60 ${active?.slug === item.slug ? "border-neutral-500 bg-neutral-800" : "border-transparent"}`}>
-                      {item.cover ? <img src={item.cover} alt="" loading="lazy" className="size-12 shrink-0 rounded-md object-cover" /> :
+                      {item.cover ? <PhotoPreview src={item.cover} alt="" loading="lazy" className="size-12 shrink-0 rounded-md object-cover" /> :
                         <span className="grid size-12 shrink-0 place-items-center rounded-md bg-neutral-800"><ImageIcon className="size-5 text-neutral-500" aria-hidden="true" /></span>}
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium">{item.title}</span>

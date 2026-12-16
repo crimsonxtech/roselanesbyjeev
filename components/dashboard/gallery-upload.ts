@@ -1,3 +1,4 @@
+import { uploadSource } from "./photo-upload";
 import { dashboardFetch } from "./studio";
 import { isPhotoMime, MAX_PHOTO_BYTES, type PhotoMime, type UploadedPhoto } from "@/lib/gallery-project";
 
@@ -42,31 +43,13 @@ function sourceMime(file: File): PhotoMime | undefined {
   if (extension === "tif" || extension === "tiff") return "image/tiff";
 }
 
-function uploadSource(url: string, photo: PendingPhoto, onProgress: (progress: number) => void) {
-  return new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url);
-    xhr.timeout = 600_000;
-    xhr.setRequestHeader("Content-Type", photo.type);
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(Math.round(event.loaded * 100 / event.total));
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new Error("Cloud storage rejected the upload. Try again."));
-    };
-    xhr.onerror = xhr.ontimeout = () => reject(new Error("The upload could not reach cloud storage. Try again."));
-    xhr.send(photo.file);
-  });
-}
-
 export function photoStatus(photo: PendingPhoto) {
   switch (photo.state) {
     case "failed": return photo.error;
-    case "uploading": return `Uploading source (${photo.progress ?? 0}%)`;
-    case "optimizing": return "Generating WebP images…";
+    case "uploading": return `Uploading ${photo.progress ?? 0}%`;
+    case "optimizing": return "Preparing previews…";
     case "ready": return "Ready";
-    case "queued": return "Queued";
+    case "queued": return "Waiting";
   }
 }
 
@@ -94,7 +77,7 @@ export async function uploadGalleryPhotos(
         if (!photo.sourceUploaded) {
           update(photo.id, { state: "uploading", progress: 0 });
           const { uploadUrl } = await request<{ uploadUrl: string }>(`${galleryEndpoint}/photos`, "POST", { ...source, size: photo.file.size });
-          await uploadSource(uploadUrl, photo, (progress) => update(photo.id, { progress }));
+          await uploadSource(uploadUrl, photo.file, photo.type, (progress) => update(photo.id, { progress }));
           update(photo.id, { sourceUploaded: true });
         }
         update(photo.id, { state: "optimizing" });

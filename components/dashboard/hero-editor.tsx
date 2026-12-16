@@ -26,7 +26,7 @@ export function HeroEditor({ initial }: { initial: HeroContent }) {
         <TextField label="Tagline (above the headline)" value={c.tagline} max={70} onChange={(v) => ed.update({ tagline: v })} />
         <Row>
           <TextField label="Small word (italic)" value={c.headlineItalic} max={12} onChange={(v) => ed.update({ headlineItalic: v })} />
-          <TextField label="Highlighted word (gold script)" value={c.headlineBrand} max={20} onChange={(v) => ed.update({ headlineBrand: v })} />
+          <TextField label="Highlighted word" value={c.headlineBrand} max={20} onChange={(v) => ed.update({ headlineBrand: v })} />
         </Row>
         <TextField label="Second line" value={c.headlineLine2} max={20} onChange={(v) => ed.update({ headlineLine2: v })} />
       </Card>
@@ -47,7 +47,7 @@ export function HeroEditor({ initial }: { initial: HeroContent }) {
         </Row>
       </Card>
 
-      <Card title="Photos" hint="Optimised automatically to WebP (up to 1800 px). Uploads are not live until you press Save.">
+      <Card title="Photos" hint="We resize photos for faster loading. Press Save to publish your changes.">
         {c.images.map((img, i) => (
           <ImageField
             key={i}

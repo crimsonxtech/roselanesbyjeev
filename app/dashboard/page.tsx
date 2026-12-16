@@ -1,7 +1,7 @@
 import { withStudio } from "@/lib/studio-server";
 import { studioOrigin, isPetalHost } from "@/lib/studios";
 import "./dashboard.css";
-import { StudioProvider } from "@/components/studio-context";
+import { StudioProvider, StudioOriginProvider } from "@/components/studio-context";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -9,7 +9,6 @@ import { studioDb } from "@/lib/prisma";
 import { KanbanBoard } from "@/components/dashboard/kanban-board";
 import { GalleryProjects } from "@/components/dashboard/gallery-projects";
 import { DashboardTabs } from "@/components/dashboard/dashboard-tabs";
-import { PortfolioTabs } from "@/components/dashboard/portfolio-tabs";
 import { PortfolioManager } from "@/components/dashboard/portfolio-manager";
 import { TestimonialsManager } from "@/components/dashboard/testimonials-manager";
 import { HeroEditor } from "@/components/dashboard/hero-editor";
@@ -40,8 +39,7 @@ export default async function DashboardPage({
   const petal = studio === "petalstories";
   const origin = studioOrigin(petal, host);
 
-  const active =
-    section === "portfolio" || section === "gallery" ? section : "studio";
+  const active = section === "portfolio" || section === "gallery" ? section : "studio";
 
   const portfolioView =
     view === "gallery"
@@ -55,35 +53,34 @@ export default async function DashboardPage({
             : "home";
 
   return (
-    <div
-      data-dashboard
-      className="min-h-screen bg-neutral-950 p-6 text-neutral-100"
-    >
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        <span className="text-xs uppercase tracking-widest text-neutral-400">Managing</span>
-        {["Roselanes by Jeev", "Petal Stories"].map((name, index) => {
-          const selected = petal === Boolean(index);
-          const query = new URLSearchParams({ section: active, view: portfolioView });
-          if (index) query.set("studio", "petalstories");
-          return <a key={name} href={`/dashboard?${query}`} aria-current={selected ? "true" : undefined}
-            className={`rounded-full border px-4 py-2 text-sm ${selected
-              ? index ? "bg-rose-200 text-rose-950" : "bg-amber-100 text-red-950"
-              : "border-neutral-700 text-neutral-300"}`}>{name}</a>;
-        })}
-        <a href={origin} target="_blank" rel="noreferrer" className="text-sm underline">View website ↗</a>
-      </div>
+    <div data-dashboard className="admin" data-brand={petal ? "petal" : "rose"}>
       <StudioProvider value={petal}>
-      <DashboardTabs active={active} petal={petal} />
+        <StudioOriginProvider value={origin}>
+          <DashboardTabs
+            active={active}
+            view={portfolioView}
+            petal={petal}
+            name={session.user.name || session.user.email}
+            origin={origin}
+          />
+          <main className="workspace" key={active + portfolioView}>
+            {active === "studio" && (await withStudio(petal, StudioSection))}
+            {active === "gallery" &&
+              (isGalleryAdmin(session.user.email) ? (
+                <GalleryProjects origin={origin} />
+              ) : (
+                <section className="no-access">
+                  <h1>Client galleries</h1>
+                  <p>
+                    Ask your studio administrator for gallery access to create and share private collections.
+                  </p>
+                </section>
+              ))}
 
-      {active === "studio" && await withStudio(petal, StudioSection)}
-      {active === "gallery" && (
-        isGalleryAdmin(session.user.email) ? <GalleryProjects origin={origin} /> :
-          <p className="text-sm text-neutral-300">This account does not have access to client galleries.</p>
-      )}
-
-      {active === "portfolio" && (
-        await withStudio(petal, () => PortfolioSection({ view: portfolioView, petal }))
-      )}
+            {active === "portfolio" &&
+              (await withStudio(petal, () => PortfolioSection({ view: portfolioView })))}
+          </main>
+        </StudioOriginProvider>
       </StudioProvider>
     </div>
   );
@@ -98,29 +95,17 @@ async function StudioSection() {
     },
   });
 
-  return (
-    <>
-      <h1 className="mb-6 text-xl font-semibold">Requests</h1>
-      <KanbanBoard quotes={quotes} />
-    </>
-  );
+  return <KanbanBoard quotes={quotes} />;
 }
 
-async function PortfolioSection({
-  view, petal,
-}: {
-  petal: boolean;
-  view: "home" | "gallery" | "testimonials" | "about" | "contact";
-}) {
+async function PortfolioSection({ view }: { view: "home" | "gallery" | "testimonials" | "about" | "contact" }) {
   return (
     <>
-      <PortfolioTabs active={view} petal={petal} />
-
-      {view === "home" && await HomeView()}
-      {view === "gallery" && await GalleryView()}
-      {view === "testimonials" && await TestimonialsView()}
-      {view === "about" && await AboutView()}
-      {view === "contact" && await ContactView()}
+      {view === "home" && (await HomeView())}
+      {view === "gallery" && (await GalleryView())}
+      {view === "testimonials" && (await TestimonialsView())}
+      {view === "about" && (await AboutView())}
+      {view === "contact" && (await ContactView())}
     </>
   );
 }
@@ -143,7 +128,7 @@ async function GalleryView() {
 
   return (
     <>
-      <h1 className="mb-6 text-xl font-semibold">Gallery</h1>
+      <h1 className="mb-6 text-xl font-semibold">Portfolio photos</h1>
       <PortfolioManager initial={images.map(toPortfolioDTO)} />
     </>
   );

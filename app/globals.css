@@ -241,10 +241,7 @@ html.custom-cursor * {
    FORM ELEMENTS
    ========================================================= */
 
-button,
-input,
-textarea,
-select {
+:root:not(:has([data-dashboard])) :is(button, input, textarea, select) {
   margin: 0;
 
   font: inherit;
