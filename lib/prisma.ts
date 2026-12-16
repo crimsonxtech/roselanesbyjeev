@@ -1,12 +1,26 @@
-import { PrismaPg } from "@prisma/adapter-pg"; 
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
+import { isPetal } from "./studio-server";
 
-const globalForPrisma = global as unknown as { prisma: PrismaClient };
+function client(schema?: string) {
+  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL }, { schema });
+  return new PrismaClient({ adapter });
+}
 
-const adapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL,
-});
+const cache = globalThis as typeof globalThis & {
+  prisma?: PrismaClient;
+  petalDb?: PrismaClient;
+};
 
-export const prisma = globalForPrisma.prisma || new PrismaClient({ adapter });
+// Authentication always uses the original client.
+export const prisma = cache.prisma ?? client();
+const petalDb = cache.petalDb ?? client("petalstories");
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+if (process.env.NODE_ENV !== "production") {
+  cache.prisma = prisma;
+  cache.petalDb = petalDb;
+}
+
+export function studioDb() {
+  return isPetal() ? petalDb : prisma;
+}

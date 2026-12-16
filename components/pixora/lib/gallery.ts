@@ -1,3 +1,4 @@
+import { isPetalHost } from "@/lib/studios";
 // Plain (non-React) helpers: data loading, favorites storage, PIN auth,
 // download / share. Browser-only — only call these from client components.
 
@@ -10,7 +11,7 @@ export async function loadGallery(client: string): Promise<Gallery> {
     if (!client) throw new Error("Missing event.");
 
     const folder =
-        `${PIXORA_CONFIG.R2_BASE_URL}/${PIXORA_CONFIG.PREFIX}/${encodeURIComponent(client)}/`;
+        `${PIXORA_CONFIG.R2_BASE_URL}/${isPetalHost(location.hostname) ? "petalstories" : PIXORA_CONFIG.PREFIX}/${encodeURIComponent(client)}/`;
     let res = await fetch(folder + PIXORA_CONFIG.GALLERY_FILE, { cache: "no-store" });
     if (res.status === 404 && PIXORA_CONFIG.GALLERY_FILE !== "gallery.json") {
         res = await fetch(folder + "gallery.json", { cache: "no-store" });
@@ -69,7 +70,7 @@ export async function syncFavoriteToServer(
     favorite: boolean,
     pin: Gallery["pin"]
 ) {
-    const endpoint = PIXORA_CONFIG.FAVORITES_ENDPOINT;
+    const endpoint = isPetalHost(location.hostname) ? process.env.NEXT_PUBLIC_PETAL_FAVORITES_ENDPOINT : PIXORA_CONFIG.FAVORITES_ENDPOINT;
     if (!endpoint) return; // no backend configured: favorites stay in this browser only
 
     const res = await fetch(endpoint, {

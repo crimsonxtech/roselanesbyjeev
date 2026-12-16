@@ -1,4 +1,5 @@
 "use client";
+import { usePetal } from "@/components/studio-context";
 
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { albumSlug, MAX_ALBUMS, MAX_PROJECT_PHOTOS, projectSlug } from "@/lib/gallery-project";
@@ -20,6 +21,7 @@ export function GalleryProjectCreator({ onPublished, onBusy }: {
   onPublished: (path: string) => void;
   onBusy: (busy: boolean) => void;
 }) {
+  const petal = usePetal();
   const [projectId] = useState(() => crypto.randomUUID());
   const [name, setName] = useState("");
   const [albums, setAlbums] = useState<Album[]>(() => [newAlbum()]);
@@ -121,7 +123,7 @@ export function GalleryProjectCreator({ onPublished, onBusy }: {
               <legend className="px-1 text-sm text-neutral-300">Album {index + 1}</legend>
               <label className="block text-sm font-medium">
                 Album name
-                <input required maxLength={90} placeholder={index === 0 ? "Engagement" : "Wedding"} value={album.name}
+                <input required maxLength={90} placeholder={petal ? "Family portraits" : index === 0 ? "Engagement" : "Wedding"} value={album.name}
                   disabled={album.photos.some((photo) => photo.state !== "queued")}
                   onChange={(event) => updateAlbum(album.id, (item) => ({ ...item, name: event.target.value }))}
                   className={inputClass} />

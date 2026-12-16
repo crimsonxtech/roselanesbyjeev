@@ -9,7 +9,7 @@ import { errorText, galleryControl, galleryEndpoint, galleryPrimary, request } f
 
 type Listing = { items: GalleryListItem[]; cursor?: string };
 
-export function GalleryProjects() {
+export function GalleryProjects({ origin }: { origin: string }) {
   const [listing, setListing] = useState<Listing>({ items: [] });
   const [active, setActive] = useState<{ slug: string; gallery: GalleryEdit } | null>(null);
   const [creating, setCreating] = useState(false);
@@ -98,7 +98,7 @@ export function GalleryProjects() {
   async function copyLink() {
     if (!active) return;
     try {
-      await navigator.clipboard.writeText(new URL(`/${encodeURIComponent(active.slug)}`, window.location.origin).href);
+      await navigator.clipboard.writeText(new URL(`/${encodeURIComponent(active.slug)}`, origin).href);
       setCopied(true);
     } catch {
       setError("Could not copy the link. Open the gallery to copy its address.");
@@ -166,7 +166,7 @@ export function GalleryProjects() {
             {active ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
-                  <a href={`/${encodeURIComponent(active.slug)}`} className={`${galleryControl} inline-flex items-center gap-2`} target="_blank" rel="noreferrer">
+                  <a href={`${origin}/${encodeURIComponent(active.slug)}`} className={`${galleryControl} inline-flex items-center gap-2`} target="_blank" rel="noreferrer">
                     <ExternalLink className="size-4" aria-hidden="true" /> View gallery
                   </a>
                   <button type="button" className={galleryControl} onClick={copyLink}>{copied ? "Link copied" : "Copy link"}</button>

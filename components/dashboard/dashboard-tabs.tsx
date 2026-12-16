@@ -14,7 +14,7 @@ function Pending() {
   return pending ? <Spinner className="h-3.5 w-3.5" /> : null;
 }
 
-export function DashboardTabs({ active }: { active: (typeof TABS)[number]["key"] }) {
+export function DashboardTabs({ active, petal }: { petal: boolean; active: (typeof TABS)[number]["key"] }) {
   return (
     <nav aria-label="Dashboard sections" className="mb-8 flex gap-6 border-b border-neutral-800">
       {TABS.map((tab) => {
@@ -22,7 +22,7 @@ export function DashboardTabs({ active }: { active: (typeof TABS)[number]["key"]
         return (
           <Link
             key={tab.key}
-            href={tab.href}
+            href={tab.href + (petal ? (tab.href.includes("?") ? "&" : "?") + "studio=petalstories" : "")}
             aria-current={isActive ? "page" : undefined}
             className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-3 text-sm font-medium transition-colors ${
               isActive

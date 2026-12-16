@@ -1,4 +1,5 @@
 "use client";
+import { usePetal } from "@/components/studio-context";
 
 import * as React from "react";
 import {
@@ -22,31 +23,6 @@ const glass =
   "border border-[var(--glass-border)] bg-[var(--glass-bg)] shadow-[0_18px_45px_rgba(0,0,0,.28),inset_0_1px_0_rgba(255,255,255,.07)]";
 
 const glassBlur = `${glass} backdrop-blur-xl`;
-
-const purposeContent = {
-  enquiry: {
-    label: "Let's create something worth remembering",
-    placeholder:
-      "Wedding date, venue, event type, number of guests, your vision...",
-  },
-  business: {
-    label: "Let's build something beautiful together",
-    placeholder:
-      "Tell us about your business, your idea, and how you'd like to collaborate with us...",
-  },
-  careers: {
-    label: "Bring your talent to the frame",
-    placeholder:
-      "Tell us about yourself, your experience, and how you'd like to be part of our team...",
-  },
-  other: {
-    label: "Whatever's on your mind, we're listening",
-    placeholder:
-      "Tell us what you're looking for and we'll take it from there...",
-  },
-} as const;
-
-type Purpose = keyof typeof purposeContent;
 
 function ContactCard({
   icon,
@@ -203,7 +179,8 @@ const inputClass =
   "h-[54px] w-full rounded-[10px] border border-[var(--glass-border)] bg-[var(--input-bg)] px-4 text-[15px] font-medium text-[var(--cream)] outline-none transition-all duration-300 placeholder:text-[var(--placeholder)] focus:border-[var(--secondary-light)] focus:bg-[var(--input-focus-bg)] focus:ring-4 focus:ring-[var(--secondary)]/15";
 
 export default function ContactSection({ content }: { content: ContactContent }) {
-  const [purpose, setPurpose] = React.useState<Purpose | "">("");
+  const petal = usePetal();
+  const [purpose, setPurpose] = React.useState("");
   const [purposeError, setPurposeError] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [success, setSuccess] = React.useState(false);
@@ -229,7 +206,7 @@ export default function ContactSection({ content }: { content: ContactContent })
   }, [activeCard]);
 
   const currentPurpose =
-    purpose === "" ? purposeContent.enquiry : purposeContent[purpose];
+    content.purposes.find(p => p.id === purpose) ?? content.purposes[0];
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -497,7 +474,7 @@ export default function ContactSection({ content }: { content: ContactContent })
                     <Select
                       value={purpose}
                       onValueChange={(value) => {
-                        setPurpose(value as Purpose);
+                        setPurpose(value);
                         setPurposeError(false);
                         setStatus("");
                       }}
@@ -514,19 +491,7 @@ export default function ContactSection({ content }: { content: ContactContent })
                       </SelectTrigger>
 
                       <SelectContent>
-                        <SelectItem value="enquiry">
-                          For Enquiry
-                        </SelectItem>
-
-                        <SelectItem value="business">
-                          For Business
-                        </SelectItem>
-
-                        <SelectItem value="careers">
-                          For Careers
-                        </SelectItem>
-
-                        <SelectItem value="other">Other</SelectItem>
+                        {content.purposes.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </Field>
@@ -581,8 +546,8 @@ export default function ContactSection({ content }: { content: ContactContent })
   <div className="flex w-full shrink-0 items-center justify-center lg:w-[230px]">
     <div className="flex size-[150px] items-center justify-center sm:size-[170px] lg:size-[190px]">
       <img
-        src="/brand/icon.png"
-        alt="Roselanes by Jeev"
+        src={petal ? "/petalstories/icon.svg" : "/brand/icon.png"}
+        alt={petal ? "Petal Stories" : "Roselanes by Jeev"}
         className="size-full object-contain"
       />
     </div>
@@ -619,7 +584,7 @@ export default function ContactSection({ content }: { content: ContactContent })
     </p>
 
     <p className="mt-5 font-brand text-[22px] leading-none text-[var(--secondary-light)]">
-      with love, Roselanes!
+      {petal ? "With love, Petal Stories" : "with love, Roselanes!"}
     </p>
 
     {/* -----------------------------------------------------

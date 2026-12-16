@@ -1,4 +1,5 @@
 "use client";
+import { dashboardFetch } from "./studio";
 
 import * as React from "react";
 import {
@@ -72,7 +73,7 @@ export function TestimonialsManager({ initial }: { initial: TestimonialDTO[] }) 
     setSavingOrder(true);
 
     try {
-      const res = await fetch("/api/dashboard/testimonials/reorder", {
+      const res = await dashboardFetch("/api/dashboard/testimonials/reorder", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: items.map((i) => i.id) }),
@@ -91,7 +92,7 @@ export function TestimonialsManager({ initial }: { initial: TestimonialDTO[] }) 
     setError(null);
     setDeletingId(t.id);
     try {
-      const res = await fetch(`/api/dashboard/testimonials/${t.id}`, { method: "DELETE" });
+      const res = await dashboardFetch(`/api/dashboard/testimonials/${t.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error();
       setItems((prev) => prev.filter((i) => i.id !== t.id));
     } catch {
@@ -322,7 +323,7 @@ function TestimonialForm({
       body.set("review", review.trim());
       if (file) body.set("image", await shrink(file), "photo.jpg");
 
-      const res = await fetch(
+      const res = await dashboardFetch(
         item ? `/api/dashboard/testimonials/${item.id}` : "/api/dashboard/testimonials",
         { method: item ? "PATCH" : "POST", body }
       );

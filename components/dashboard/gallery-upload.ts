@@ -1,3 +1,4 @@
+import { dashboardFetch } from "./studio";
 import { isPhotoMime, MAX_PHOTO_BYTES, type PhotoMime, type UploadedPhoto } from "@/lib/gallery-project";
 
 export const galleryEndpoint = "/api/dashboard/gallery";
@@ -21,7 +22,7 @@ export function errorText(error: unknown) {
 }
 
 export async function request<T>(url: string, method = "GET", data?: unknown): Promise<T> {
-  const response = await fetch(url, {
+  const response = await dashboardFetch(url, {
     method,
     cache: "no-store",
     ...(data ? { body: JSON.stringify(data), headers: { "Content-Type": "application/json" } } : {}),

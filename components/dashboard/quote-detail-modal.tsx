@@ -1,4 +1,7 @@
 "use client";
+import { usePetal } from "@/components/studio-context";
+import { familyServices } from "@/lib/studios";
+import { dashboardFetch } from "./studio";
 
 import * as React from "react";
 import { createPortal } from "react-dom";
@@ -111,6 +114,7 @@ export function QuoteDetailModal({
   onQuoteUpdated: (quote: QuoteWithRelations) => void;
   onQuoteDeleted: (quoteId: string) => void;
 }) {
+  const petal = usePetal();
   useBodyScrollLock(true);
 
   const [editing, setEditing] = React.useState(false);
@@ -167,7 +171,7 @@ export function QuoteDetailModal({
       events: [
         ...prev.events,
         {
-          label: "Wedding",
+          label: petal ? "Family session" : "Wedding",
           date: "",
           timeOfDay: "",
           venue: "",
@@ -308,7 +312,7 @@ export function QuoteDetailModal({
     const hasChanges = JSON.stringify(draft) !== JSON.stringify(makeDraft(quote));
 
     try {
-      const response = await fetch(`/api/dashboard/quotes/${quote.id}`, {
+      const response = await dashboardFetch(`/api/dashboard/quotes/${quote.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(draft),
@@ -355,7 +359,7 @@ export function QuoteDetailModal({
     setSendError(null);
 
     try {
-      const response = await fetch("/api/quote/confirm", {
+      const response = await dashboardFetch("/api/quote/confirm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -380,8 +384,8 @@ export function QuoteDetailModal({
             qty: a.qty,
           })),
           price: amount,
-          deliverables: DEFAULT_DELIVERABLES,
-          terms: DEFAULT_TERMS,
+          deliverables: petal ? ["Family portraits as agreed for your session"] : DEFAULT_DELIVERABLES,
+          terms: petal ? ["With love, Petal Stories"] : DEFAULT_TERMS,
         }),
       });
 
@@ -407,7 +411,7 @@ export function QuoteDetailModal({
     setDeleteError(null);
 
     try {
-      const response = await fetch(`/api/dashboard/quotes/${quote.id}`, {
+      const response = await dashboardFetch(`/api/dashboard/quotes/${quote.id}`, {
         method: "DELETE",
       });
 
@@ -695,7 +699,7 @@ export function QuoteDetailModal({
                         </div>
 
                         <div className="mt-3 flex flex-wrap gap-1.5">
-                          {SERVICE_CATALOG.map((service) => {
+                          {(petal ? familyServices : SERVICE_CATALOG).map((service) => {
                             const active = event.services.some((s) => s.name === service);
                             return (
                               <button

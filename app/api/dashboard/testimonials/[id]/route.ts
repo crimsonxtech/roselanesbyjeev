@@ -1,6 +1,7 @@
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
+import { studioDb } from "@/lib/prisma";
 import { requireSession } from "@/lib/require-session";
 import {
   ImageError,
@@ -14,12 +15,12 @@ export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-export async function PATCH(req: Request, { params }: Ctx) {
+async function handlePATCH(req: Request, { params }: Ctx) {
   if (!(await requireSession()))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;
-  const existing = await prisma.testimonial.findUnique({ where: { id } });
+  const existing = await studioDb().testimonial.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const form = await req.formData();
@@ -42,7 +43,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 
   try {
-    const updated = await prisma.testimonial.update({
+    const updated = await studioDb().testimonial.update({
       where: { id },
       data: {
         ...fields,
@@ -59,18 +60,18 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 }
 
-export async function DELETE(_req: Request, { params }: Ctx) {
+async function handleDELETE(_req: Request, { params }: Ctx) {
   if (!(await requireSession()))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;
-  const existing = await prisma.testimonial.findUnique({ where: { id } });
+  const existing = await studioDb().testimonial.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   // Close the gap so positions stay 0..n-1
-  await prisma.$transaction([
-    prisma.testimonial.delete({ where: { id } }),
-    prisma.testimonial.updateMany({
+  await studioDb().$transaction([
+    studioDb().testimonial.delete({ where: { id } }),
+    studioDb().testimonial.updateMany({
       where: { position: { gt: existing.position } },
       data: { position: { decrement: 1 } },
     }),
@@ -80,3 +81,6 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   revalidatePath("/");
   return NextResponse.json({ ok: true });
 }
+export const PATCH = studioRoute(handlePATCH, true);
+
+export const DELETE = studioRoute(handleDELETE, true);

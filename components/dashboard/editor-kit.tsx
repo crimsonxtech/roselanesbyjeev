@@ -1,4 +1,5 @@
 "use client";
+import { dashboardFetch } from "./studio";
 
 import * as React from "react";
 import type { SectionKey, SiteImage } from "@/lib/site-content";
@@ -15,7 +16,7 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_BYTES = 60 * 1024 * 1024;
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await dashboardFetch(url, init);
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error ?? "Something went wrong");
   return data as T;

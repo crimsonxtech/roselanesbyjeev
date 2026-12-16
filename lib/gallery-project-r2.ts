@@ -1,3 +1,4 @@
+import { studioPrefix } from "./studio-server";
 import { Readable } from "node:stream";
 import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3ServiceException } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -24,7 +25,7 @@ export function galleryStorage() {
   const accessKeyId = process.env.PIXORA_R2_ACCESS_KEY_ID?.trim();
   const secretAccessKey = process.env.PIXORA_R2_SECRET_ACCESS_KEY?.trim();
   const accountId = process.env.PIXORA_R2_ACCOUNT_ID?.trim();
-  if (!accessKeyId && !secretAccessKey && !accountId) return r2;
+  if (!accessKeyId && !secretAccessKey && !accountId) return r2();
   if (!accessKeyId || !secretAccessKey) {
     throw new GalleryProjectError("Configure both Pixora R2 credential fields in Vercel Production.", 503);
   }
@@ -45,7 +46,7 @@ export function galleryStorageError(error: unknown) {
 
 
 export function storagePrefix(project: string) {
-  return `${PIXORA_CONFIG.PREFIX}/${project}/`;
+  return `${studioPrefix(PIXORA_CONFIG.PREFIX)}/${project}/`;
 }
 
 export function manifestKey(project: string) {

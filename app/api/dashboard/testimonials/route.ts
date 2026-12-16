@@ -1,6 +1,7 @@
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
+import { studioDb } from "@/lib/prisma";
 import { requireSession } from "@/lib/require-session";
 import {
   ImageError,
@@ -12,7 +13,7 @@ import {
 
 export const runtime = "nodejs";
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   if (!(await requireSession()))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -36,8 +37,8 @@ export async function POST(req: Request) {
   }
 
   try {
-    const last = await prisma.testimonial.aggregate({ _max: { position: true } });
-    const created = await prisma.testimonial.create({
+    const last = await studioDb().testimonial.aggregate({ _max: { position: true } });
+    const created = await studioDb().testimonial.create({
       data: {
         ...fields,
         imageUrl: uploaded.url,
@@ -53,3 +54,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Could not save testimonial" }, { status: 500 });
   }
 }
+export const POST = studioRoute(handlePOST, true);

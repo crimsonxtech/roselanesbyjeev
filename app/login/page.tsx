@@ -30,7 +30,8 @@ export default function LoginPage() {
         return;
       }
       // Keep the spinner running until the dashboard takes over.
-      router.push("/dashboard");
+      const petal = new URLSearchParams(window.location.search).get("studio") === "petalstories";
+      router.push(petal ? "/dashboard?studio=petalstories" : "/dashboard");
     } catch {
       setError("Could not reach the server. Try again.");
       setLoading(false);

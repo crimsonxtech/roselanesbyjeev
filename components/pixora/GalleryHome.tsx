@@ -1,4 +1,5 @@
 "use client";
+import { usePetal } from "@/components/studio-context";
 
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
@@ -12,6 +13,7 @@ import ScrollTopButton from "./ScrollTopButton";
 // Client landing page (/{client}): cover hero, album cards, favorites.
 // Must be rendered inside <PixoraRoot> and <GalleryProvider>.
 export default function GalleryHome() {
+    const petal = usePetal();
     const { client, gallery, getFavorites } = useGallery();
     const router = useRouter();
     const viewer = useViewer();
@@ -36,8 +38,8 @@ export default function GalleryHome() {
                     />
                     <div className="overlay" />
 
-                    <Link href="/" className="hero-logo" aria-label="Rose Lanes by Jeev">
-                        <img src="/pixora/assets/logo.png" alt="Rose Lanes by Jeev" />
+                    <Link href="/" className="hero-logo" aria-label={petal ? "Petal Stories" : "Rose Lanes by Jeev"}>
+                        <img src={petal ? "/petalstories/logo.svg" : "/pixora/assets/logo.png"} alt={petal ? "Petal Stories" : "Rose Lanes by Jeev"} />
                     </Link>
 
                     <div className="hero-content">

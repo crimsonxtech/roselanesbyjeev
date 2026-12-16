@@ -1,4 +1,5 @@
 "use client";
+import { usePetal } from "@/components/studio-context";
 
 import * as React from "react";
 import {
@@ -600,7 +601,8 @@ const FOOTER_STYLES = `
   }
 `;
 
-export default function Footer() {
+export default function Footer({ sibling, hasReviews }: { sibling: string; hasReviews: boolean }) {
+  const petal = usePetal();
   const handleTop = React.useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       event.preventDefault();
@@ -641,7 +643,7 @@ export default function Footer() {
     <>
       <style>{FOOTER_STYLES}</style>
 
-      <footer id="siteFooter" aria-label="Roselanes footer">
+      <footer id="siteFooter" aria-label={petal ? "Petal Stories footer" : "Roselanes footer"}>
         <div className="footer-inner">
           {/* ==================================================
               TOP CONTENT
@@ -652,22 +654,21 @@ export default function Footer() {
               <a
                 href="#hero"
                 className="footer-logo"
-                aria-label="Roselanes by Jeev — Home"
+                aria-label={petal ? "Petal Stories home" : "Roselanes by Jeev — Home"}
                 onClick={(event) => handleNavigation(event, "#hero")}
               >
                 <img
-                  src="/brand/logo.svg"
-                  alt="Roselanes by Jeev"
+                  src={petal ? "/petalstories/logo.svg" : "/brand/logo.svg"}
+                  alt={petal ? "Petal Stories" : "Roselanes by Jeev"}
                 />
               </a>
 
               <p className="footer-tagline">
-                Wedding photography that preserves the feeling, not just
-                the frame.
+                {petal ? "Motherhood, little beginnings and the moments that live forever in a family’s heart." : "Wedding photography that preserves the feeling, not just the frame."}
               </p>
 
               <p className="footer-signature">
-                with love, Roselanes!
+                <a href={sibling}>{petal ? "A creative expression by The Roselanes by Jeev" : "Discover Petal Stories ↗"}</a>
               </p>
             </div>
 
@@ -679,7 +680,7 @@ export default function Footer() {
               <p className="footer-label">Explore</p>
 
               <ul className="footer-nav-list">
-                {NAV_ITEMS.map((item) => (
+                {NAV_ITEMS.filter(item => !petal || hasReviews || item.href !== "#testimonials").map((item) => (
                   <li key={item.href}>
                     <a
                       href={item.href}
@@ -780,7 +781,7 @@ export default function Footer() {
               ================================================== */}
           <div className="footer-bottom">
             <p className="footer-copyright">
-              © {new Date().getFullYear()} Roselanes by Jeev. All rights
+              © {new Date().getFullYear()} {petal ? "Petal Stories" : "Roselanes by Jeev"}. All rights
               reserved.
             </p>
 

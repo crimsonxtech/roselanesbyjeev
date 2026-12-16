@@ -1,33 +1,49 @@
+import { headers } from "next/headers";
+import { isPetalHost } from "@/lib/studios";
+import { StudioProvider } from "@/components/studio-context";
+import "./petalstories.css";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ScrollRevealProvider } from "@/hooks/ScrollRevealProvider";
 import { SiteChrome } from "@/components/site-chrome";
 
-export const metadata: Metadata = {
-  title: "Roselanes by Jeev | Pixtack",
-  description: "Luxe Wedding and Lifestyle Photography",
-};
+async function petalHost() {
+  return isPetalHost((await headers()).get("host"));
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  return await petalHost() ? {
+    title: "Petal Stories | Roselanes by Jeev",
+    description: "Maternity, newborn and family photography in Hyderabad by Petal Stories.",
+    icons: { icon: "/petalstories/icon.svg" },
+  } : {
+    title: "Roselanes by Jeev | Pixtack",
+    description: "Luxe Wedding and Lifestyle Photography",
+  };
+}
 
 /* Keep Safari's browser chrome and the display-cutout area in the brand colour. */
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-  /* Safari browser UI cannot show a gradient; use the artwork's dark top tone
-     so the status/search chrome blends into the page rather than appearing
-     as a separate bright strip. */
-  themeColor: "#5c0c24",
-};
+export async function generateViewport(): Promise<Viewport> {
+  return {
+    width: "device-width",
+    initialScale: 1,
+    viewportFit: "cover",
+    themeColor: await petalHost() ? "#f3dfd2" : "#5c0c24",
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const petal = await petalHost();
   return (
-    <html lang="en">
+    <html lang="en" data-studio={petal ? "petalstories" : "roselanes"}>
       <body>
-        <SiteChrome />
-        <ScrollRevealProvider />
-        {children}
+        <StudioProvider value={petal}>
+          <SiteChrome />
+          <ScrollRevealProvider />
+          {children}
+        </StudioProvider>
       </body>
     </html>
   );

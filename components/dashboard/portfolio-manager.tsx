@@ -1,4 +1,7 @@
 "use client";
+import { usePetal } from "@/components/studio-context";
+import { familyServices } from "@/lib/studios";
+import { dashboardFetch } from "./studio";
 
 import * as React from "react";
 import {
@@ -36,7 +39,7 @@ const btnGhost =
 /* ---------------------------------- helpers --------------------------------- */
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await dashboardFetch(url, init);
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error ?? "Something went wrong");
   return data as T;
@@ -76,6 +79,7 @@ const formatSize = (bytes: number) =>
 /* --------------------------------- manager ---------------------------------- */
 
 export function PortfolioManager({ initial }: { initial: PortfolioDTO[] }) {
+  const petal = usePetal();
   const [items, setItems] = React.useState(initial);
   const [adding, setAdding] = React.useState(false);
   const [editing, setEditing] = React.useState<PortfolioDTO | null>(null);
@@ -90,8 +94,8 @@ export function PortfolioManager({ initial }: { initial: PortfolioDTO[] }) {
   );
 
   const captions = React.useMemo(
-    () => Array.from(new Set([...SUGGESTED_CAPTIONS, ...items.map((i) => i.alt)])),
-    [items]
+    () => Array.from(new Set([...(petal ? familyServices : SUGGESTED_CAPTIONS), ...items.map((i) => i.alt)])),
+    [items, petal]
   );
 
   const orderDirty = React.useMemo(
@@ -496,6 +500,7 @@ function EditPhotoModal({
   onClose: () => void;
   onSaved: (saved: PortfolioDTO) => void;
 }) {
+  const petal = usePetal();
   const [alt, setAlt] = React.useState(item.alt);
   const [file, setFile] = React.useState<File | null>(null);
   const [preview, setPreview] = React.useState(item.thumbUrl);
@@ -543,7 +548,7 @@ function EditPhotoModal({
             />
           </label>
           <a
-            href={item.downloadUrl}
+            href={`/api/dashboard/portfolio/${item.id}/download${petal ? "?studio=petalstories" : ""}`}
             className="mt-2 block text-center text-xs text-neutral-500 underline-offset-2 hover:text-neutral-200 hover:underline"
           >
             Download original

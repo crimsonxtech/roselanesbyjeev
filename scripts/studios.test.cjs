@@ -1,0 +1,74 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const root = path.resolve(__dirname, "..");
+const load = require("jiti").createJiti(__filename, { alias: { "@": root } });
+
+// Only exercise local signing. No network, database or real credentials.
+Object.assign(process.env, {
+  R2_ACCOUNT_ID: "offline",
+  R2_ACCESS_KEY_ID: "offline",
+  R2_SECRET_ACCESS_KEY: "offline",
+  R2_BUCKET_NAME: "portfolio",
+  R2_BASE_PATH: "roselanesbyjeev",
+  NEXT_PUBLIC_PIXORA_PREFIX: "roselanesbyjeev",
+  R2_PUBLIC_URL: "https://images.example.invalid",
+  PETAL_FROM_EMAIL: "",
+});
+
+const { studioRoute, isPetal, withStudio } = load("@/lib/studio-server.ts");
+const { mediaUrl } = load("@/lib/media.ts");
+const { createUploadUrl } = load("@/lib/portfolio.ts");
+const { createSiteUploadUrl } = load("@/lib/site-images.ts");
+const { storagePrefix } = load("@/lib/gallery-project-r2.ts");
+const { studioEmail, sender, studioSubject } = load("@/lib/studio-email.ts");
+const { parseSection, resolveSection } = load("@/lib/site-content-validate.ts");
+
+test("public studio follows host and admin selection follows the tab URL", async () => {
+  const handler = async () => isPetal();
+  const publicRoute = studioRoute(handler);
+  const adminRoute = studioRoute(handler, true);
+  const request = (host, query = "") => new Request("https://" + host + "/" + query, { headers: { host } });
+  const child = request("petalstories.roselanesbyjeev.in");
+  const dashboard = request("roselanesbyjeev.in", "?studio=petalstories");
+  assert.equal(await publicRoute(child), true);
+  assert.equal(await publicRoute(request("petalstories.localhost:3000")), true);
+  assert.equal(await publicRoute(dashboard), false);
+  assert.equal(await adminRoute(dashboard), true);
+  assert.equal(await adminRoute(request("roselanesbyjeev.in")), false);
+  assert.throws(isPetal, /Missing studio context/);
+});
+
+test("concurrent signers, CDN paths and gallery prefixes stay isolated", async () => {
+  await Promise.all([true, false, true, false].map(petal => withStudio(petal, async () => {
+    const prefix = petal ? "petalstories" : "roselanesbyjeev";
+    for (const sign of [createUploadUrl, createSiteUploadUrl]) {
+      const { originalKey, uploadUrl } = await sign("image/jpeg");
+      assert.equal(new URL(uploadUrl).pathname, "/" + prefix + "/" + originalKey);
+      assert.equal(new URL(mediaUrl(originalKey)).pathname, "/" + prefix + "/" + originalKey);
+    }
+    assert.equal(storagePrefix("sample"), prefix + "/sample/");
+  })));
+});
+
+test("defaults round-trip through dashboard validation", () => {
+  for (const petal of [true, false]) withStudio(petal, () => {
+    for (const key of ["hero", "about", "contact"]) {
+      const content = resolveSection(key, null);
+      const result = parseSection(key, content);
+      assert.equal(result.ok, true, result.error);
+      assert.deepEqual(result.data, content);
+    }
+    assert.equal(resolveSection("hero", null).images[0].url.startsWith("/petalstories/"), petal);
+  });
+});
+
+test("branding changes template text without changing names in submitted data", () => {
+  const name = "Roselanes by Jeev";
+  withStudio(true, () => {
+    assert.equal(sender(), "Petal Stories <contact@roselanesbyjeev.in>");
+    assert.match(studioSubject("Quote"), /Petal Stories/);
+    assert.equal(studioEmail`Roselanes by Jeev · ${name}`, "Petal Stories · Roselanes by Jeev");
+  });
+  withStudio(false, () => assert.equal(studioSubject("Quote"), "Quote"));
+});

@@ -1,0 +1,59 @@
+/* The shared components use cream for text and primary for surfaces. */
+:root[data-studio="petalstories"]:not(:has([data-dashboard])) {
+  --primary: #f6e2d6;
+  --primary-light: #ffece0;
+  --primary-dark: #f1d6c8;
+  --primary-darker: #f6dfd1;
+  --primary-darkest: #fff5eb;
+  --secondary: #b52d50;
+  --secondary-light: #9b2849;
+  --secondary-dark: #c0395d;
+  --cream: #402d2b;
+  --cream-rgb: 64, 45, 43;
+  --primary-rgb: 246, 226, 214;
+  --primary-light-rgb: 255, 236, 224;
+  --primary-darkest-rgb: 255, 245, 235;
+  --background: var(--primary);
+  --foreground: var(--cream);
+  --glass-bg: #fff8ee66;
+  --glass-border: #ab456038;
+  --input-bg: #fff9f380;
+  --input-focus-bg: #fff9f3;
+  --placeholder: #876963;
+  --site-background: radial-gradient(ellipse at 12% 14%, #fff0e6, transparent 55%),
+    linear-gradient(120deg, #f6e0d2, #efd4c5 65%, #f8dfd7);
+  --header-glass: rgba(255, 243, 231, .88);
+}
+html[data-studio="petalstories"] .site-background::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: .065;
+  background: url("/petalstories/icon.svg") right -9vw top -10vw / 37vw no-repeat,
+    url("/petalstories/icon.svg") left -12vw bottom -12vw / 45vw no-repeat;
+}
+html[data-studio="petalstories"] .font-brand {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -.05em;
+}
+html[data-studio="petalstories"] #hero-heading .font-brand { color: #d63a60; }
+html[data-studio="petalstories"] #siteHeader .logo img { filter: none; }
+html[data-studio="petalstories"] #siteFooter { background: #f7e3d6; }
+
+/* Keep gallery controls legible over darkened full-bleed photographs. */
+html[data-studio="petalstories"] .pixora-root {
+  --primary-darkest: #46232e;
+  --primary-darker: #683649;
+  --primary: #b52d50;
+  --secondary: #ffb3be;
+  --secondary-light: #ffe2cf;
+  --cream: #fff6eb;
+  --border: 1px solid #ffb3be59;
+  --border-strong: 1px solid #ffe2cf88;
+}
+html[data-studio="petalstories"] .pixora-root .hero-logo img {
+  padding: .5rem;
+  background: #fff3eaed;
+  border-radius: .5rem;
+}

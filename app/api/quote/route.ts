@@ -1,9 +1,10 @@
+import { sender, studioEmail, studioSubject } from "@/lib/studio-email";
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { getResend } from "@/lib/resend";
-import { prisma } from "@/lib/prisma";
+import { studioDb } from "@/lib/prisma";
 
 const INTERNAL_EMAIL = "roselanesbyjeev@gmail.com";
-const FROM_EMAIL = "Roselanes by Jeev <contact@roselanesbyjeev.in>";
 
 type ServiceItem = {
   name: string;
@@ -338,7 +339,7 @@ function renderEventForInternal(event: EventItem, index: number): string {
     )
     .join("");
 
-  return `
+  return studioEmail`
     <div style="
       margin:0 0 22px;
       border:1px solid rgba(131,17,50,.12);
@@ -489,7 +490,7 @@ function renderEventForClient(event: EventItem, index: number): string {
     )
     .join("");
 
-  return `
+  return studioEmail`
     <div style="
       margin:0 0 18px;
       padding:18px;
@@ -538,7 +539,7 @@ function renderEventForClient(event: EventItem, index: number): string {
 
 function renderAddOns(addOns: AddOnItem[]): string {
   if (!addOns.length) {
-    return `
+    return studioEmail`
       <div style="
         font-family:Arial,sans-serif;
         font-size:14px;
@@ -578,7 +579,7 @@ function internalEmailHtml(quote: QuoteRequest): string {
     .map((event, index) => renderEventForInternal(event, index))
     .join("");
 
-  return `
+  return studioEmail`
 <!DOCTYPE html>
 <html>
 <head>
@@ -882,7 +883,7 @@ function clientEmailHtml(quote: QuoteRequest): string {
     .map((event, index) => renderEventForClient(event, index))
     .join("");
 
-  return `
+  return studioEmail`
 <!DOCTYPE html>
 <html>
 <head>
@@ -1134,7 +1135,7 @@ function clientEmailHtml(quote: QuoteRequest): string {
 `;
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const resend = getResend();
     if (!resend) {
@@ -1165,7 +1166,7 @@ export async function POST(request: Request) {
     const quote = validateQuote(body);
         let savedQuote;
     try {
-      savedQuote = await prisma.quote.create({
+      savedQuote = await studioDb().quote.create({
         data: {
           name: quote.name,
           phone: quote.phone,
@@ -1219,18 +1220,18 @@ export async function POST(request: Request) {
      */
     const [internalResult, clientResult] = await Promise.all([
       resend.emails.send({
-        from: FROM_EMAIL,
+        from: sender(),
         to: [INTERNAL_EMAIL],
         replyTo: quote.email,
-        subject: internalSubject,
+        subject: studioSubject(internalSubject),
         html: internalEmailHtml(quote),
       }),
 
       resend.emails.send({
-        from: FROM_EMAIL,
+        from: sender(),
         to: [quote.email, ...(quote.additionalEmail ? [quote.additionalEmail] : [])],
         replyTo: INTERNAL_EMAIL,
-        subject: clientSubject,
+        subject: studioSubject(clientSubject),
         html: clientEmailHtml(quote),
       }),
     ]);
@@ -1281,3 +1282,4 @@ export async function POST(request: Request) {
     );
   }
 }
+export const POST = studioRoute(handlePOST);

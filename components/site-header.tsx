@@ -1,5 +1,6 @@
 
 "use client";
+import { usePetal } from "@/components/studio-context";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -110,7 +111,7 @@ const HEADER_STYLES = `
         rgba(255, 255, 255, .03) 45%,
         rgba(255, 255, 255, .01)
       ),
-      rgba(52, 12, 24, .42);
+      var(--header-glass, rgba(52, 12, 24, .42));
 
     backdrop-filter:
       blur(34px)
@@ -264,7 +265,7 @@ const HEADER_STYLES = `
         rgba(255, 255, 255, .03) 45%,
         rgba(255, 255, 255, .01)
       ),
-      rgba(52, 12, 24, .42);
+      var(--header-glass, rgba(52, 12, 24, .42));
 
     backdrop-filter:
       blur(34px)
@@ -465,7 +466,7 @@ const HEADER_STYLES = `
      TABLET
      ================================================== */
 
-  @media (max-width: 1100px) {
+  @media (max-width: 1210px) {
     #siteHeader .navbar {
       padding: 0 28px;
       column-gap: 18px;
@@ -501,7 +502,7 @@ const HEADER_STYLES = `
      MOBILE
      ================================================== */
 
-  @media (max-width: 860px) {
+  @media (max-width: 980px) {
     #siteHeader {
       /* Keep the header position stable while iOS Safari changes its visual viewport. */
       top: 10px;
@@ -745,7 +746,7 @@ const HEADER_STYLES = `
           rgba(255, 255, 255, .03) 45%,
           rgba(255, 255, 255, .01)
         ),
-        rgba(52, 12, 24, .42);
+        var(--header-glass, rgba(52, 12, 24, .42));
 
       backdrop-filter:
         blur(24px)
@@ -1128,7 +1129,8 @@ const HEADER_STYLES = `
   }
 `;
 
-export default function SiteHeader() {
+export default function SiteHeader({ sibling, hasReviews }: { sibling: string; hasReviews: boolean }) {
+  const petal = usePetal();
   const [isOpen, setIsOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState("hero");
@@ -1636,14 +1638,14 @@ useEffect(() => {
             <div className="logo">
               <a
                 href="#hero"
-                aria-label="Roselanes home"
+                aria-label={petal ? "Petal Stories home" : "Roselanes home"}
                 onClick={(event) =>
                   handleNavigation(event, "#hero")
                 }
               >
                 <img
-                  src="/brand/logo.svg"
-                  alt="/brand/logo.png"
+                  src={petal ? "/petalstories/logo.svg" : "/brand/logo.svg"}
+                  alt={petal ? "Petal Stories" : "Roselanes by Jeev"}
                 />
               </a>
             </div>
@@ -1652,7 +1654,7 @@ useEffect(() => {
           {/* DESKTOP NAVIGATION */}
           <div className="nav-center">
             <ul className="nav-links">
-              {NAV_ITEMS.map((item) => (
+              {NAV_ITEMS.filter(item => !petal || hasReviews || item.href !== "#testimonials").map((item) => (
                 <li key={item.href}>
                   <a
                     href={item.href}
@@ -1672,6 +1674,7 @@ useEffect(() => {
                   </a>
                 </li>
               ))}
+              <li><a href={sibling}>{petal ? "Roselanes" : "Petal Stories"}</a></li>
             </ul>
           </div>
 
@@ -1749,7 +1752,7 @@ useEffect(() => {
 
             {/* MOBILE LINKS */}
             <ul className="mobile-nav-links">
-              {NAV_ITEMS.map((item) => (
+              {NAV_ITEMS.filter(item => !petal || hasReviews || item.href !== "#testimonials").map((item) => (
                 <li key={item.href}>
                   <a
                     href={item.href}
@@ -1764,6 +1767,7 @@ useEffect(() => {
                   </a>
                 </li>
               ))}
+              <li><a href={sibling}>{petal ? "Roselanes" : "Petal Stories"}</a></li>
             </ul>
 
             {/* MOBILE CTA */}

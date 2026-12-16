@@ -1,3 +1,4 @@
+import { studioPrefix } from "./studio-server";
 import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { PIXORA_CONFIG } from "@/components/pixora/lib/config";
 import type { Album, Gallery, Photo } from "@/components/pixora/lib/types";
@@ -55,7 +56,7 @@ async function snapshot(slug: string): Promise<Snapshot | null> {
 }
 
 export async function listGalleries(cursor?: string) {
-  const root = `${PIXORA_CONFIG.PREFIX}/`;
+  const root = `${studioPrefix(PIXORA_CONFIG.PREFIX)}/`;
   const page = await galleryStorage().send(new ListObjectsV2Command({
     Bucket: galleryBucket, Prefix: root, Delimiter: "/", MaxKeys: 12, ContinuationToken: cursor,
   }));

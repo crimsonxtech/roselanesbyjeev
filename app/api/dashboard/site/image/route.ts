@@ -1,3 +1,4 @@
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/require-session";
 import { mediaUrl } from "@/lib/media";
@@ -13,7 +14,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /** Turns an uploaded original into the optimised WebP file(s). The page only stores them once you press Save. */
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   if (!(await requireSession()))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -42,3 +43,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Could not process the image" }, { status: 500 });
   }
 }
+
+export const POST = studioRoute(handlePOST, true);

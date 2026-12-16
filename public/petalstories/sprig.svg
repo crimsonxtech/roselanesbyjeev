@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1200">
+<defs><linearGradient id="paper" x2="1" y2="1"><stop stop-color="#f6b4a7"/><stop offset="1" stop-color="#ffe9cf"/></linearGradient></defs>
+<rect width="800" height="1200" fill="url(#paper)"/>
+<circle cx="400" cy="560" r="351" fill="#fff4df" opacity=".16"/>
+<g fill="none" stroke="#af424f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M129 1200Q483 769 447 301M291 958Q71 846 130 668Q343 771 291 958M361 810Q479 610 705 636Q590 834 361 810M423 591Q225 511 220 306Q409 361 423 591M443 480Q499 275 663 271Q642 446 443 480M447 329Q332 227 432 96Q527 201 447 329"/></g>
+</svg>

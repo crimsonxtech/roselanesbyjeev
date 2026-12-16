@@ -1,10 +1,11 @@
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/require-session";
 import { SiteImageError, createSiteUploadUrl } from "@/lib/site-images";
 
 export const runtime = "nodejs";
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   if (!(await requireSession()))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -18,3 +19,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Could not start the upload" }, { status: 500 });
   }
 }
+
+export const POST = studioRoute(handlePOST, true);

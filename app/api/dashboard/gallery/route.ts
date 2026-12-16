@@ -1,3 +1,4 @@
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { listGalleries } from "@/lib/gallery-admin-r2";
 import { checkProjectName, GalleryProjectError, galleryStorageError, publishGallery } from "@/lib/gallery-project-r2";
@@ -5,7 +6,7 @@ import { galleryAdminStatus } from "@/lib/require-session";
 
 export const runtime = "nodejs";
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const status = await galleryAdminStatus();
   if (status) return NextResponse.json({ error: status === 401 ? "Sign in first." : "Gallery admin access is required." }, { status });
   try {
@@ -22,7 +23,7 @@ export async function GET(req: Request) {
   }
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const status = await galleryAdminStatus();
   if (status) return NextResponse.json({ error: status === 401 ? "Sign in first." : "Gallery admin access is required." }, { status });
   try {
@@ -36,3 +37,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Could not publish the project. Try again." }, { status: 500 });
   }
 }
+
+export const GET = studioRoute(handleGET, true);
+
+export const POST = studioRoute(handlePOST, true);

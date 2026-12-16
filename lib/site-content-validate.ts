@@ -1,3 +1,6 @@
+import { petalDefaults } from "./petalstories/content";
+import { isPetal } from "./studio-server";
+
 import { mediaUrl } from "@/lib/media";
 import {
   DEFAULTS,
@@ -14,6 +17,10 @@ import {
   type SiteContentMap,
   type SiteImage,
 } from "@/lib/site-content";
+
+function defaults() {
+  return isPetal() ? petalDefaults : DEFAULTS;
+}
 
 export class ValidationError extends Error {}
 
@@ -100,7 +107,7 @@ const INSTAGRAM_RE = /^https:\/\/(www\.)?instagram\.com\/[^\s]*$/i;
 
 export function parseHero(input: unknown): HeroContent {
   const o = obj(input);
-  const d = DEFAULTS.hero;
+  const d = defaults().hero;
 
   const statsIn = o.stats === undefined ? d.stats : o.stats;
   if (!Array.isArray(statsIn) || statsIn.length !== 3)
@@ -132,7 +139,7 @@ export function parseHero(input: unknown): HeroContent {
 
 export function parseAbout(input: unknown): AboutContent {
   const o = obj(input);
-  const d = DEFAULTS.about;
+  const d = defaults().about;
   return {
     headingItalic: str(o, "headingItalic", "Heading (first word)", d.headingItalic, 20),
     headingBrand: str(o, "headingBrand", "Heading (highlighted word)", d.headingBrand, 30),
@@ -172,7 +179,7 @@ function parsePurposes(raw: unknown, def: ContactPurpose[]): ContactPurpose[] {
 
 export function parseContact(input: unknown): ContactContent {
   const o = obj(input);
-  const d = DEFAULTS.contact;
+  const d = defaults().contact;
 
   const email = str(o, "email", "Email", d.email, 254);
   if (!EMAIL_RE.test(email)) throw new ValidationError("Enter a valid email address");
@@ -224,12 +231,12 @@ export function parseSection(
 
 /** For reading from the database: a bad row never breaks the public site, it just uses the defaults. */
 export function resolveSection<K extends SectionKey>(section: K, raw: unknown): SiteContentMap[K] {
-  if (raw === null || raw === undefined) return DEFAULTS[section];
+  if (raw === null || raw === undefined) return defaults()[section];
   try {
     return PARSERS[section](raw) as SiteContentMap[K];
   } catch (err) {
     console.error(`Saved "${section}" content is invalid, using defaults`, err);
-    return DEFAULTS[section];
+    return defaults()[section];
   }
 }
 

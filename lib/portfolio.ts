@@ -39,7 +39,7 @@ export async function createUploadUrl(contentType: string) {
   const assetId = randomUUID();
   const originalKey = galleryPath(assetId, `original.${ext}`);
   const uploadUrl = await getSignedUrl(
-    r2,
+    r2(),
     new PutObjectCommand({
       Bucket: R2_CONFIG.bucket,
       Key: r2Key(originalKey),

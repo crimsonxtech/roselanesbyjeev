@@ -1,6 +1,7 @@
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
+import { studioDb } from "@/lib/prisma";
 import { requireSession } from "@/lib/require-session";
 import { toPortfolioDTO } from "@/lib/portfolio-dto";
 import { PortfolioError, buildVariants, normalizeAlt, removeAsset } from "@/lib/portfolio";
@@ -9,7 +10,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /** Called after the browser has PUT the original straight to R2. */
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   if (!(await requireSession()))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -22,8 +23,8 @@ export async function POST(req: Request) {
 
   try {
     const { width, height } = await buildVariants(assetId, originalKey);
-    const last = await prisma.portfolioImage.aggregate({ _max: { position: true } });
-    const created = await prisma.portfolioImage.create({
+    const last = await studioDb().portfolioImage.aggregate({ _max: { position: true } });
+    const created = await studioDb().portfolioImage.create({
       data: {
         assetId,
         alt,
@@ -43,3 +44,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Could not save the photo" }, { status: 500 });
   }
 }
+export const POST = studioRoute(handlePOST, true);

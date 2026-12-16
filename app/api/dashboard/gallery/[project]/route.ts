@@ -1,3 +1,4 @@
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { deleteGallery, editGallery, readGallery, requireGalleryFolder } from "@/lib/gallery-admin-r2";
 import { GalleryProjectError, galleryStorageError } from "@/lib/gallery-project-r2";
@@ -23,6 +24,6 @@ async function handle(req: Request, { params }: Context) {
   }
 }
 
-export const GET = handle;
-export const PATCH = handle;
-export const DELETE = handle;
+export const GET = studioRoute(handle, true);
+export const PATCH = studioRoute(handle, true);
+export const DELETE = studioRoute(handle, true);

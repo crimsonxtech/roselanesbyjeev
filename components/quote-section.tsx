@@ -1,4 +1,6 @@
 "use client";
+import { familyServices } from "@/lib/studios";
+import { usePetal } from "@/components/studio-context";
 
 import * as React from "react";
 import { createPortal } from "react-dom";
@@ -88,7 +90,7 @@ const BUDGET_OPTIONS = [
   "7 lakhs - 10 lakhs",
 ] as const;
 
-const EVENT_TYPES = [
+const WEDDING_EVENTS = [
   "Select an event",
   "Wedding",
   "Pre-Wedding",
@@ -112,7 +114,7 @@ const TIME_OF_DAY_OPTIONS = [
   "Night",
 ] as const;
 
-const SERVICE_CATALOG = [
+const WEDDING_SERVICES = [
   "Traditional Photography",
   "LED Wall",
 
@@ -125,7 +127,7 @@ const SERVICE_CATALOG = [
   "Cinematic Videography",
 ];
 
-const ADDON_CATALOG = [
+const WEDDING_ADDONS = [
   "Albums",
   "Extra Cinematic Trailer Edited Video",
   "Extra Coverage of Event",
@@ -417,6 +419,9 @@ function Stepper({
    ========================================================== */
 
 export function QuoteSection() {
+  const petal = usePetal();
+  const SERVICE_CATALOG = petal ? familyServices : WEDDING_SERVICES;
+  const ADDON_CATALOG = petal ? ["Photo album", "Framed prints", "Extra portraits"] : WEDDING_ADDONS;
   const [isOpen, setIsOpen] = React.useState(false);
   const [mounted, setMounted] = React.useState(false);
   const [success, setSuccess] = React.useState(false);
@@ -1369,8 +1374,8 @@ export function QuoteSection() {
             >
               <div className="flex min-w-0 flex-1 items-center gap-4">
                 <img
-                  src="/brand/icon.png"
-                  alt="Roselanes by Jeev"
+                  src={petal ? "/petalstories/icon.svg" : "/brand/icon.png"}
+                  alt={petal ? "Petal Stories" : "Roselanes by Jeev"}
                   className="size-[54px] shrink-0 rounded-full border border-[var(--secondary)]/48 object-cover shadow-[0_8px_24px_rgba(0,0,0,.2)] sm:size-[62px]"
                 />
 
@@ -1382,7 +1387,7 @@ export function QuoteSection() {
                     Request a Quote
                   </h2>
                   <p className="mt-1 text-[.68rem] uppercase tracking-[0.1em] text-[var(--secondary-light)]">
-                    Luxé Wedding &amp; Lifestyle Photography
+                    {petal ? "Maternity, Newborn & Family Photography" : "Luxé Wedding & Lifestyle Photography"}
                   </p>
                 </div>
               </div>
@@ -1517,7 +1522,7 @@ export function QuoteSection() {
 </SelectTrigger>
 
                         <SelectContent>
-                          {BUDGET_OPTIONS.map((option) => (
+                          {(petal ? ["Under ₹25,000", "₹25,000 – ₹50,000", "Above ₹50,000", "Open to suggestions"] : BUDGET_OPTIONS).map((option) => (
                             <SelectItem key={option} value={option}>
                               {option}
                             </SelectItem>
@@ -1938,7 +1943,7 @@ export function QuoteSection() {
             </h3>
 
             <p className="max-w-[42ch] text-[.92rem] leading-[1.7] text-[var(--cream)]/70">
-              Thanks for reaching out to Roselanes by Jeev. We&apos;ve
+              Thanks for reaching out to {petal ? "Petal Stories" : "Roselanes by Jeev"}. We&apos;ve
               received your quote request and will be in touch with you
               soon.
             </p>
@@ -1971,7 +1976,7 @@ export function QuoteSection() {
               }}
               className="!mt-4 !min-h-[44px] !min-w-0 !px-6 normal-case !text-[.75rem]"
             >
-              Back to Roselanes
+              Back to {petal ? "Petal Stories" : "Roselanes"}
             </Button>
           </div>
         )}
@@ -1980,7 +1985,7 @@ export function QuoteSection() {
   <div className="flex h-full min-h-[76px] w-full items-center justify-between gap-4 py-2 pl-6 pr-5 sm:pr-6">
     <div className="flex min-w-0 items-center gap-3.5">
       <img
-        src="/brand/icon.png"
+        src={petal ? "/petalstories/icon.svg" : "/brand/icon.png"}
         alt=""
         className="size-[40px] shrink-0 rounded-full border border-[var(--secondary)]/48 object-cover"
       />
@@ -2125,6 +2130,10 @@ function EventCard({
   onCustomServiceDraftChange: (value: string) => void;
   onAddCustomService: () => void;
 }) {
+  const petal = usePetal();
+  const EVENT_TYPES = petal ? ["Select an event", "Maternity", "Newborn", "Baby milestone", "Birthday", "Family"] : WEDDING_EVENTS;
+  const SERVICE_CATALOG = petal ? familyServices : WEDDING_SERVICES;
+
   const selectValue = event.isCustomType ? CUSTOM_EVENT_VALUE : event.type;
   /* The date field is a native <input type="date">: the browser provides
      independent dd / mm / yyyy segments, the cursor, Backspace handling, the

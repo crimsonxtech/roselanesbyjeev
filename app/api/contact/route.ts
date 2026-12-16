@@ -1,3 +1,6 @@
+import { getSection } from "@/lib/site-content-server";
+import { sender, studioEmail, studioSubject } from "@/lib/studio-email";
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { getResend } from "@/lib/resend";
 
@@ -6,13 +9,6 @@ const purposeMap: Record<string, string> = {
   business: "Business Enquiry",
   careers: "Career Enquiry",
   other: "General Enquiry",
-};
-
-const purposeLabelMap: Record<string, string> = {
-  enquiry: "For Enquiry",
-  business: "For Business",
-  careers: "For Careers",
-  other: "Other",
 };
 
 function escapeHtml(value: string): string {
@@ -24,7 +20,7 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#039;");
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const body = await request.json();
 
@@ -60,7 +56,8 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!purposeMap[purpose]) {
+    const option = (await getSection("contact")).purposes.find(item => item.id === purpose);
+    if (!option) {
       return NextResponse.json(
         {
           success: false,
@@ -74,8 +71,9 @@ export async function POST(request: Request) {
     // Email data
     // ---------------------------------------------------------
 
-    const purposeLabel = purposeLabelMap[purpose];
-    const subject = `${purposeMap[purpose]} — ${name}`;
+    const purposeLabel = option.name;
+    const title = Object.hasOwn(purposeMap, purpose) ? purposeMap[purpose] : option.name;
+    const subject = studioSubject(`${title} — ${name}`);
 
     const safeName = escapeHtml(name);
     const safePhone = escapeHtml(phone);
@@ -97,12 +95,12 @@ export async function POST(request: Request) {
     }
 
     const { data, error } = await resend.emails.send({
-      from: "Roselanes by Jeev <contact@roselanesbyjeev.in>",
+      from: sender(),
       to: ["roselanesbyjeev@gmail.com"],
       replyTo: email,
       subject,
 
-      html: `
+      html: studioEmail`
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -194,7 +192,7 @@ export async function POST(request: Request) {
             color:#ffffff;
           "
         >
-          ${escapeHtml(purposeMap[purpose])}
+          ${escapeHtml(title)}
         </div>
 
         <div
@@ -447,3 +445,4 @@ export async function POST(request: Request) {
     );
   }
 }
+export const POST = studioRoute(handlePOST);

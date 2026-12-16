@@ -1,4 +1,5 @@
 "use client";
+import { dashboardFetch } from "./studio";
 
 import * as React from "react";
 import {
@@ -54,7 +55,7 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
     setPendingId(quoteId);
 
     try {
-      const res = await fetch(`/api/dashboard/quotes/${quoteId}/status`, {
+      const res = await dashboardFetch(`/api/dashboard/quotes/${quoteId}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus }),

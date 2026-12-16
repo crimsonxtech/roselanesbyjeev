@@ -1,3 +1,4 @@
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { assertUploadProject, createPhotoUpload, GalleryProjectError, galleryStorageError, getPhotoUpload, optimizePhoto } from "@/lib/gallery-project-r2";
 import { galleryAdminStatus } from "@/lib/require-session";
@@ -21,10 +22,5 @@ async function handle(req: Request, process: boolean) {
   }
 }
 
-export function POST(req: Request) {
-  return handle(req, false);
-}
-
-export function PUT(req: Request) {
-  return handle(req, true);
-}
+export const POST = studioRoute((req) => handle(req, false), true);
+export const PUT = studioRoute((req) => handle(req, true), true);

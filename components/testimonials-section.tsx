@@ -1,4 +1,5 @@
-"use client"
+"use client";
+import { usePetal } from "@/components/studio-context"
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import Image from "next/image"
@@ -17,6 +18,7 @@ export function TestimonialsSection({
 }: {
   testimonials: Testimonial[]
 }) {
+  const petal = usePetal()
   const trackRef = useRef<HTMLDivElement>(null)
   const cardRefs = useRef<(HTMLElement | null)[]>([])
 
@@ -778,7 +780,7 @@ const handleResize = () => {
             </span>
 
             <span className="font-brand text-[clamp(2.5rem,10vw,4.3rem)] leading-none text-[var(--secondary-light)]">
-              Couples
+              {petal ? "Families" : "Couples"}
             </span>
 
             <span className="italic">

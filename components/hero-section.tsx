@@ -5,14 +5,14 @@ import { createPortal } from "react-dom"
 import Image from "next/image"
 import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Dancing_Script } from "next/font/google"
+import localFont from "next/font/local"
 import { ZoomableLightboxImage } from "@/components/zoomable-lightbox-image"
 import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock"
 import type { HeroContent } from "@/lib/site-content"
 
-const dancingScript = Dancing_Script({
-  subsets: ["latin"],
-  weight: ["600", "700"],
+const dancingScript = localFont({
+  src: "../public/fonts/DancingScript.woff2",
+  weight: "600 700",
   variable: "--font-dancing-script",
 })
 
@@ -641,7 +641,9 @@ max-[560px]:[--hero-visual-size:none]
                   max-[480px]:gap-[7px]
                 "
               >
-                {content.stats.map((stat, index) => (
+                {content.stats.map((stat, index) => stat.value === 0 ? (
+                  <span key={index} className="border-y border-current/20 py-3 text-center font-display text-lg italic">{stat.label}</span>
+                ) : (
                   <StatCard
                     key={index}
                     target={stat.value}

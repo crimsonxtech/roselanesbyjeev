@@ -1,13 +1,15 @@
 import { Suspense } from "react";
-import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { isPetalHost } from "@/lib/studios";
 import PixoraRoot from "../../../components/pixora/PixoraRoot";
 import GalleryProvider from "../../../components/pixora/GalleryProvider";
 import AlbumView from "../../../components/pixora/AlbumView";
 import { safeDecode } from "../../../components/pixora/lib/params";
 
-export const metadata: Metadata = {
-    title: "Roselanes by Jeev | Pixora",
-};
+export async function generateMetadata() {
+    const petal = isPetalHost((await headers()).get("host"));
+    return { title: petal ? "Petal Stories | Pixora" : "Roselanes by Jeev | Pixora" };
+}
 
 type Params = Promise<{ client: string; album: string }>;
 

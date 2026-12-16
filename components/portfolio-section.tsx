@@ -1,4 +1,5 @@
 "use client";
+import { usePetal } from "@/components/studio-context";
 
 import * as React from "react";
 import { createPortal } from "react-dom";
@@ -26,6 +27,7 @@ export function PortfolioSection({
   images: PortfolioImage[];
 }) {
 
+  const petal = usePetal();
     const [masonryColumns, setMasonryColumns] =
     React.useState(4);
 
@@ -617,7 +619,7 @@ export function PortfolioSection({
 
 {/* TRUE MASONRY — ROW-WISE ORDER */}
 <div
-  aria-label="Wedding photography portfolio"
+  aria-label={petal ? "Family photography portfolio" : "Wedding photography portfolio"}
   className="
     flex
     w-full

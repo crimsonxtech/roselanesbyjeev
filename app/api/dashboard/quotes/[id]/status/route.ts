@@ -1,7 +1,8 @@
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { prisma } from "@/lib/prisma";
+import { studioDb } from "@/lib/prisma";
 import type { QuoteStatus } from "@/generated/prisma/client";
 
 const VALID_STATUSES: QuoteStatus[] = [
@@ -14,7 +15,7 @@ const VALID_STATUSES: QuoteStatus[] = [
   "FINISHED",
 ];
 
-export async function PATCH(
+async function handlePATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -32,10 +33,11 @@ export async function PATCH(
   }
 
   try {
-    const quote = await prisma.quote.update({ where: { id }, data: { status } });
+    const quote = await studioDb().quote.update({ where: { id }, data: { status } });
     return NextResponse.json({ success: true, quote });
   } catch (error) {
     console.error("Failed to update quote status:", error);
     return NextResponse.json({ error: "Failed to update status" }, { status: 500 });
   }
 }
+export const PATCH = studioRoute(handlePATCH, true);

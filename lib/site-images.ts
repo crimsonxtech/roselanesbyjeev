@@ -53,7 +53,7 @@ export async function createSiteUploadUrl(contentType: string) {
   const assetId = randomUUID();
   const originalKey = `site/${assetId}/original.${ext}`;
   const uploadUrl = await getSignedUrl(
-    r2,
+    r2(),
     new PutObjectCommand({
       Bucket: R2_CONFIG.bucket,
       Key: r2Key(originalKey),

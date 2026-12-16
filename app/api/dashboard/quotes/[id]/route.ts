@@ -1,7 +1,8 @@
+import { studioRoute } from "@/lib/studio-server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { studioDb } from "@/lib/prisma";
 
 type Snapshot = {
   name: string;
@@ -28,7 +29,7 @@ function clampQty(value: unknown) {
   return Math.max(1, Math.min(5, Number(value) || 1));
 }
 
-export async function PATCH(
+async function handlePATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -146,7 +147,7 @@ export async function PATCH(
     }));
 
   try {
-    const quote = await prisma.$transaction(
+    const quote = await studioDb().$transaction(
       async (tx) => {
         // Load the current quote so we can tell whether this save
         // actually changed anything.
@@ -335,7 +336,7 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
+async function handleDELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -351,7 +352,7 @@ export async function DELETE(
   const { id } = await params;
 
   try {
-    await prisma.$transaction(async (tx) => {
+    await studioDb().$transaction(async (tx) => {
       const existing = await tx.quote.findUnique({
         where: { id },
         select: { id: true },
@@ -383,3 +384,6 @@ export async function DELETE(
     );
   }
 }
+export const PATCH = studioRoute(handlePATCH, true);
+
+export const DELETE = studioRoute(handleDELETE, true);

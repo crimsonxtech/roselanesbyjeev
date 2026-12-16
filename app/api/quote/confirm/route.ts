@@ -1,8 +1,10 @@
+import { requireSession } from "@/lib/require-session";
+import { sender, studioEmail } from "@/lib/studio-email";
+import { studioRoute, isPetal } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { getResend } from "@/lib/resend";
-import { prisma } from "@/lib/prisma";
+import { studioDb } from "@/lib/prisma";
 
-const FROM_EMAIL = "Roselanes by Jeev <contact@roselanesbyjeev.in>";
 
 type Service = {
   name: string;
@@ -89,7 +91,7 @@ function renderList(items: string[]) {
     const [heading, ...body] = item.split("\n");
     const description = body.join("\n").trim();
 
-    return `
+    return studioEmail`
       <div style="margin:0 0 24px;">
         <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#831132;">
           ${escapeHtml(heading)}
@@ -108,7 +110,7 @@ function renderList(items: string[]) {
 
 function renderAddOns(items: AddOnItem[]) {
   if (!items?.length) return "";
-  return `
+  return studioEmail`
     <h2 style="margin-top:30px;font:22px Georgia,serif;font-weight:400;color:#831132;">Add-ons</h2>
     <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
       ${items.map((item) => `
@@ -124,8 +126,9 @@ function renderAddOns(items: AddOnItem[]) {
 }
 
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
+    if (!(await requireSession())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const resend = getResend();
     if (!resend) {
       console.error("RESEND_API_KEY is not configured.");
@@ -163,24 +166,14 @@ export async function POST(request: Request) {
       services: Array.isArray(event.services) ? event.services : [],
     }));
 
-    let additionalEmail = String(body.client.additionalEmail || "").trim().toLowerCase();
-
-    if (body.quoteId) {
-      try {
-        const savedQuote = await prisma.quote.findUnique({
-          where: { id: body.quoteId },
-          select: { email: true, additionalEmail: true },
-        });
-
-        if (savedQuote) {
-          // The database is authoritative after an admin edit.
-          additionalEmail =
-            String(savedQuote.additionalEmail || "").trim().toLowerCase();
-        }
-      } catch (dbError) {
-        console.error("Failed to load saved quote email recipients:", dbError);
-      }
-    }
+    if (!body.quoteId) return NextResponse.json({ error: "Missing quote" }, { status: 400 });
+    const savedQuote = await studioDb().quote.findUnique({
+      where: { id: body.quoteId },
+      select: { email: true, additionalEmail: true },
+    });
+    if (!savedQuote) return NextResponse.json({ error: "Quote not found" }, { status: 404 });
+    body.client.email = savedQuote.email;
+    const additionalEmail = String(savedQuote.additionalEmail || "").trim().toLowerCase();
 
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -200,7 +193,7 @@ export async function POST(request: Request) {
       }
     }
 
-const html = `
+const html = studioEmail`
   <!doctype html>
   <html>
     <body style="margin:0;background:#f7ede0;padding:28px 12px;">
@@ -308,13 +301,13 @@ const html = `
 `;
 
     const result = await resend.emails.send({
-      from: FROM_EMAIL,
+      from: sender(),
       to: [
         body.client.email.trim().toLowerCase(),
         ...(additionalEmail ? [additionalEmail] : []),
       ],
       bcc: ["roselanesbyjeev@gmail.com"],
-      subject: "Quotation — Roselanes by Jeev",
+      subject: isPetal() ? "Quotation — Petal Stories" : "Quotation — Roselanes by Jeev",
       html,
     });
 
@@ -327,7 +320,7 @@ const html = `
 
     if (body.quoteId) {
       try {
-        await prisma.quote.update({
+        await studioDb().quote.update({
           where: { id: body.quoteId },
           data: { confirmationSentAt: new Date() },
         });
@@ -352,3 +345,4 @@ const html = `
     );
   }
 }
+export const POST = studioRoute(handlePOST, true);

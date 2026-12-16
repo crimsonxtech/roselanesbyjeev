@@ -1,7 +1,8 @@
+import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/prisma";
+import { studioDb } from "@/lib/prisma";
 import { requireSession } from "@/lib/require-session";
 import { isSectionKey } from "@/lib/site-content";
 import { parseSection, siteImages } from "@/lib/site-content-validate";
@@ -12,7 +13,7 @@ export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ section: string }> };
 
-export async function PUT(req: Request, { params }: Ctx) {
+async function handlePUT(req: Request, { params }: Ctx) {
   if (!(await requireSession()))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -24,7 +25,7 @@ export async function PUT(req: Request, { params }: Ctx) {
 
   const previous = await getSection(section);
 
-  await prisma.siteContent.upsert({
+  await studioDb().siteContent.upsert({
     where: { section },
     create: { section, data: parsed.data as unknown as Prisma.InputJsonValue },
     update: { data: parsed.data as unknown as Prisma.InputJsonValue },
@@ -41,3 +42,5 @@ export async function PUT(req: Request, { params }: Ctx) {
   revalidatePath("/");
   return NextResponse.json({ data: parsed.data });
 }
+
+export const PUT = studioRoute(handlePUT, true);
