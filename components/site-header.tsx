@@ -995,7 +995,12 @@ export default function SiteHeader({ sibling, hasReviews }: { sibling: string; h
   }, []);
 
   const updateNavbar = useCallback(() => {
-    setIsScrolled(Math.max(window.scrollY, 0) > 40);
+    // Lightboxes and the mobile menu pin the body at its saved offset.
+    // While pinned, window.scrollY reports zero even halfway down the page.
+    if (document.body.style.position === "fixed") return;
+
+    const y = window.scrollY;
+    setIsScrolled((scrolled) => scrolled ? y > 0 : y > 40);
   }, []);
 
   const closeMenu = useCallback((restoreFocus = true) => {
