@@ -1,3 +1,5 @@
+import { PETAL_HOST } from "@/lib/studios";
+
 export const inbox = "roselanesbyjeev@gmail.com";
 export const phone = "+91 95500 44475";
 export const groups = ["Requirements", "Deliverables", "Terms and conditions"] as const;
@@ -48,7 +50,8 @@ function safe(value: string) {
     .replaceAll('"', "&quot;")
     .replaceAll("\n", "<br>");
 }
-export function letter(q: Quote, version: number) {
+export function letter(q: Quote, version: number, preview = false) {
+  const logo = (preview ? "" : "https://" + PETAL_HOST) + "/petalstories/logo-email.png";
   const sections = groups
     .map((key) =>
       q[key].length
@@ -59,7 +62,7 @@ export function letter(q: Quote, version: number) {
   return `<div style="background:#faece4;padding:14px 2%;font:15px/1.65 Arial,sans-serif;color:#39262b;overflow-wrap:anywhere">
  <div style="max-width:640px;margin:auto;background:#fffdfa;border-radius:20px;overflow:hidden">
  <div style="text-align:center;background:#f6daca;padding:32px 14px;color:#982c51">
- <div style="font:32px Georgia,serif">✿ &nbsp;Petal Stories</div>
+ <img src="${logo}" alt="Petal Stories" width="200" height="64" style="display:block;margin:0 auto;max-width:100%;height:auto;border:0;font:24px Georgia,serif;color:#982c51">
  <div style="font-size:11px;letter-spacing:2px;margin-top:10px">${version > 1 ? "REVISED QUOTATION · V" + version : "PHOTOGRAPHY QUOTATION"}</div></div>
  <div style="padding:4% 6%">
  <h1 style="font:normal 28px Georgia,serif;margin:8px 0">Dear ${safe(q.name)},</h1>

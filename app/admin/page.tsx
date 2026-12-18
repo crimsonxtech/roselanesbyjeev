@@ -7,7 +7,8 @@ import { isPetalHost } from "@/lib/studios";
 import { withStudio } from "@/lib/studio-server";
 import { studioDb } from "@/lib/prisma";
 import { LoginForm } from "@/components/dashboard/login-form";
-import { Appearance, StudioName } from "@/components/dashboard/appearance";
+import { Appearance } from "@/components/dashboard/appearance";
+import { PetalLogo } from "./petal-logo";
 import { Landscape } from "@/components/dashboard/landscape";
 import { initial } from "./defaults";
 import type { Sent } from "./quotation";
@@ -21,7 +22,7 @@ export default async function Admin() {
       <main data-dashboard data-brand="petal" className="sign-in">
         <div className="login-art">
           <Landscape />
-          <StudioName petal />
+          <PetalLogo />
           <div className="art-caption">
             <span>Photography studio</span>
             <p>
@@ -34,7 +35,6 @@ export default async function Admin() {
         <section>
           <Appearance />
           <div className="login-inner">
-            <StudioName petal />
             <div className="eyebrow">Private studio</div>
             <h1>Welcome back</h1>
             <p>Sign in to prepare and send quotations.</p>

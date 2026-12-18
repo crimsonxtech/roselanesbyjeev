@@ -94,8 +94,13 @@ test("Petal admin quotations validate recipients and escape editable copy", () =
   assert.match(first, /₹55,000/);
   assert.ok(first.includes("mailto:" + inbox));
   assert.ok(first.includes("tel:+919550044475"));
-  assert.ok(!first.includes("<img"));
+  assert.ok(first.includes("&lt;img src=x&gt;"));
+  assert.equal(first.match(/<img/g)?.length, 1);
+  const logo = 'src="https://petalstories.roselanesbyjeev.in/petalstories/logo-email.png"';
+  assert.ok(first.includes(logo));
+  assert.ok(letter(quote, 1, true).includes('src="/petalstories/logo-email.png"'));
   const revised = letter({ ...quote, budget: 48000 }, 2);
+  assert.ok(revised.includes(logo));
   assert.match(revised, /REVISED QUOTATION · V2/);
   assert.match(revised, /₹48,000/);
   assert.doesNotMatch(revised, /55,000/);

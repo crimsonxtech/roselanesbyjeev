@@ -1,7 +1,8 @@
 "use client";
 import { useState, useRef } from "react";
 import { Plus, Trash2, Send, LogOut, Eye, PenLine, Check } from "lucide-react";
-import { Appearance, StudioName } from "@/components/dashboard/appearance";
+import { Appearance } from "@/components/dashboard/appearance";
+import { PetalLogo } from "./petal-logo";
 import { authClient } from "@/lib/auth-client";
 import { groups, inbox, letter, rupees, validate, type Quote, type Group, type Sent } from "./quotation";
 import { sendQuote } from "./send";
@@ -63,7 +64,7 @@ export function Composer({ initial, history }: { initial: Quote; history: Sent[]
   return (
     <main data-dashboard data-brand="petal" className="quotes">
       <header>
-        <StudioName petal />
+        <PetalLogo />
         <Appearance />
         <button
           disabled={busy}
@@ -127,7 +128,7 @@ export function Composer({ initial, history }: { initial: Quote; history: Sent[]
           <div className="q-grid">
             <div>
               {review || locked ? (
-                <iframe sandbox="" title="Client email preview" srcDoc={letter(quote, revision)} />
+                <iframe sandbox="" title="Client email preview" srcDoc={letter(quote, revision, true)} />
               ) : (
                 <>
                   <section>

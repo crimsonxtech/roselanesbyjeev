@@ -16,7 +16,7 @@
   padding: 18px 5%;
   border-bottom: 1px solid var(--line);
 }
-.quotes header .studio-name {
+.quotes header .quote-logo {
   margin-right: auto;
 }
 .quotes .q-wrap {
@@ -158,9 +158,6 @@
   .quotes button {
     padding: 10px;
   }
-  .quotes header .studio-name {
-    font-size: 21px;
-  }
   .quotes textarea {
     font-size: 16px;
   }
@@ -181,4 +178,15 @@
   padding: 0;
   margin-top: 2px;
   accent-color: var(--accent);
+}
+
+.quote-logo {
+  width: clamp(122px, 38vw, 150px);
+  height: auto;
+}
+.sign-in .login-art .quote-logo {
+  width: clamp(152px, 42vw, 212px);
+  padding: 10px 16px;
+  background: #fff6eeed;
+  border-radius: 16px;
 }
