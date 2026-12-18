@@ -160,7 +160,7 @@ export function PortfolioSection({
       to: DOMRect,
       options: {
         borderRadiusFrom?: string;
-        borderRadiusTo?: string;
+        borderRadiusTo?: number;
         /*
          * When provided, a second clone loading this (higher quality) src is
          * flown alongside the base clone and cross-faded in the moment it
@@ -175,7 +175,7 @@ export function PortfolioSection({
     ) => {
       const {
         borderRadiusFrom = "0px",
-        borderRadiusTo = "0px",
+        borderRadiusTo = 0,
         crossfadeSrc,
         onArrive,
       } = options;
@@ -222,9 +222,22 @@ export function PortfolioSection({
           transform: `translate3d(${to.left - from.left}px, ${
             to.top - from.top
           }px, 0) scale(${scaleX}, ${scaleY})`,
-          borderRadius: borderRadiusTo,
+          borderRadius: `${borderRadiusTo / scaleX}px / ${borderRadiusTo / scaleY}px`,
         },
       ];
+      if (borderRadiusTo > 0) {
+        // Transforms also scale the corners. Compensate along the eased
+        // path so the visible radius grows smoothly to the grid's inner edge.
+        const end = keyframes.pop()!;
+        for (let step = 1; step < 32; step++) {
+          const offset = step / 32;
+          const radius = borderRadiusTo * offset;
+          const x = radius / (1 + (scaleX - 1) * offset);
+          const y = radius / (1 + (scaleY - 1) * offset);
+          keyframes.push({ offset, borderRadius: `${x}px / ${y}px` });
+        }
+        keyframes.push(end);
+      }
       const timing: KeyframeAnimationOptions = {
         duration: 380,
         easing: "cubic-bezier(.22, 1, .36, 1)",
@@ -371,7 +384,6 @@ export function PortfolioSection({
       getLightboxTargetRect(targetImage),
       {
         borderRadiusFrom: sourceBorderRadius,
-        borderRadiusTo: "0px",
         crossfadeSrc: targetImage
           ? targetImage.displayUrl
           : undefined,
@@ -413,7 +425,11 @@ export function PortfolioSection({
     setBackdropVisible(false);
 
     const previousOpacity = thumbnail.style.opacity;
-    const targetBorderRadius = getComputedStyle(thumbnail).borderRadius;
+    const frame = getComputedStyle(thumbnail.closest("button") ?? thumbnail);
+    const targetBorderRadius = Math.max(
+      0,
+      parseFloat(frame.borderTopLeftRadius) - parseFloat(frame.borderLeftWidth),
+    );
     thumbnail.style.opacity = "0";
 
     animateImageBetweenRects(
