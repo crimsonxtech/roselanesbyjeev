@@ -25,6 +25,12 @@ function neighbor(index: number, direction: Direction, count: number) {
 
 // Keep the decoded display file mounted as it moves from a neighboring slide
 // to the current slide. The thumbnail covers slow or failed display loads.
+function thumbnailRadius(thumbnail: HTMLImageElement) {
+  // The grid button clips the photo just inside its border.
+  const frame = getComputedStyle(thumbnail.closest("button") ?? thumbnail);
+  return Math.max(0, parseFloat(frame.borderTopLeftRadius) - parseFloat(frame.borderLeftWidth));
+}
+
 function PhotoSlide({ image, index, current, previous, next }: {
   image: PortfolioImage;
   index: number;
@@ -159,7 +165,7 @@ export function PortfolioSection({
       from: DOMRect,
       to: DOMRect,
       options: {
-        borderRadiusFrom?: string;
+        borderRadiusFrom?: number;
         borderRadiusTo?: number;
         /*
          * When provided, a second clone loading this (higher quality) src is
@@ -174,7 +180,7 @@ export function PortfolioSection({
       onFinish: () => void,
     ) => {
       const {
-        borderRadiusFrom = "0px",
+        borderRadiusFrom = 0,
         borderRadiusTo = 0,
         crossfadeSrc,
         onArrive,
@@ -216,7 +222,7 @@ export function PortfolioSection({
       const keyframes: Keyframe[] = [
         {
           transform: "translate3d(0, 0, 0) scale(1, 1)",
-          borderRadius: borderRadiusFrom,
+          borderRadius: `${borderRadiusFrom}px`,
         },
         {
           transform: `translate3d(${to.left - from.left}px, ${
@@ -225,13 +231,13 @@ export function PortfolioSection({
           borderRadius: `${borderRadiusTo / scaleX}px / ${borderRadiusTo / scaleY}px`,
         },
       ];
-      if (borderRadiusTo > 0) {
+      if (borderRadiusFrom > 0 || borderRadiusTo > 0) {
         // Transforms also scale the corners. Compensate along the eased
-        // path so the visible radius grows smoothly to the grid's inner edge.
+        // path so the visible radius follows the photo in both directions.
         const end = keyframes.pop()!;
         for (let step = 1; step < 32; step++) {
           const offset = step / 32;
-          const radius = borderRadiusTo * offset;
+          const radius = borderRadiusFrom * (1 - offset) + borderRadiusTo * offset;
           const x = radius / (1 + (scaleX - 1) * offset);
           const y = radius / (1 + (scaleY - 1) * offset);
           keyframes.push({ offset, borderRadius: `${x}px / ${y}px` });
@@ -363,7 +369,7 @@ export function PortfolioSection({
     setBusy(true);
     const previousOpacity = thumbnail.style.opacity;
     const sourceRect = thumbnail.getBoundingClientRect();
-    const sourceBorderRadius = getComputedStyle(thumbnail).borderRadius;
+    const sourceBorderRadius = thumbnailRadius(thumbnail);
     thumbnail.style.opacity = "0";
     showLightboxBackdrop();
 
@@ -425,11 +431,7 @@ export function PortfolioSection({
     setBackdropVisible(false);
 
     const previousOpacity = thumbnail.style.opacity;
-    const frame = getComputedStyle(thumbnail.closest("button") ?? thumbnail);
-    const targetBorderRadius = Math.max(
-      0,
-      parseFloat(frame.borderTopLeftRadius) - parseFloat(frame.borderLeftWidth),
-    );
+    const targetBorderRadius = thumbnailRadius(thumbnail);
     thumbnail.style.opacity = "0";
 
     animateImageBetweenRects(
@@ -437,7 +439,6 @@ export function PortfolioSection({
       image.getBoundingClientRect(),
       thumbnail.getBoundingClientRect(),
       {
-        borderRadiusFrom: "0px",
         borderRadiusTo: targetBorderRadius,
         onArrive: () => { thumbnail.style.opacity = previousOpacity; },
       },
