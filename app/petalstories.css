@@ -57,3 +57,93 @@ html[data-studio="petalstories"] .pixora-root .hero-logo img {
   background: #fff3eaed;
   border-radius: .5rem;
 }
+
+/* The shared footer paints its opaque reveal layer on ::before. */
+html[data-studio="petalstories"] #siteFooter {
+  &::before {
+    background: radial-gradient(ellipse at top left, #fff5ec, transparent 65%),
+      linear-gradient(135deg, #fae6d9, #f6d5cd);
+  }
+  .footer-tagline, .footer-nav-link, .footer-contact-link,
+  .footer-copyright, .footer-credit, .footer-top-button { color: #63403f; }
+  .footer-credit-brand, a:hover, button:hover { color: #932341; }
+  .footer-divider { background: #b52d5038; }
+  .footer-top-button { border-color: #b52d5060; }
+  .footer-signature a {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    font: 600 .95rem/1.5 var(--font-body, sans-serif);
+    border-bottom: 1px solid #b52d5066;
+    padding-bottom: .2rem;
+  }
+  .footer-signature a:hover { border-color: currentColor; }
+}
+
+html[data-studio="petalstories"] .quote-panel {
+  --glass-border: #cb918b;
+  --input-bg: #fff9f4;
+  --placeholder: #795554;
+  --color-red-300: #b21621;
+  --color-red-400: #c5212c;
+
+  label.text-red-300 { color: var(--secondary); }
+  [role="alert"] { color: #b21621; font-weight: 600; }
+  .quote-muted { color: #704943; }
+  button.quote-chip {
+    min-height: 36px;
+    font-size: .84rem;
+    line-height: 1.35;
+  }
+  button.quote-chip[aria-pressed="true"] { font-weight: 600; }
+  input[type="date"] { color-scheme: light; }
+  .quote-event, .quote-summary {
+    background: linear-gradient(125deg, #fff5ed, #fce3db);
+    box-shadow: 0 5px 18px #8c28400a;
+  }
+  .quote-actions { background: #fff0e6; }
+  button.rounded-full:not(.btn, [aria-pressed]), button[aria-pressed="false"] {
+    background: #fff8f1;
+    color: #83314a;
+    border-color: #d998a1;
+  }
+  button.rounded-full:not(.btn, [aria-pressed]):hover, button[aria-pressed="false"]:hover {
+    background: #fbdad9;
+    border-color: var(--secondary);
+  }
+  button[aria-pressed="true"] {
+    background: var(--secondary);
+    box-shadow: 0 3px 9px #a0264326;
+  }
+  input, textarea, [role="combobox"] {
+    background-color: var(--input-bg);
+    color: var(--cream);
+  }
+  [role="combobox"] {
+    border-color: var(--glass-border);
+    &[data-placeholder] { color: var(--placeholder); }
+    & > span { color: inherit; }
+    svg { color: var(--secondary); }
+    &:hover, &:focus-visible, &[data-state="open"] {
+      background: #fffdf9;
+      border-color: var(--secondary);
+      box-shadow: 0 0 0 3px #b52d501c;
+    }
+  }
+  [aria-invalid="true"]:is(input, textarea, button) {
+    border-color: #c5212c;
+    box-shadow: 0 0 0 3px #c5212c17;
+  }
+}
+
+/* Radix renders the list outside the quote panel. */
+html[data-studio="petalstories"] .quote-options {
+  background: #fffaf5;
+  border-color: #d99ba1;
+  box-shadow: 0 12px 32px #7f223226;
+  [role="option"] {
+    color: var(--cream);
+    &[data-highlighted] { background: #fbe0de; color: #87203d; }
+    &[data-state="checked"] { background: #a3294b; color: #fffaf5; }
+  }
+}

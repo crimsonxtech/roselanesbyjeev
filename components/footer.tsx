@@ -668,7 +668,7 @@ export default function Footer({ sibling, hasReviews }: { sibling: string; hasRe
               </p>
 
               <p className="footer-signature">
-                <a href={sibling}>{petal ? "A creative expression by The Roselanes by Jeev" : "Discover Petal Stories ↗"}</a>
+                <a href={sibling}>{petal ? <>Visit Roselanes by Jeev <ArrowUpRight size={17} aria-hidden="true" /></> : "Discover Petal Stories ↗"}</a>
               </p>
             </div>
 

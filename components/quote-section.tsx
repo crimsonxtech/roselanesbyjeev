@@ -69,7 +69,7 @@ const dateInputFix =
   "[&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:shrink-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer";
 
 const chipBase =
-  "inline-flex min-h-[28px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium leading-tight transition-all duration-200 sm:min-h-[34px] sm:px-3.5 sm:py-1.5 sm:text-xs";
+  "quote-chip inline-flex min-h-[28px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium leading-tight transition-all duration-200 sm:min-h-[34px] sm:px-3.5 sm:py-1.5 sm:text-xs";
 
 const chipDefault =
   "border-[var(--glass-border)] bg-black/20 text-[var(--cream)]/80 hover:border-[var(--secondary)]/60 hover:text-[var(--cream)]";
@@ -336,7 +336,7 @@ function Field({
       >
         {label}
         {optional && (
-          <span className="ml-1.5 text-[9px] font-medium normal-case tracking-normal text-[var(--cream)]/45">
+          <span className="ml-1.5 text-[9px] font-medium normal-case tracking-normal quote-muted text-[var(--cream)]/45">
             (optional)
           </span>
         )}
@@ -1339,7 +1339,7 @@ export function QuoteSection() {
         aria-modal={mode === "expanded"}
         aria-labelledby="quoteTitle"
         aria-hidden={mode !== "expanded"}
-        className="z-[999999]"
+        className="quote-panel z-[999999]"
         style={{ ...getPanelStyle(), overscrollBehavior: "none" }}
       >
         <div
@@ -1521,7 +1521,7 @@ export function QuoteSection() {
   <SelectValue placeholder="Select your budget" />
 </SelectTrigger>
 
-                        <SelectContent>
+                        <SelectContent className="quote-options">
                           {(petal ? ["Under ₹25,000", "₹25,000 – ₹50,000", "Above ₹50,000", "Open to suggestions"] : BUDGET_OPTIONS).map((option) => (
                             <SelectItem key={option} value={option}>
                               {option}
@@ -1563,7 +1563,7 @@ export function QuoteSection() {
                           type="button"
                           onClick={removeExtraEmail}
                           aria-label="Remove additional email"
-                          className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-[var(--cream)]/55 transition-colors hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--secondary-light)]/60"
+                          className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md quote-muted text-[var(--cream)]/55 transition-colors hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--secondary-light)]/60"
                         >
                           <X className="size-4" />
                         </button>
@@ -1597,7 +1597,7 @@ export function QuoteSection() {
                       markEdited();
                     }}
                   />
-                  <div className="flex items-center justify-between gap-3 text-[10px] text-[var(--cream)]/45">
+                  <div className="flex items-center justify-between gap-3 text-[10px] quote-muted text-[var(--cream)]/45">
                     <span>Maximum 100 words or 800 characters.</span>
                     <span className={message.length >= 760 ? "text-[var(--secondary-light)]" : ""}>
                       {message.length}/800
@@ -1751,7 +1751,7 @@ export function QuoteSection() {
       {summaryData.lines.length > 0 && (
         <div>
           <div className="mb-3 flex items-center gap-3">
-            <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] text-[var(--cream)]/55">
+            <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] quote-muted text-[var(--cream)]/55">
               Events
             </span>
             <div className="h-px flex-1 bg-[var(--cream)]/[0.08]" />
@@ -1761,7 +1761,7 @@ export function QuoteSection() {
             {summaryData.lines.map((line, i) => (
               <div
                 key={i}
-                className="rounded-[14px] border border-[var(--secondary)]/18 bg-black/[0.16] px-5 py-4"
+                className="rounded-[14px] border border-[var(--secondary)]/18 quote-summary bg-black/[0.16] px-5 py-4"
               >
                 {/* Event heading */}
                 <div className="mb-3 flex items-start justify-between gap-4">
@@ -1792,7 +1792,7 @@ export function QuoteSection() {
                 {/* SERVICES */}
 {line.services.length > 0 && (
   <div className="border-t border-[var(--cream)]/[0.07] pt-3">
-    <p className="mb-1.5 text-[.57rem] font-medium uppercase tracking-[0.14em] text-[var(--cream)]/45">
+    <p className="mb-1.5 text-[.57rem] font-medium uppercase tracking-[0.14em] quote-muted text-[var(--cream)]/45">
       Coverage
     </p>
 
@@ -1830,13 +1830,13 @@ export function QuoteSection() {
 {summaryData.addOns.length > 0 && (
   <div>
     <div className="mb-3 flex items-center gap-3">
-      <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] text-[var(--cream)]/55">
+      <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] quote-muted text-[var(--cream)]/55">
         Add-ons
       </span>
       <div className="h-px flex-1 bg-[var(--cream)]/[0.08]" />
     </div>
 
-    <div className="rounded-[14px] border border-[var(--secondary)]/18 bg-black/[0.16] px-5">
+    <div className="rounded-[14px] border border-[var(--secondary)]/18 quote-summary bg-black/[0.16] px-5">
       <div className="flex flex-col">
         {summaryData.addOns.map((a, index) => (
           <div
@@ -1878,14 +1878,14 @@ export function QuoteSection() {
             </div>
 
             {/* FOOTER */}
-            <div className="flex shrink-0 flex-col gap-2.5 border-t border-[var(--cream)]/[0.09] bg-black/15 px-6 py-4 sm:flex-row sm:items-center sm:px-9">
+            <div className="flex shrink-0 flex-col gap-2.5 border-t border-[var(--cream)]/[0.09] quote-actions bg-black/15 px-6 py-4 sm:flex-row sm:items-center sm:px-9">
               <p
                 role={footerError ? "alert" : undefined}
                 aria-live="polite"
                 className={`flex-1 text-[.72rem] leading-[1.5] ${
                   footerError
                     ? "text-red-300"
-                    : "text-[var(--cream)]/55"
+                    : "quote-muted text-[var(--cream)]/55"
                 }`}
               >
                 {footerNote}
@@ -2174,7 +2174,7 @@ function EventCard({
   return (
     <div
       ref={cardRef}
-      className={`rounded-[16px] border bg-black/[0.22] p-4 transition-colors sm:p-5 ${
+      className={`rounded-[16px] border quote-event bg-black/[0.22] p-4 transition-colors sm:p-5 ${
         hasServiceError
           ? "border-red-400/70 ring-2 ring-red-400/25"
           : "border-[var(--secondary)]/20 hover:border-[var(--secondary)]/32"
@@ -2189,7 +2189,7 @@ function EventCard({
         any padding and they all span the card edge to edge.
       */}
       <div className="mb-3 flex min-h-[28px] items-center justify-between gap-3">
-        <span className="text-[.62rem] font-semibold uppercase tracking-[0.13em] text-[var(--cream)]/55">
+        <span className="text-[.62rem] font-semibold uppercase tracking-[0.13em] quote-muted text-[var(--cream)]/55">
           Event {index + 1}
         </span>
 
@@ -2198,7 +2198,7 @@ function EventCard({
             type="button"
             onClick={onRemove}
             aria-label={`Remove event ${index + 1}`}
-            className="flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--secondary)]/25 bg-black/20 text-[var(--cream)]/55 transition-colors hover:border-[var(--secondary-light)]/60 hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)]"
+            className="flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--secondary)]/25 bg-black/20 quote-muted text-[var(--cream)]/55 transition-colors hover:border-[var(--secondary-light)]/60 hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)]"
           >
             <X className="size-3.5" />
           </button>
@@ -2222,13 +2222,14 @@ function EventCard({
             <div className="w-full min-w-0 max-w-full [&>button]:!box-border [&>button]:!flex [&>button]:!h-[54px] [&>button]:!w-full [&>button]:!min-w-0 [&>button]:!max-w-full">
               <Select value={selectValue} onValueChange={onTypeChange}>
                 <SelectTrigger
+  aria-invalid={isEventTypeInvalid}
   aria-label="Event type"
   className={`w-full min-w-0 max-w-full truncate box-border ${isEventTypeInvalid ? "border-red-400/70 ring-2 ring-red-400/20" : ""}`}
 >
   <SelectValue className="truncate" />
 </SelectTrigger>
 
-                <SelectContent>
+                <SelectContent className="quote-options">
                   {EVENT_TYPES.map((t) => (
                     <SelectItem key={t} value={t}>
                       {t}
@@ -2307,7 +2308,7 @@ function EventCard({
                   <SelectValue placeholder="Select" className="truncate" />
                 </SelectTrigger>
 
-                <SelectContent>
+                <SelectContent className="quote-options">
                   {TIME_OF_DAY_OPTIONS.map((t) => (
                     <SelectItem key={t} value={t}>
                       {t}
@@ -2344,6 +2345,7 @@ function EventCard({
             <button
               key={name}
               type="button"
+              aria-pressed={selected}
               onClick={() => onToggleService(name)}
               className={`${chipBase} ${selected ? chipSelected : chipDefault}`}
             >
@@ -2394,7 +2396,7 @@ function EventCard({
           <div
             role={hasServiceError ? "alert" : undefined}
             className={`text-[.78rem] ${
-              hasServiceError ? "text-red-300" : "text-[var(--cream)]/40"
+              hasServiceError ? "text-red-300" : "quote-muted text-[var(--cream)]/40"
             }`}
           >
             {hasServiceError
@@ -2466,6 +2468,7 @@ function ChipGroup({
           <button
             key={name}
             type="button"
+            aria-pressed={selectedNames.has(name)}
             onClick={() => onToggle(name)}
             className={`${chipBase} ${
               selectedNames.has(name) ? chipSelected : chipDefault
@@ -2514,7 +2517,7 @@ function ChipGroup({
 
       <div className="flex flex-col gap-1.5">
         {selected.length === 0 ? (
-          <div className="text-[.78rem] text-[var(--cream)]/40">
+          <div className="text-[.78rem] quote-muted text-[var(--cream)]/40">
             No add-ons selected yet.
           </div>
         ) : (

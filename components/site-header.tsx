@@ -1,5 +1,6 @@
 
 "use client";
+import { Button } from "@/components/ui/button";
 import { usePetal } from "@/components/studio-context";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -317,139 +318,6 @@ const HEADER_STYLES = `
     min-height: 52px;
     height: 52px;
     padding-inline: 30px;
-  }
-
-  #siteHeader .header-cta {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-
-    min-width: 170px;
-    min-height: 52px;
-    height: 52px;
-    padding: 0 30px;
-
-    color: var(--primary-darkest, #2b0510);
-    text-decoration: none;
-    text-transform: uppercase;
-
-    border:
-      1px solid
-      rgba(210, 184, 133, .45);
-
-    border-radius: 999px;
-
-    background:
-      linear-gradient(
-        135deg,
-        rgba(255, 255, 255, .12),
-        rgba(255, 255, 255, .03)
-      ),
-      var(--secondary, #d2b885);
-
-    font-size: .88rem;
-    font-weight: 600;
-    letter-spacing: .14em;
-    white-space: nowrap;
-
-    box-shadow:
-      0 6px 16px rgba(0, 0, 0, .16),
-      0 16px 36px rgba(0, 0, 0, .12);
-
-    backdrop-filter:
-      blur(28px)
-      saturate(180%);
-
-    -webkit-backdrop-filter:
-      blur(28px)
-      saturate(180%);
-
-    transition:
-      transform 280ms cubic-bezier(.22, 1, .36, 1),
-      color 280ms ease,
-      background 280ms ease,
-      border-color 280ms ease,
-      box-shadow 280ms ease;
-  }
-
-  #siteHeader .header-cta::before {
-    content: "";
-
-    position: absolute;
-    inset: 0;
-
-    background:
-      linear-gradient(
-        180deg,
-        rgba(255, 255, 255, .24),
-        rgba(255, 255, 255, 0) 48%
-      );
-
-    opacity: .65;
-    pointer-events: none;
-    z-index: -1;
-  }
-
-  #siteHeader .header-cta::after {
-    content: "";
-
-    position: absolute;
-    top: -80%;
-    left: -120%;
-
-    width: 55%;
-    height: 260%;
-
-    background:
-      linear-gradient(
-        90deg,
-        transparent,
-        rgba(255, 255, 255, .34),
-        transparent
-      );
-
-    transform: rotate(18deg);
-    transition:
-      left 650ms cubic-bezier(.22, 1, .36, 1);
-
-    pointer-events: none;
-    z-index: -1;
-  }
-
-  #siteHeader .header-cta:hover {
-    color: var(--primary-darkest, #2b0510);
-    background:
-      linear-gradient(
-        135deg,
-        rgba(255, 255, 255, .16),
-        rgba(255, 255, 255, .04)
-      ),
-      var(--secondary-light, #eeddb8);
-
-    border-color: var(--secondary-light, #eeddb8);
-
-    transform: translateY(-3px);
-
-    box-shadow:
-      0 10px 22px rgba(0, 0, 0, .18),
-      0 18px 42px rgba(0, 0, 0, .14);
-  }
-
-  #siteHeader .header-cta:hover::after {
-    left: 150%;
-  }
-
-  #siteHeader .header-cta:active {
-    transform: translateY(-1px);
-  }
-
-  #siteHeader .header-cta:focus,
-  #siteHeader .header-cta:focus-visible {
-    outline: none;
   }
 
   /* ==================================================
@@ -1008,47 +876,7 @@ const HEADER_STYLES = `
 
       padding: 0 20px;
 
-      display: flex;
-      align-items: center;
-      justify-content: center;
-
-      box-sizing: border-box;
-
-      color:
-        var(--primary-darkest, #2b0510);
-
-      text-decoration: none;
-      text-transform: uppercase;
-
-      border:
-        1px solid
-        rgba(210, 184, 133, .45);
-
-      border-radius: 999px;
-
-      background:
-        var(--secondary, #d2b885);
-
-      font-size: .88rem;
-      font-weight: 600;
-      letter-spacing: .14em;
-
-      box-shadow:
-        0 8px 24px rgba(0, 0, 0, .16);
-
       flex-shrink: 0;
-
-      transition:
-        background 220ms ease,
-        transform 220ms ease;
-    }
-
-    #siteHeader .mobile-nav-cta:hover {
-      color:
-        var(--primary-darkest, #2b0510);
-
-      background:
-        var(--secondary-light, #eeddb8);
     }
   }
 
@@ -1680,12 +1508,9 @@ useEffect(() => {
 
           {/* DESKTOP CTA */}
           <div className="nav-right">
-            <a
-              href="/quote"
-              className="header-cta btn btn-primary"
-            >
-              Get a Quote
-            </a>
+            <Button asChild className="header-cta">
+              <a href="/quote">Get a Quote</a>
+            </Button>
           </div>
 
           {/* MOBILE MENU BUTTON */}
@@ -1771,13 +1596,9 @@ useEffect(() => {
             </ul>
 
             {/* MOBILE CTA */}
-            <a
-              href="/quote"
-              className="mobile-nav-cta btn btn-primary"
-              onClick={() => closeMenu(false)}
-            >
-              Get a Quote
-            </a>
+            <Button asChild className="mobile-nav-cta">
+              <a href="/quote" onClick={() => closeMenu(false)}>Get a Quote</a>
+            </Button>
           </aside>
         </nav>
       </header>
