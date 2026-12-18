@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { Spinner } from "@/components/dashboard/spinner";
 
-export function LoginForm() {
+export function LoginForm({ quotation = false }: { quotation?: boolean }) {
   const [visible, setVisible] = React.useState(false);
   const router = useRouter();
   const [email, setEmail] = React.useState("");
@@ -27,6 +27,7 @@ export function LoginForm() {
         setLoading(false);
         return;
       }
+      if (quotation) return window.location.replace("/admin");
       // Keep the spinner running until the dashboard takes over.
       const petal = new URLSearchParams(window.location.search).get("studio") === "petalstories";
       router.push(petal ? "/dashboard?studio=petalstories" : "/dashboard");

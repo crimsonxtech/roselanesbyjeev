@@ -72,3 +72,31 @@ test("branding changes template text without changing names in submitted data", 
   });
   withStudio(false, () => assert.equal(studioSubject("Quote"), "Quote"));
 });
+
+test("Petal admin quotations validate recipients and escape editable copy", () => {
+  const { validate, letter, inbox } = load("@/app/admin/quotation.ts");
+  const quote = {
+    name: "A & B",
+    email: "client@example.com",
+    event: "Family ceremony",
+    budget: 55000,
+    Requirements: [{ title: "1 photographer", detail: "" }],
+    Deliverables: [{ title: "Album", detail: "<img src=x>" }],
+    "Terms and conditions": [],
+  };
+  assert.equal(validate(quote), "");
+  for (const email of ["", "a@b.com,c@d.com", "a@b.com\nBcc:test@example.com"]) {
+    assert.ok(validate({ ...quote, email }));
+  }
+  assert.ok(validate({ ...quote, budget: 0 }));
+  const first = letter(quote, 1);
+  assert.match(first, /A &amp; B/);
+  assert.match(first, /₹55,000/);
+  assert.ok(first.includes("mailto:" + inbox));
+  assert.ok(first.includes("tel:+919550044475"));
+  assert.ok(!first.includes("<img"));
+  const revised = letter({ ...quote, budget: 48000 }, 2);
+  assert.match(revised, /REVISED QUOTATION · V2/);
+  assert.match(revised, /₹48,000/);
+  assert.doesNotMatch(revised, /55,000/);
+});

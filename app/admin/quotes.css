@@ -1,0 +1,184 @@
+.quotes {
+  min-height: 100svh;
+  background: radial-gradient(ellipse at top left, var(--accent-wash), transparent 48rem), var(--paper);
+  padding-bottom: 64px;
+}
+.quotes header,
+.quotes .q-lead,
+.quotes .q-item > div,
+.quotes [role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.quotes header {
+  background: var(--surface);
+  padding: 18px 5%;
+  border-bottom: 1px solid var(--line);
+}
+.quotes header .studio-name {
+  margin-right: auto;
+}
+.quotes .q-wrap {
+  width: min(1060px, 92%);
+  margin: auto;
+}
+.quotes .q-lead {
+  justify-content: space-between;
+  margin: 40px 0 22px;
+}
+.quotes h1,
+.quotes h2 {
+  font: 440 clamp(32px, 5vw, 52px)/1.15 var(--title);
+  letter-spacing: -0.035em;
+}
+.quotes h2 {
+  font-size: 26px;
+  margin-bottom: 18px;
+}
+.quotes .q-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+  margin-top: 22px;
+}
+.quotes :is(section, aside, iframe) {
+  width: 100%;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: clamp(18px, 3vw, 30px);
+  animation: arrive 0.3s ease-out;
+}
+.quotes iframe {
+  height: 78svh;
+  padding: 0;
+  color-scheme: light;
+}
+.quotes section + section {
+  margin-top: 18px;
+}
+.quotes label,
+.quotes .q-item {
+  display: block;
+  margin: 16px 0;
+  font-weight: 550;
+}
+.quotes :is(input, select, textarea, button) {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 11px 14px;
+  font-weight: 450;
+  width: 100%;
+  min-width: 0;
+}
+.quotes :is(input, textarea) {
+  background: var(--paper);
+  display: block;
+  font-size: 16px;
+}
+.quotes label input,
+.quotes textarea {
+  margin-top: 7px;
+}
+.quotes textarea {
+  resize: vertical;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.quotes button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--accent);
+  font-weight: 600;
+  width: auto;
+  white-space: nowrap;
+}
+.quotes button:hover {
+  background: var(--accent-wash);
+}
+.quotes aside {
+  position: sticky;
+  top: 24px;
+  overflow-wrap: anywhere;
+  background: linear-gradient(var(--accent-wash), var(--surface) 50%);
+}
+.quotes aside h2 {
+  font-size: 38px;
+  margin-top: 8px;
+  color: var(--accent);
+}
+.quotes aside p {
+  color: var(--muted);
+  margin-top: 16px;
+}
+.quotes aside strong {
+  font-weight: 550;
+}
+.quotes aside button {
+  width: 100%;
+  margin-top: 10px;
+}
+.quotes aside button.q-primary {
+  background: var(--accent);
+  color: var(--surface);
+  margin-top: 26px;
+  padding: 14px;
+}
+.quotes button:disabled {
+  opacity: 0.6;
+}
+.quotes [role="status"] {
+  color: var(--success);
+  margin: 16px 0;
+}
+.quotes aside [role="alert"] {
+  color: var(--danger);
+}
+@media (max-width: 800px) {
+  .quotes .q-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .quotes .q-lead {
+    margin: 24px 0 12px;
+  }
+  .quotes iframe {
+    height: 60svh;
+  }
+  .quotes aside {
+    position: static;
+  }
+  .quotes button {
+    padding: 10px;
+  }
+  .quotes header .studio-name {
+    font-size: 21px;
+  }
+  .quotes textarea {
+    font-size: 16px;
+  }
+}
+.quotes aside .q-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 20px 0 0;
+  font-weight: 450;
+  cursor: pointer;
+}
+.quotes .q-confirm input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  appearance: auto;
+  padding: 0;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}

@@ -1,3 +1,4 @@
+import { PETAL_HOST } from "./studios";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { prisma } from "./prisma";
@@ -11,13 +12,14 @@ const deploymentHosts = [
 ].filter((host): host is string => Boolean(host));
 
 const allowedHosts = [
+  PETAL_HOST,
   "www.roselanesbyjeev.in",
   "roselanesbyjeev.in",
   "roselanesbyjeev-git-main-crimsonxtech.vercel.app",
   ...deploymentHosts,
 ];
 if (configuredAuthUrl) allowedHosts.push(new URL(configuredAuthUrl).host);
-if (process.env.NODE_ENV === "development") allowedHosts.push("localhost:3000", "127.0.0.1:3000");
+if (process.env.NODE_ENV === "development") allowedHosts.push("petalstories.localhost:3000", "localhost:3000", "127.0.0.1:3000");
 
 export const auth = betterAuth({
   baseURL: {
