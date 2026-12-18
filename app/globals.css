@@ -517,6 +517,7 @@ html.lightbox-scrollbar-hidden {
   scrollbar-color: transparent transparent;
 }
 
+html.lightbox-scrollbar-hidden::-webkit-scrollbar-track,
 html.lightbox-scrollbar-hidden::-webkit-scrollbar-thumb {
   background: transparent;
 }
