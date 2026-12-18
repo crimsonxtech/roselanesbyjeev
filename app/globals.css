@@ -514,12 +514,20 @@ textarea:-webkit-autofill:active {
    ============================================================ */
 
 html.lightbox-scrollbar-hidden {
-  scrollbar-color: transparent transparent;
+  scrollbar-color: var(--locked-gutter, transparent) var(--locked-gutter, transparent);
 }
 
+/* Fixed image viewers stop at the scrollbar gutter. Cover the exposed
+   theme colour only while a viewer is mounted, leaving other dialogs alone. */
+html.lightbox-scrollbar-hidden:has([role="dialog"][aria-label="Image viewer"]) {
+  --locked-gutter: #000;
+  background-color: var(--locked-gutter);
+}
+
+html.lightbox-scrollbar-hidden::-webkit-scrollbar,
 html.lightbox-scrollbar-hidden::-webkit-scrollbar-track,
 html.lightbox-scrollbar-hidden::-webkit-scrollbar-thumb {
-  background: transparent;
+  background: var(--locked-gutter, transparent);
 }
 
 /* Testimonials carousel native scrollbar is replaced by the custom 75% scrollbar. */
