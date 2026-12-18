@@ -5,7 +5,7 @@ import * as React from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Download, X } from "lucide-react";
 import { ZoomableLightboxImage } from "@/components/zoomable-lightbox-image";
-import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock";
+import { useImageViewerLock } from "@/hooks/use-body-scroll-lock";
 
 export type PortfolioImage = {
   id: string;
@@ -278,18 +278,8 @@ export function PortfolioSection({
    * image (this formula only knew about one of the two paddings).
    */
   const getLightboxTargetRect = React.useCallback((source: PortfolioImage) => {
-    /*
-     * document.documentElement.clientWidth/clientHeight, NOT
-     * window.innerWidth/innerHeight. innerWidth includes the width of the
-     * permanent vertical scrollbar (html { overflow-y: scroll } in
-     * globals.css); the fixed-position dialog does not extend underneath
-     * that scrollbar, so centering against innerWidth silently assumes a
-     * wider box than what's actually on screen and drifts the "center"
-     * to the right by ~half the scrollbar's width. clientWidth already
-     * excludes it, matching both the dialog's real box and the coordinate
-     * system getBoundingClientRect() (used for the thumbnail) reports in.
-     */
-    const viewportWidth = document.documentElement.clientWidth;
+    // The viewer covers the native scrollbar area as well as the page.
+    const viewportWidth = window.innerWidth;
     const viewportHeight = document.documentElement.clientHeight;
     const padding =
       viewportWidth >= 1024 ? 80 : viewportWidth >= 640 ? 48 : 32;
@@ -496,7 +486,7 @@ export function PortfolioSection({
    * dragged/rubber-banded (and briefly reveals it during the
    * address-bar show/hide animation) with overflow alone.
    */
-  useBodyScrollLock(activeIndex !== null);
+  useImageViewerLock(activeIndex !== null, isClosing || request === "close");
 
   const navigate = React.useCallback((direction: Direction) => {
     setRequest(current => current === "close" ? current : direction);
@@ -843,6 +833,8 @@ export function PortfolioSection({
           "
           style={{
             overscrollBehavior: "none",
+            // Keep controls stationary when the native scrollbar returns.
+            width: "100vw",
             opacity: isClosing || !backdropVisible ? 0 : 1,
             pointerEvents: isClosing ? "none" : "auto",
           }}

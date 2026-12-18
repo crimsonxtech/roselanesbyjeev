@@ -30,7 +30,7 @@ export function useBodyScrollLock(
   active: boolean,
   allowedRef?: React.RefObject<HTMLElement | null>,
 ) {
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!active) return;
 
     const { body, documentElement: html } = document;
@@ -121,3 +121,34 @@ export function useBodyScrollLock(
 // only the outermost open/close actually touches the DOM/scroll position.
 let lockCount = 0;
 let savedScrollY = 0;
+
+/** Keep the page at its original width while the viewer spans the scrollbar. */
+export function useImageViewerLock(active: boolean, closing = false) {
+  const locked = active && !closing;
+  React.useLayoutEffect(() => {
+    if (!locked) return;
+    const root = document.documentElement;
+    const gap = window.innerWidth - root.clientWidth;
+    root.style.setProperty("--viewer-scrollbar", `${gap}px`);
+    root.classList.add("image-viewer-open");
+    return () => {
+      root.classList.remove("image-viewer-open");
+      root.style.removeProperty("--viewer-scrollbar");
+    };
+  }, [locked]);
+
+  useBodyScrollLock(locked);
+
+  // Restore the real scrollbar immediately, but keep the target thumbnail
+  // stationary under the returning image during the closing animation.
+  React.useLayoutEffect(() => {
+    if (!closing) return;
+    const preventScroll = (event: Event) => event.preventDefault();
+    window.addEventListener("wheel", preventScroll, { passive: false });
+    window.addEventListener("touchmove", preventScroll, { passive: false });
+    return () => {
+      window.removeEventListener("wheel", preventScroll);
+      window.removeEventListener("touchmove", preventScroll);
+    };
+  }, [closing]);
+}

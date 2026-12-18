@@ -7,7 +7,7 @@ import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import localFont from "next/font/local"
 import { ZoomableLightboxImage } from "@/components/zoomable-lightbox-image"
-import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock"
+import { useImageViewerLock } from "@/hooks/use-body-scroll-lock"
 import type { HeroContent } from "@/lib/site-content"
 
 const dancingScript = localFont({
@@ -388,7 +388,7 @@ export function HeroSection({ content }: { content: HeroContent }) {
    * Lock page scrolling while the lightbox is open.
    * Uses the same iOS-safe fixed-position scroll lock as the portfolio lightbox.
    */
-  useBodyScrollLock(lightboxIndex !== null)
+  useImageViewerLock(lightboxIndex !== null)
 
   /*
    * Keyboard controls:

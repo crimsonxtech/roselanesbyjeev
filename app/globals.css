@@ -505,29 +505,25 @@ textarea:-webkit-autofill:active {
   }
 }
 
-/* ============================================================
-   Lightbox Open — Scrollbar Thumb
-   Hides only the scrollbar's thumb while the portfolio lightbox is
-   open. The track stays reserved (html keeps overflow-y: scroll at
-   all times), so this never changes the page's width — no reflow,
-   no shift in anything measured while the lightbox is animating.
-   ============================================================ */
+/* Only the underlying page keeps its original width. The portalled
+   viewer and its fading backdrop can paint all the way to the edge. */
+html.image-viewer-open {
+  overflow-y: hidden;
+}
 
+html.image-viewer-open body,
+html.image-viewer-open #siteHeader {
+  width: calc(100% - var(--viewer-scrollbar)) !important;
+}
+
+/* Other scroll-locked panels retain their transparent scrollbar. */
 html.lightbox-scrollbar-hidden {
-  scrollbar-color: var(--locked-gutter, transparent) var(--locked-gutter, transparent);
+  scrollbar-color: transparent transparent;
 }
 
-/* Fixed image viewers stop at the scrollbar gutter. Cover the exposed
-   theme colour only while a viewer is mounted, leaving other dialogs alone. */
-html.lightbox-scrollbar-hidden:has([role="dialog"][aria-label="Image viewer"]) {
-  --locked-gutter: #000;
-  background-color: var(--locked-gutter);
-}
-
-html.lightbox-scrollbar-hidden::-webkit-scrollbar,
 html.lightbox-scrollbar-hidden::-webkit-scrollbar-track,
 html.lightbox-scrollbar-hidden::-webkit-scrollbar-thumb {
-  background: var(--locked-gutter, transparent);
+  background: transparent;
 }
 
 /* Testimonials carousel native scrollbar is replaced by the custom 75% scrollbar. */
