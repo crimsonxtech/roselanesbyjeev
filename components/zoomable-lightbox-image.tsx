@@ -4,6 +4,8 @@ import * as React from "react";
 import Image, { type ImageProps } from "next/image";
 
 type ZoomableLightboxImageProps = ImageProps & {
+  /** Offscreen slides stay mounted for preloading but reset their zoom. */
+  active?: boolean;
   /** How much to scale the image on zoom-in. Defaults to 2.2x. */
   zoomScale?: number;
   /**
@@ -56,6 +58,7 @@ function clamp(value: number, min: number, max: number) {
  * image clips cleanly instead of overlapping the close/nav controls.
  */
 export function ZoomableLightboxImage({
+  active = true,
   zoomScale = 2.2,
   className = "",
   style,
@@ -88,7 +91,7 @@ export function ZoomableLightboxImage({
     setZoomed(false);
     setTranslate({ x: 0, y: 0 });
     setIsAnimating(false);
-  }, [src]);
+  }, [src, active]);
 
   const computeBounds = React.useCallback((): Vec2 => {
     const img = imgRef.current;

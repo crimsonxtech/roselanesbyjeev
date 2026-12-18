@@ -2,7 +2,7 @@
 import { usePetal } from "@/components/studio-context";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Download, X } from "lucide-react";
 import { ZoomableLightboxImage } from "@/components/zoomable-lightbox-image";
 import {
@@ -20,6 +20,65 @@ export type PortfolioImage = {
   displayUrl: string;
   downloadUrl: string;
 };
+
+type Direction = -1 | 1;
+
+function neighbor(index: number, direction: Direction, count: number) {
+  return (index + direction + count) % count;
+}
+
+// Keep the decoded display file mounted as it moves from a neighboring slide
+// to the current slide. The thumbnail covers slow or failed display loads.
+function PhotoSlide({ image, index, current, previous, next }: {
+  image: PortfolioImage;
+  index: number;
+  current: boolean;
+  previous: () => void;
+  next: () => void;
+}) {
+  const [ready, setReady] = React.useState(false);
+  // Match getLightboxTargetRect even while only the smaller preview is available.
+  const size = {
+    width: `min(100cqw, ${image.width}px, ${100 * image.width / image.height}cqh)`,
+    aspectRatio: `${image.width} / ${image.height}`,
+    height: "auto",
+  };
+  const [failed, setFailed] = React.useState(false);
+  return (
+    <div
+      data-slide={index}
+      aria-hidden={!current}
+      className="absolute inset-0 flex items-center justify-center"
+      style={{ visibility: current ? "visible" : "hidden", pointerEvents: current ? "auto" : "none" }}
+    >
+      {!ready && (
+        <img
+          src={image.thumbUrl}
+          alt=""
+          draggable={false}
+          className="pointer-events-none absolute max-h-full max-w-full object-contain"
+          style={size}
+        />
+      )}
+      <ZoomableLightboxImage
+        src={failed ? image.thumbUrl : image.displayUrl}
+        alt={image.alt}
+        width={image.width}
+        height={image.height}
+        onSwipePrev={previous}
+        onSwipeNext={next}
+        active={current}
+        unoptimized
+        loading="eager"
+        fetchPriority={current ? "high" : "low"}
+        onLoad={() => setReady(true)}
+        onError={() => setFailed(true)}
+        style={{ opacity: ready ? 1 : 0, ...size }}
+        className="relative max-h-full max-w-full object-contain shadow-[0_24px_80px_rgba(0,0,0,.45)]"
+      />
+    </div>
+  );
+}
 
 export function PortfolioSection({
   images: portfolioImages,
@@ -83,6 +142,8 @@ export function PortfolioSection({
   const thumbnailRefs = React.useRef(new Map<number, HTMLImageElement>());
   const lightboxImageHostRef = React.useRef<HTMLDivElement>(null);
   const animationInProgressRef = React.useRef(false);
+  const [busy, setBusy] = React.useState(false);
+  const [request, setRequest] = React.useState<Direction | "close" | null>(null);
   const [isOpening, setIsOpening] = React.useState(false);
   const [isClosing, setIsClosing] = React.useState(false);
   const [backdropVisible, setBackdropVisible] = React.useState(false);
@@ -177,65 +238,39 @@ export function PortfolioSection({
       const flightAnimations = [baseClone.animate(keyframes, timing)];
       if (hiResClone) flightAnimations.push(hiResClone.animate(keyframes, timing));
 
-      // Resolves once the hi-res clone has actually painted a frame (or
-      // immediately if there's nothing to cross-fade), capped so a slow /
-      // failed load can never stall the sequence indefinitely.
-      const hiResReady = new Promise<void>((resolve) => {
-        if (!hiResClone) {
-          resolve();
-          return;
-        }
-        const reveal = () => {
-          hiResClone.style.transition = "opacity 200ms ease-out";
+      // Only fade the top layer away. Fading both clones together would
+      // briefly expose the blurry thumbnail again through the display file.
+      const handoff = async () => {
+        const decoded = hiResClone?.decode().then(() => true, () => false);
+        const highQuality = decoded && await Promise.race([
+          decoded,
+          new Promise<false>(resolve => window.setTimeout(() => resolve(false), 900)),
+        ]);
+        if (hiResClone && highQuality) {
           hiResClone.style.opacity = "1";
-          window.setTimeout(resolve, 200);
-        };
-        if (hiResClone.complete && hiResClone.naturalWidth > 0) {
-          requestAnimationFrame(reveal);
-        } else {
-          hiResClone.addEventListener("load", reveal, { once: true });
-          hiResClone.addEventListener("error", () => resolve(), { once: true });
-          window.setTimeout(resolve, 900);
-        }
-      });
-
-      Promise.allSettled([
-        ...flightAnimations.map((animation) => animation.finished),
-        hiResReady,
-      ]).finally(() => {
-        onArrive?.();
-
-        const fadeOutTargets = hiResClone ? [hiResClone, baseClone] : [baseClone];
-        const fadeOuts = fadeOutTargets.map((el) =>
-          el.animate([{ opacity: 1 }, { opacity: 0 }], {
-            duration: 180,
-            easing: "ease-out",
-            fill: "forwards",
-          }).finished,
-        );
-
-        Promise.allSettled(fadeOuts).finally(() => {
+          await hiResClone.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 200, easing: "ease-out",
+          }).finished.catch(() => {});
           baseClone.remove();
-          hiResClone?.remove();
-          onFinish();
-        });
+        }
+        await Promise.allSettled(flightAnimations.map(animation => animation.finished));
+        onArrive?.();
+        // Let React paint the destination underneath the still-opaque clone.
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const visible = highQuality && hiResClone ? hiResClone : baseClone;
+        await visible.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: 180, easing: "ease-out", fill: "forwards",
+        }).finished.catch(() => {});
+      };
+      void handoff().finally(() => {
+        baseClone.remove();
+        hiResClone?.remove();
+        onFinish();
       });
     },
     [],
   );
 
-  /*
-   * The ONLY formula for "how big does the lightbox image render."
-   *
-   * Must stay numerically identical to the lightbox host div's padding
-   * (px-8 py-12 sm:px-14 sm:py-14 below) since that padding is the sole
-   * constraint on the image's box — the image itself uses max-w-full /
-   * max-h-full, not its own viewport-relative max-w/h. Two independent
-   * formulas for the same box is exactly what caused the old
-   * misalignment/flicker: this animation's target rect and the real
-   * rendered box could silently drift apart whenever one was tweaked
-   * without the other.
-   */
   /*
    * The ONLY formula for "how big does the lightbox image render."
    *
@@ -246,7 +281,7 @@ export function PortfolioSection({
    * bug where the flown clone landed at a different size than the real
    * image (this formula only knew about one of the two paddings).
    */
-  const getLightboxTargetRect = React.useCallback((source: DOMRect) => {
+  const getLightboxTargetRect = React.useCallback((source: PortfolioImage) => {
     /*
      * document.documentElement.clientWidth/clientHeight, NOT
      * window.innerWidth/innerHeight. innerWidth includes the width of the
@@ -263,6 +298,7 @@ export function PortfolioSection({
     const padding =
       viewportWidth >= 1024 ? 80 : viewportWidth >= 640 ? 48 : 32;
     const scale = Math.min(
+      1,
       (viewportWidth - padding) / source.width,
       (viewportHeight - padding) / source.height,
     );
@@ -335,6 +371,7 @@ export function PortfolioSection({
     }
 
     animationInProgressRef.current = true;
+    setBusy(true);
     const previousOpacity = thumbnail.style.opacity;
     const sourceRect = thumbnail.getBoundingClientRect();
     const sourceBorderRadius = getComputedStyle(thumbnail).borderRadius;
@@ -355,7 +392,7 @@ export function PortfolioSection({
     animateImageBetweenRects(
       thumbnail,
       sourceRect,
-      getLightboxTargetRect(sourceRect),
+      getLightboxTargetRect(targetImage),
       {
         borderRadiusFrom: sourceBorderRadius,
         borderRadiusTo: "0px",
@@ -367,12 +404,15 @@ export function PortfolioSection({
       () => {
         thumbnail.style.opacity = previousOpacity;
         animationInProgressRef.current = false;
+        setBusy(false);
       },
     );
   }, [animateImageBetweenRects, getLightboxTargetRect, portfolioImages]);
 
   const finishClose = React.useCallback(() => {
     animationInProgressRef.current = false;
+    setRequest(null);
+    setBackdropVisible(false);
     setIsClosing(false);
     setActiveIndex(null);
     // Balances the eager lockScrollbarReservation() call in openImage.
@@ -384,10 +424,12 @@ export function PortfolioSection({
       return;
     }
 
-    const image = lightboxImageHostRef.current?.querySelector("img");
+    const image = lightboxImageHostRef.current?.querySelector<HTMLImageElement>(
+      `[data-slide="${activeIndex}"] img`,
+    );
     const thumbnail = thumbnailRefs.current.get(activeIndex);
 
-    if (!image || !thumbnail) {
+    if (!image?.naturalWidth || !thumbnail) {
       finishClose();
       return;
     }
@@ -407,11 +449,9 @@ export function PortfolioSection({
       {
         borderRadiusFrom: "0px",
         borderRadiusTo: targetBorderRadius,
+        onArrive: () => { thumbnail.style.opacity = previousOpacity; },
       },
-      () => {
-        thumbnail.style.opacity = previousOpacity;
-        finishClose();
-      },
+      finishClose,
     );
   }, [activeIndex, animateImageBetweenRects, finishClose]);
 
@@ -435,8 +475,8 @@ export function PortfolioSection({
       return;
     }
 
-    beginCloseAnimation();
-  }, [activeIndex, beginCloseAnimation]);
+    setRequest("close");
+  }, [activeIndex]);
 
   /*
    * Native browser/device Back.
@@ -454,7 +494,7 @@ export function PortfolioSection({
     const handlePopState = () => {
       lightboxHistoryRef.current = false;
       closingFromHistoryRef.current = false;
-      beginCloseAnimation();
+      if (activeIndex !== null) setRequest("close");
     };
 
     window.addEventListener("popstate", handlePopState);
@@ -462,7 +502,7 @@ export function PortfolioSection({
     return () => {
       window.removeEventListener("popstate", handlePopState);
     };
-  }, [beginCloseAnimation]);
+  }, [activeIndex]);
 
   /*
    * Lock page scrolling while the lightbox is open.
@@ -474,56 +514,60 @@ export function PortfolioSection({
    */
   useBodyScrollLock(activeIndex !== null);
 
-  /*
-   * Keyboard controls:
-   *
-   * ESC        -> close
-   * ArrowLeft  -> previous image
-   * ArrowRight -> next image
-   */
+  const navigate = React.useCallback((direction: Direction) => {
+    setRequest(current => current === "close" ? current : direction);
+  }, []);
+  const showPrevious = React.useCallback(() => navigate(-1), [navigate]);
+  const showNext = React.useCallback(() => navigate(1), [navigate]);
+
+  // Serialize slides with the opening/closing flights. In particular, Back
+  // during a flight must not consume the history entry and leave the viewer open.
+  React.useLayoutEffect(() => {
+    if (request === null || activeIndex === null || busy || isClosing) return;
+    setRequest(null);
+    if (request === "close") {
+      beginCloseAnimation();
+      return;
+    }
+    const target = neighbor(activeIndex, request, portfolioImages.length);
+    if (target === activeIndex) return;
+    const host = lightboxImageHostRef.current;
+    const outgoing = host?.querySelector<HTMLElement>(`[data-slide="${activeIndex}"]`);
+    const incoming = host?.querySelector<HTMLElement>(`[data-slide="${target}"]`);
+    if (!incoming || !outgoing || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setActiveIndex(target);
+      return;
+    }
+
+    setBusy(true);
+    const timing = { duration: 340, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "both" } as const;
+    const slide = (element: HTMLElement, from: number, to: number) =>
+      element.animate([from, to].map(x => ({
+        transform: `translate3d(${x * 100}%,0,0)`, visibility: "visible",
+      })), timing);
+    const animations = [slide(outgoing, 0, -request), slide(incoming, request, 0)];
+    Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      // Leave both end frames in place until React has committed the new index.
+      flushSync(() => {
+        setActiveIndex(target);
+        setBusy(false);
+      });
+      animations.forEach(animation => animation.cancel());
+    });
+  }, [request, activeIndex, busy, isClosing, beginCloseAnimation, portfolioImages.length]);
+
   React.useEffect(() => {
     if (activeIndex === null) return;
-
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeImage();
-        return;
-      }
-
-      if (event.key === "ArrowLeft") {
-        event.preventDefault();
-
-        setActiveIndex((current) => {
-          if (current === null) return null;
-
-          return current === 0
-            ? portfolioImages.length - 1
-            : current - 1;
-        });
-
-        return;
-      }
-
-      if (event.key === "ArrowRight") {
-        event.preventDefault();
-
-        setActiveIndex((current) => {
-          if (current === null) return null;
-
-          return current === portfolioImages.length - 1
-            ? 0
-            : current + 1;
-        });
-      }
+      if (event.key === "Escape") closeImage();
+      else if (event.key === "ArrowLeft") showPrevious();
+      else if (event.key === "ArrowRight") showNext();
+      else return;
+      event.preventDefault();
     };
-
     window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [activeIndex, closeImage, portfolioImages.length]);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeIndex, closeImage, showPrevious, showNext]);
 
   /*
    * Keep focus on the close button when the lightbox opens.
@@ -539,32 +583,6 @@ export function PortfolioSection({
       cancelAnimationFrame(frameId);
     };
   }, [activeIndex]);
-
-  /*
-   * Previous image.
-   */
-  const showPrevious = React.useCallback(() => {
-    setActiveIndex((current) => {
-      if (current === null) return null;
-
-      return current === 0
-        ? portfolioImages.length - 1
-        : current - 1;
-    });
-  }, [portfolioImages.length]);
-
-  /*
-   * Next image.
-   */
-  const showNext = React.useCallback(() => {
-    setActiveIndex((current) => {
-      if (current === null) return null;
-
-      return current === portfolioImages.length - 1
-        ? 0
-        : current + 1;
-    });
-  }, [portfolioImages.length]);
 
   return (
     <>
@@ -987,6 +1005,7 @@ export function PortfolioSection({
           {/* IMAGE */}
           <div
             ref={lightboxImageHostRef}
+            style={{ containerType: "size", opacity: isOpening || isClosing ? 0 : 1 }}
             className="
               relative
               flex
@@ -997,27 +1016,20 @@ export function PortfolioSection({
               overflow-hidden
             "
           >
-            <ZoomableLightboxImage
-              key={activeImage.id}
-              src={activeImage.displayUrl}
-              alt={activeImage.alt}
-              width={activeImage.width}
-              height={activeImage.height}
-              onSwipePrev={showPrevious}
-              onSwipeNext={showNext}
-              priority
-              sizes="100vw"
-              style={{ opacity: isOpening || isClosing ? 0 : 1 }}
-              className="
-                max-h-full
-                max-w-full
-                w-auto
-                object-contain
-                transition-opacity
-                duration-[240ms]
-                shadow-[0_24px_80px_rgba(0,0,0,.45)]
-              "
-            />
+            {Array.from(new Set([
+              activeIndex,
+              neighbor(activeIndex, -1, portfolioImages.length),
+              neighbor(activeIndex, 1, portfolioImages.length),
+            ])).map(index => (
+              <PhotoSlide
+                key={portfolioImages[index].id}
+                index={index}
+                image={portfolioImages[index]}
+                current={index === activeIndex}
+                previous={showPrevious}
+                next={showNext}
+              />
+            ))}
           </div>
 
           {/* IMAGE COUNTER */}
