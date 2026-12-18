@@ -105,10 +105,3 @@ test("Petal admin quotations validate recipients and escape editable copy", () =
   assert.match(revised, /₹48,000/);
   assert.doesNotMatch(revised, /55,000/);
 });
-
-test("portfolio navigation only links to testimonials when published", () => {
-  const { portfolioNavigation } = load("@/lib/portfolio-navigation.ts");
-  const links = (published) => portfolioNavigation(published).map(item => item.href);
-  assert.deepEqual(links(false), ["#hero", "#portfolio", "#about", "#contact"]);
-  assert.ok(links(true).includes("#testimonials"));
-});

@@ -1,11 +1,9 @@
 "use client";
-import { SectionHeading } from "./section-heading";
 import { usePetal } from "@/components/studio-context";
 
-import { useViewerFocus } from "@/hooks/use-viewer-focus";
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { Download, X, Grid2x2, Grid3x3 } from "lucide-react";
+import { Download, X } from "lucide-react";
 import { ZoomableLightboxImage } from "@/components/zoomable-lightbox-image";
 import {
   useBodyScrollLock,
@@ -23,36 +21,42 @@ export type PortfolioImage = {
   downloadUrl: string;
 };
 
-export function PortfolioSection({ images: portfolioImages }: { images: PortfolioImage[] }) {
+export function PortfolioSection({
+  images: portfolioImages,
+}: {
+  images: PortfolioImage[];
+}) {
+
   const petal = usePetal();
-  const [large, setLarge] = React.useState(false);
-  const [columns, setColumns] = React.useState(4);
-  const [limit, setLimit] = React.useState(24);
+    const [masonryColumns, setMasonryColumns] =
+    React.useState(4);
 
   React.useEffect(() => {
-    function measure() {
-      setColumns(window.innerWidth >= 1024 ? 4 : window.innerWidth >= 640 ? 3 : 2);
-    }
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
+    const updateColumns = () => {
+      setMasonryColumns(
+        window.innerWidth >= 640 ? 4 : 2,
+      );
+    };
 
-  const columnCount = Math.min(portfolioImages.length, large ? Math.floor(columns / 2) : columns);
-  const masonry = React.useMemo(() => {
-    if (!columnCount) return [];
-    const result = Array.from({ length: columnCount }, () => [] as number[]);
-    const heights = result.map(() => 0);
-    portfolioImages.slice(0, limit).forEach(({ width, height }, index) => {
-      const column = heights.indexOf(Math.min(...heights));
-      result[column].push(index);
-      heights[column] += height / Math.max(1, width);
-    });
-    return result;
-  }, [portfolioImages, limit, columnCount]);
-  const [activeIndex, setActiveIndex] = React.useState<number | null>(null);
+    updateColumns();
+
+    window.addEventListener(
+      "resize",
+      updateColumns,
+    );
+
+    return () => {
+      window.removeEventListener(
+        "resize",
+        updateColumns,
+      );
+    };
+  }, []);
+  const [activeIndex, setActiveIndex] =
+    React.useState<number | null>(null);
   const [mounted, setMounted] = React.useState(false);
-  const [erroredIds, setErroredIds] = React.useState<Record<string, boolean>>({});
+  const [erroredIds, setErroredIds] =
+    React.useState<Record<string, boolean>>({});
 
   React.useEffect(() => {
     setMounted(true);
@@ -74,6 +78,8 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
    */
   const closingFromHistoryRef = React.useRef(false);
 
+  const closeButtonRef =
+    React.useRef<HTMLButtonElement>(null);
   const thumbnailRefs = React.useRef(new Map<number, HTMLImageElement>());
   const lightboxImageHostRef = React.useRef<HTMLDivElement>(null);
   const animationInProgressRef = React.useRef(false);
@@ -81,7 +87,10 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
   const [isClosing, setIsClosing] = React.useState(false);
   const [backdropVisible, setBackdropVisible] = React.useState(false);
 
-  const activeImage = activeIndex !== null ? portfolioImages[activeIndex] : null;
+  const activeImage =
+    activeIndex !== null
+      ? portfolioImages[activeIndex]
+      : null;
 
   const markErrored = React.useCallback((id: string) => {
     setErroredIds((current) => ({ ...current, [id]: true }));
@@ -107,7 +116,12 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
       },
       onFinish: () => void,
     ) => {
-      const { borderRadiusFrom = "0px", borderRadiusTo = "0px", crossfadeSrc, onArrive } = options;
+      const {
+        borderRadiusFrom = "0px",
+        borderRadiusTo = "0px",
+        crossfadeSrc,
+        onArrive,
+      } = options;
 
       const scaleX = to.width / from.width;
       const scaleY = to.height / from.height;
@@ -192,13 +206,12 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
         onArrive?.();
 
         const fadeOutTargets = hiResClone ? [hiResClone, baseClone] : [baseClone];
-        const fadeOuts = fadeOutTargets.map(
-          (el) =>
-            el.animate([{ opacity: 1 }, { opacity: 0 }], {
-              duration: 180,
-              easing: "ease-out",
-              fill: "forwards",
-            }).finished,
+        const fadeOuts = fadeOutTargets.map((el) =>
+          el.animate([{ opacity: 1 }, { opacity: 0 }], {
+            duration: 180,
+            easing: "ease-out",
+            fill: "forwards",
+          }).finished,
         );
 
         Promise.allSettled(fadeOuts).finally(() => {
@@ -247,7 +260,8 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
      */
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = document.documentElement.clientHeight;
-    const padding = viewportWidth >= 1024 ? 80 : viewportWidth >= 640 ? 48 : 32;
+    const padding =
+      viewportWidth >= 1024 ? 80 : viewportWidth >= 640 ? 48 : 32;
     const scale = Math.min(
       (viewportWidth - padding) / source.width,
       (viewportHeight - padding) / source.height,
@@ -255,7 +269,12 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
     const width = source.width * scale;
     const height = source.height * scale;
 
-    return new DOMRect((viewportWidth - width) / 2, (viewportHeight - height) / 2, width, height);
+    return new DOMRect(
+      (viewportWidth - width) / 2,
+      (viewportHeight - height) / 2,
+      width,
+      height,
+    );
   }, []);
 
   /*
@@ -264,94 +283,93 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
    * A temporary history entry is added so that the native
    * browser/device Back action can close the lightbox.
    */
-  const openImage = React.useCallback(
-    (index: number) => {
-      if (index < 0 || index >= portfolioImages.length || animationInProgressRef.current) {
-        return;
-      }
+  const openImage = React.useCallback((index: number) => {
+    if (
+      index < 0 ||
+      index >= portfolioImages.length ||
+      animationInProgressRef.current
+    ) {
+      return;
+    }
 
-      /*
-       * Synchronous and eager, ahead of useBodyScrollLock's own effect
-       * (which won't fire until after this render commits and paints).
-       * getLightboxTargetRect below reads the viewport width, and that
-       * width changes the instant the scrollbar is hidden, so the hiding
-       * has to happen before that read, not after. See
-       * lockScrollbarReservation's doc comment.
-       */
-      lockScrollbarReservation();
+    /*
+     * Synchronous and eager, ahead of useBodyScrollLock's own effect
+     * (which won't fire until after this render commits and paints).
+     * getLightboxTargetRect below reads the viewport width, and that
+     * width changes the instant the scrollbar is hidden, so the hiding
+     * has to happen before that read, not after. See
+     * lockScrollbarReservation's doc comment.
+     */
+    lockScrollbarReservation();
 
-      const thumbnail = thumbnailRefs.current.get(index);
-      const targetImage = portfolioImages[index];
+    const thumbnail = thumbnailRefs.current.get(index);
+    const targetImage = portfolioImages[index];
 
-      const showLightboxBackdrop = () => {
-        setIsOpening(true);
-        setActiveIndex(index);
+    const showLightboxBackdrop = () => {
+      setIsOpening(true);
+      setActiveIndex(index);
 
-        window.history.pushState(
-          {
-            ...window.history.state,
-            portfolioLightbox: true,
-          },
-          "",
-          window.location.href,
-        );
-
-        lightboxHistoryRef.current = true;
-        closingFromHistoryRef.current = false;
-
-        // Fade the backdrop in on the next frame rather than snapping to full
-        // opacity, so it darkens gently while the image is in flight.
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => setBackdropVisible(true));
-        });
-      };
-
-      if (
-        !thumbnail ||
-        !thumbnail.naturalWidth ||
-        matchMedia("(prefers-reduced-motion: reduce)").matches
-      ) {
-        showLightboxBackdrop();
-        setIsOpening(false);
-        return;
-      }
-
-      animationInProgressRef.current = true;
-      const previousOpacity = thumbnail.style.opacity;
-      const sourceRect = thumbnail.getBoundingClientRect();
-      const sourceBorderRadius = getComputedStyle(thumbnail).borderRadius;
-      thumbnail.style.opacity = "0";
-      showLightboxBackdrop();
-
-      /*
-       * The target rect is computed analytically (viewport size + the
-       * lightbox host's fixed padding), not by measuring the live lightbox
-       * <img>. Measuring it was racy — it depends on React having committed
-       * the just-triggered state update AND the image having finished
-       * whatever layout pass determines its box — and any drift between that
-       * measurement and this formula (or between this formula and the real
-       * CSS) reads as a mid-flight jump / flicker on arrival. See the
-       * comment above getLightboxTargetRect: this formula IS the box, so
-       * there is nothing to race against and no fallback needed.
-       */
-      animateImageBetweenRects(
-        thumbnail,
-        sourceRect,
-        getLightboxTargetRect(sourceRect),
+      window.history.pushState(
         {
-          borderRadiusFrom: sourceBorderRadius,
-          borderRadiusTo: "0px",
-          crossfadeSrc: targetImage ? targetImage.displayUrl : undefined,
-          onArrive: () => setIsOpening(false),
+          ...window.history.state,
+          portfolioLightbox: true,
         },
-        () => {
-          thumbnail.style.opacity = previousOpacity;
-          animationInProgressRef.current = false;
-        },
+        "",
+        window.location.href,
       );
-    },
-    [animateImageBetweenRects, getLightboxTargetRect, portfolioImages],
-  );
+
+      lightboxHistoryRef.current = true;
+      closingFromHistoryRef.current = false;
+
+      // Fade the backdrop in on the next frame rather than snapping to full
+      // opacity, so it darkens gently while the image is in flight.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setBackdropVisible(true));
+      });
+    };
+
+    if (!thumbnail) {
+      showLightboxBackdrop();
+      setIsOpening(false);
+      return;
+    }
+
+    animationInProgressRef.current = true;
+    const previousOpacity = thumbnail.style.opacity;
+    const sourceRect = thumbnail.getBoundingClientRect();
+    const sourceBorderRadius = getComputedStyle(thumbnail).borderRadius;
+    thumbnail.style.opacity = "0";
+    showLightboxBackdrop();
+
+    /*
+     * The target rect is computed analytically (viewport size + the
+     * lightbox host's fixed padding), not by measuring the live lightbox
+     * <img>. Measuring it was racy — it depends on React having committed
+     * the just-triggered state update AND the image having finished
+     * whatever layout pass determines its box — and any drift between that
+     * measurement and this formula (or between this formula and the real
+     * CSS) reads as a mid-flight jump / flicker on arrival. See the
+     * comment above getLightboxTargetRect: this formula IS the box, so
+     * there is nothing to race against and no fallback needed.
+     */
+    animateImageBetweenRects(
+      thumbnail,
+      sourceRect,
+      getLightboxTargetRect(sourceRect),
+      {
+        borderRadiusFrom: sourceBorderRadius,
+        borderRadiusTo: "0px",
+        crossfadeSrc: targetImage
+          ? targetImage.displayUrl
+          : undefined,
+        onArrive: () => setIsOpening(false),
+      },
+      () => {
+        thumbnail.style.opacity = previousOpacity;
+        animationInProgressRef.current = false;
+      },
+    );
+  }, [animateImageBetweenRects, getLightboxTargetRect, portfolioImages]);
 
   const finishClose = React.useCallback(() => {
     animationInProgressRef.current = false;
@@ -369,7 +387,7 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
     const image = lightboxImageHostRef.current?.querySelector("img");
     const thumbnail = thumbnailRefs.current.get(activeIndex);
 
-    if (!image || !thumbnail || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!image || !thumbnail) {
       finishClose();
       return;
     }
@@ -479,7 +497,9 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
         setActiveIndex((current) => {
           if (current === null) return null;
 
-          return current === 0 ? portfolioImages.length - 1 : current - 1;
+          return current === 0
+            ? portfolioImages.length - 1
+            : current - 1;
         });
 
         return;
@@ -491,7 +511,9 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
         setActiveIndex((current) => {
           if (current === null) return null;
 
-          return current === portfolioImages.length - 1 ? 0 : current + 1;
+          return current === portfolioImages.length - 1
+            ? 0
+            : current + 1;
         });
       }
     };
@@ -503,7 +525,20 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
     };
   }, [activeIndex, closeImage, portfolioImages.length]);
 
-  const viewerClose = useViewerFocus(mounted && activeIndex !== null);
+  /*
+   * Keep focus on the close button when the lightbox opens.
+   */
+  React.useEffect(() => {
+    if (activeIndex === null) return;
+
+    const frameId = requestAnimationFrame(() => {
+      closeButtonRef.current?.focus();
+    });
+
+    return () => {
+      cancelAnimationFrame(frameId);
+    };
+  }, [activeIndex]);
 
   /*
    * Previous image.
@@ -512,7 +547,9 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
     setActiveIndex((current) => {
       if (current === null) return null;
 
-      return current === 0 ? portfolioImages.length - 1 : current - 1;
+      return current === 0
+        ? portfolioImages.length - 1
+        : current - 1;
     });
   }, [portfolioImages.length]);
 
@@ -523,7 +560,9 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
     setActiveIndex((current) => {
       if (current === null) return null;
 
-      return current === portfolioImages.length - 1 ? 0 : current + 1;
+      return current === portfolioImages.length - 1
+        ? 0
+        : current + 1;
     });
   }, [portfolioImages.length]);
 
@@ -550,53 +589,85 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
             max-w-[1240px]
           "
         >
-          <div className="stories-top" data-reveal>
-            <SectionHeading id="portfolio-heading" intro="A collection of" accent="Beautiful Moments" />
-            {portfolioImages.length > 1 && (
-              <div role="group" aria-label="Photo size" className="gallery-view">
-                <button
-                  type="button"
-                  title="Compact grid"
-                  aria-label="Compact grid"
-                  aria-pressed={!large}
-                  onClick={() => setLarge(false)}
-                >
-                  <Grid3x3 size={18} />
-                </button>
-                <button
-                  type="button"
-                  title="Larger photos"
-                  aria-label="Larger photos"
-                  aria-pressed={large}
-                  onClick={() => setLarge(true)}
-                >
-                  <Grid2x2 size={18} />
-                </button>
-              </div>
-            )}
+          {/* HEADER */}
+          <div
+            className="
+              mb-[clamp(24px,3vw,36px)]
+              flex
+              items-end
+              justify-between
+              gap-6
+            "
+          >
+            <div
+              className="min-w-0"
+              data-reveal
+            >
+<h2
+  id="portfolio-heading"
+  className="min-w-0 max-w-full font-display text-[clamp(2.1rem,8vw,3.3rem)] font-medium leading-[1.05] tracking-[-0.02em] text-[var(--cream)]"
+>
+  <span className="italic whitespace-nowrap">
+    A collection of
+  </span>{" "}
+  <span className="font-brand inline whitespace-nowrap text-[clamp(2.5rem,10vw,4.3rem)] leading-none text-[var(--secondary-light)]">
+    Beautiful Moments
+  </span>
+</h2>
+            </div>
           </div>
 
-          <div
-            role="group"
-            aria-label={petal ? "Family photography portfolio" : "Wedding photography portfolio"}
-            className="photo-wall"
-          >
-            {masonry.map((column, columnIndex) => {
-              return (
-                <div key={columnIndex}>
-                  {column.map((index) => {
-                    const image = portfolioImages[index];
-                    const isErrored = Boolean(erroredIds[image.id]);
+{/* TRUE MASONRY — ROW-WISE ORDER */}
+<div
+  aria-label={petal ? "Family photography portfolio" : "Wedding photography portfolio"}
+  className="
+    flex
+    w-full
+    gap-[10px]
+  "
+>
+  {Array.from({
+    length: masonryColumns,
+  }).map((_, columnIndex) => {
+    const columnImages = portfolioImages.filter(
+      (_, index) =>
+        index % masonryColumns === columnIndex,
+    );
 
-                    return (
-                      <div key={image.id} className="w-full">
-                        <button
-                          type="button"
-                          aria-label={`Open portfolio image ${index + 1} of ${
-                            portfolioImages.length
-                          }: ${image.alt}`}
-                          onClick={() => openImage(index)}
-                          className="
+    return (
+      <div
+        key={columnIndex}
+        className="
+          min-w-0
+          flex-1
+          space-y-[10px]
+        "
+      >
+        {columnImages.map((image) => {
+          const index = portfolioImages.findIndex(
+            (item) => item.id === image.id,
+          );
+
+          const isErrored = Boolean(
+            erroredIds[image.id],
+          );
+
+          return (
+            <div
+              key={image.id}
+              className="w-full"
+            >
+              <button
+                type="button"
+                aria-label={`Open portfolio image ${
+                  index + 1
+                } of ${
+                  portfolioImages.length
+                }: ${image.alt}`}
+                onClick={() =>
+                  openImage(index)
+                }
+                className="
                   group
                   relative
                   block
@@ -625,31 +696,36 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
                   focus-visible:ring-offset-2
                   focus-visible:ring-offset-[var(--primary-darkest)]
                 "
-                        >
-                          {!isErrored ? (
-                            <img
-                              src={image.thumbUrl}
-                              alt={image.alt}
-                              width={image.width}
-                              height={image.height}
-                              loading="lazy"
-                              onLoad={(event) => {
-                                event.currentTarget.dataset.ready = "true";
-                              }}
-                              style={{ aspectRatio: image.width + "/" + image.height }}
-                              decoding="async"
-                              draggable={false}
-                              onError={() => markErrored(image.id)}
-                              ref={(element) => {
-                                if (element) {
-                                  if (element.complete && element.naturalWidth)
-                                    element.dataset.ready = "true";
-                                  thumbnailRefs.current.set(index, element);
-                                } else {
-                                  thumbnailRefs.current.delete(index);
-                                }
-                              }}
-                              className="
+              >
+                {!isErrored ? (
+                  <img
+                    src={image.thumbUrl}
+                    alt={image.alt}
+                    width={image.width}
+                    height={image.height}
+                    loading={
+                      index < 4
+                        ? "eager"
+                        : "lazy"
+                    }
+                    decoding="async"
+                    draggable={false}
+                    onError={() =>
+                      markErrored(image.id)
+                    }
+                    ref={(element) => {
+                      if (element) {
+                        thumbnailRefs.current.set(
+                          index,
+                          element,
+                        );
+                      } else {
+                        thumbnailRefs.current.delete(
+                          index,
+                        );
+                      }
+                    }}
+                    className="
                       block
                       h-auto
                       w-full
@@ -665,10 +741,10 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
                       motion-reduce:transition-none
                       motion-reduce:group-hover:scale-100
                     "
-                            />
-                          ) : (
-                            <div
-                              className="
+                  />
+                ) : (
+                  <div
+                    className="
                       flex
                       aspect-[2/3]
                       w-full
@@ -680,15 +756,15 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
                       tracking-wide
                       text-[var(--secondary-light)]/70
                     "
-                            >
-                              Open full photo
-                            </div>
-                          )}
+                  >
+                    Image unavailable
+                  </div>
+                )}
 
-                          {/* elegant hover overlay */}
-                          <div
-                            aria-hidden="true"
-                            className="
+                {/* elegant hover overlay */}
+                <div
+                  aria-hidden="true"
+                  className="
                     pointer-events-none
                     absolute
                     inset-0
@@ -707,9 +783,9 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
                     group-hover:opacity-100
                     group-focus-visible:opacity-100
                   "
-                          >
-                            <span
-                              className="
+                >
+                  <span
+                    className="
                       m-4
                       font-serif
                       text-[13px]
@@ -724,28 +800,18 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
 
                       group-hover:translate-y-0
                     "
-                            >
-                              {image.alt}
-                            </span>
-                          </div>
-                        </button>
-                      </div>
-                    );
-                  })}
+                  >
+                    {image.alt}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-          {limit < portfolioImages.length && (
-            <div className="more-photos">
-              <button type="button" onClick={() => setLimit((n) => n + 24)}>
-                Show more photos
               </button>
-              <span role="status">
-                {limit} of {portfolioImages.length}
-              </span>
             </div>
-          )}
+          );
+        })}
+      </div>
+    );
+  })}
+</div>
         </div>
       </section>
 
@@ -755,10 +821,10 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
         activeImage &&
         createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Image viewer"
-            className="
+          role="dialog"
+          aria-modal="true"
+          aria-label="Image viewer"
+          className="
             fixed
             inset-0
             z-[999999]
@@ -773,24 +839,24 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
             transition-opacity
             duration-[380ms]
           "
-            style={{
-              overscrollBehavior: "none",
-              opacity: isClosing || !backdropVisible ? 0 : 1,
-              pointerEvents: isClosing ? "none" : "auto",
-            }}
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) {
-                closeImage();
-              }
-            }}
-          >
-            {/* SINGLE CLOSE CONTROL */}
-            <button
-              ref={viewerClose}
-              type="button"
-              onClick={closeImage}
-              aria-label="Close image viewer"
-              className="
+          style={{
+            overscrollBehavior: "none",
+            opacity: isClosing || !backdropVisible ? 0 : 1,
+            pointerEvents: isClosing ? "none" : "auto",
+          }}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeImage();
+            }
+          }}
+        >
+          {/* SINGLE CLOSE CONTROL */}
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={closeImage}
+            aria-label="Close image viewer"
+            className="
               absolute
               right-4
               top-4
@@ -813,17 +879,17 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
               sm:right-6
               sm:top-6
             "
-            >
-              <X className="size-5" />
-            </button>
+          >
+            <X className="size-5" />
+          </button>
 
-            {/* DOWNLOAD ORIGINAL */}
-            <a
-              href={activeImage.downloadUrl}
-              download
-              aria-label="Download original image"
-              title="Download original"
-              className="
+          {/* DOWNLOAD ORIGINAL */}
+          <a
+            href={activeImage.downloadUrl}
+            download
+            aria-label="Download original image"
+            title="Download original"
+            className="
               absolute
               right-[68px]
               top-4
@@ -846,16 +912,16 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
               sm:right-[76px]
               sm:top-6
             "
-            >
-              <Download className="size-5" />
-            </a>
+          >
+            <Download className="size-5" />
+          </a>
 
-            {/* PREVIOUS */}
-            <button
-              type="button"
-              onClick={showPrevious}
-              aria-label="Previous image"
-              className="
+          {/* PREVIOUS */}
+          <button
+            type="button"
+            onClick={showPrevious}
+            aria-label="Previous image"
+            className="
               absolute
               left-3
               top-1/2
@@ -880,16 +946,16 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
               sm:left-6
               sm:size-11
             "
-            >
-              ‹
-            </button>
+          >
+            ‹
+          </button>
 
-            {/* NEXT */}
-            <button
-              type="button"
-              onClick={showNext}
-              aria-label="Next image"
-              className="
+          {/* NEXT */}
+          <button
+            type="button"
+            onClick={showNext}
+            aria-label="Next image"
+            className="
               absolute
               right-3
               top-1/2
@@ -914,14 +980,14 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
               sm:right-6
               sm:size-11
             "
-            >
-              ›
-            </button>
+          >
+            ›
+          </button>
 
-            {/* IMAGE */}
-            <div
-              ref={lightboxImageHostRef}
-              className="
+          {/* IMAGE */}
+          <div
+            ref={lightboxImageHostRef}
+            className="
               relative
               flex
               h-full
@@ -930,20 +996,19 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
               justify-center
               overflow-hidden
             "
-            >
-              <ZoomableLightboxImage
-                key={activeImage.id}
-                unoptimized
-                src={activeImage.displayUrl}
-                alt={activeImage.alt}
-                width={activeImage.width}
-                height={activeImage.height}
-                onSwipePrev={showPrevious}
-                onSwipeNext={showNext}
-                priority
-                sizes="100vw"
-                style={{ opacity: isOpening || isClosing ? 0 : 1 }}
-                className="
+          >
+            <ZoomableLightboxImage
+              key={activeImage.id}
+              src={activeImage.displayUrl}
+              alt={activeImage.alt}
+              width={activeImage.width}
+              height={activeImage.height}
+              onSwipePrev={showPrevious}
+              onSwipeNext={showNext}
+              priority
+              sizes="100vw"
+              style={{ opacity: isOpening || isClosing ? 0 : 1 }}
+              className="
                 max-h-full
                 max-w-full
                 w-auto
@@ -952,13 +1017,13 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
                 duration-[240ms]
                 shadow-[0_24px_80px_rgba(0,0,0,.45)]
               "
-              />
-            </div>
+            />
+          </div>
 
-            {/* IMAGE COUNTER */}
-            <div
-              aria-live="polite"
-              className="
+          {/* IMAGE COUNTER */}
+          <div
+            aria-live="polite"
+            className="
               pointer-events-none
               absolute
               bottom-5
@@ -975,14 +1040,9 @@ export function PortfolioSection({ images: portfolioImages }: { images: Portfoli
               text-white/75
               backdrop-blur-md
             "
-            >
-              <span className="block max-w-[75vw] truncate text-center tracking-normal text-white">
-                {activeImage.alt}
-              </span>
-              <span className="block text-center">
-                {activeIndex + 1} / {portfolioImages.length}
-              </span>
-            </div>
+          >
+            {activeIndex + 1} / {portfolioImages.length}
+          </div>
           </div>,
           document.body,
         )}

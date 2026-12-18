@@ -1,7 +1,5 @@
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Manrope:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
-@font-face {font-family:"Manrope";src:url("/fonts/manrope.woff2") format("woff2");font-weight:200 800;font-display:swap}
-@font-face {font-family:"Cormorant Garamond";src:url("/fonts/cormorant-garamond.woff2") format("woff2");font-weight:300 700;font-display:swap}
-@font-face {font-family:"Cormorant Garamond";src:url("/fonts/cormorant-garamond-italic.woff2") format("woff2");font-weight:300 700;font-style:italic;font-display:swap}
 
 @font-face {
   font-family: "Luvee";
@@ -36,7 +34,7 @@
   /* ---------- Semantic ---------- */
   --success: #49d17d;
   --error: #ef6461;
-  --placeholder: #ebd4cf;
+  --placeholder: #9a9490;
 
   /* ---------- Component Tokens ---------- */
   --background: var(--primary);
@@ -59,7 +57,7 @@
   */
   --site-background:
     radial-gradient(circle at 15% 90%, var(--primary-light) 0%, transparent 45%),
-    radial-gradient(circle at 85% 85%, #b78a554d 0%, transparent 30%),
+    radial-gradient(circle at 85% 85%, var(--secondary) 0%, transparent 30%),
     radial-gradient(circle at 20% 15%, var(--primary-light) 0%, transparent 40%),
     radial-gradient(circle at 90% 10%, var(--primary-dark) 0%, transparent 45%),
     linear-gradient(340deg, var(--primary-darkest) 0%, var(--primary-darker) 45%, var(--primary-darkest) 100%);
@@ -119,6 +117,13 @@ html {
      animations, so it must be the custom artwork—not a flat fallback colour. */
   background: var(--primary);
 
+  /*
+    Allow normal one-finger scrolling but block pinch-zoom and
+    double-tap-to-zoom gestures on touch devices. Pair this with
+    the viewport meta tag (maximum-scale=1, user-scalable=no) —
+    this alone isn't enough on every browser.
+  */
+  touch-action: pan-x pan-y;
 }
 
 body { 
@@ -137,7 +142,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 
-
+  touch-action: pan-x pan-y;
  
 }
 html,
@@ -235,6 +240,13 @@ html.custom-cursor * {
 /* =========================================================
    FORM ELEMENTS
    ========================================================= */
+
+:root:not(:has([data-dashboard])) :is(button, input, textarea, select) {
+  margin: 0;
+
+  font: inherit;
+  color: inherit;
+}
 
 textarea {
   display: block;
@@ -372,7 +384,6 @@ main > section {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   [data-reveal] {
     opacity: 1;
     transform: none;
@@ -517,15 +528,4 @@ html.lightbox-scrollbar-hidden::-webkit-scrollbar-thumb {
 
 .testimonials-scroll-track::-webkit-scrollbar {
   display: none;
-}
-/* Keep keyboard navigation visible over the photography and both palettes. */
-:root:not(:has([data-dashboard])) :is(a,button,[role=button]):focus-visible {
-  outline: 2px solid var(--cream);
-  outline-offset: 3px;
-  box-shadow: 0 0 0 4px var(--primary-darkest);
-}
-@media (max-width: 768px) {
-  :is(#contact, [aria-labelledby="quoteTitle"]) :is(input,textarea,select) {
-    font-size: 16px;
-  }
 }

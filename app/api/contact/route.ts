@@ -22,11 +22,7 @@ function escapeHtml(value: string): string {
 
 async function handlePOST(request: Request) {
   try {
-    const body = await request.json().catch(() => null);
-    if (!body || ["name", "phone", "email", "purpose"].some(key => typeof body[key] !== "string") ||
-        (body.message != null && typeof body.message !== "string")) {
-      return NextResponse.json({ success: false, message: "Please check your contact details." }, { status: 400 });
-    }
+    const body = await request.json();
 
     const name = String(body.name ?? "").trim();
     const phone = String(body.phone ?? "").trim();
@@ -46,13 +42,6 @@ async function handlePOST(request: Request) {
         },
         { status: 400 }
       );
-    }
-
-    if (name.length > 100 || phone.length > 20 || email.length > 254 || message.length > 2000 || /[\r\n]/.test(name)) {
-      return NextResponse.json({ success: false, message: "Please check the length of your details." }, { status: 400 });
-    }
-    if (!/^[+()\d .-]+$/.test(phone) || !/^\d{10,15}$/.test(phone.replace(/\D/g, ""))) {
-      return NextResponse.json({ success: false, message: "Enter a phone number with 10 to 15 digits." }, { status: 400 });
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

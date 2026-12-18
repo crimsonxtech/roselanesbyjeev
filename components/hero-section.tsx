@@ -1,34 +1,33 @@
-"use client";
+"use client"
 
-import { useViewerFocus } from "@/hooks/use-viewer-focus";
-import * as React from "react";
-import { createPortal } from "react-dom";
-import Image from "next/image";
-import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import localFont from "next/font/local";
-import { ZoomableLightboxImage } from "@/components/zoomable-lightbox-image";
-import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock";
-import type { HeroContent } from "@/lib/site-content";
+import * as React from "react"
+import { createPortal } from "react-dom"
+import Image from "next/image"
+import { X } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import localFont from "next/font/local"
+import { ZoomableLightboxImage } from "@/components/zoomable-lightbox-image"
+import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock"
+import type { HeroContent } from "@/lib/site-content"
 
 const dancingScript = localFont({
   src: "../public/fonts/DancingScript.woff2",
   weight: "600 700",
   variable: "--font-dancing-script",
-});
+})
 
 type CounterProps = {
-  target: number;
-  label: string;
-  start: boolean;
-};
+  target: number
+  label: string
+  start: boolean
+}
 
 type HeroImage = {
-  src: string;
-  alt: string;
-  width: number;
-  height: number;
-};
+  src: string
+  alt: string
+  width: number
+  height: number
+}
 
 /**
  * Scales its children's font-size so the rendered line
@@ -42,49 +41,52 @@ function FitText({
   maxFontSize = 400,
   className = "",
 }: {
-  children: React.ReactNode;
-  targetPercent?: number;
-  minFontSize?: number;
-  maxFontSize?: number;
-  className?: string;
+  children: React.ReactNode
+  targetPercent?: number
+  minFontSize?: number
+  maxFontSize?: number
+  className?: string
 }) {
-  const containerRef = React.useRef<HTMLDivElement>(null);
-  const textRef = React.useRef<HTMLSpanElement>(null);
-  const [fontSize, setFontSize] = React.useState<number | null>(null);
+  const containerRef = React.useRef<HTMLDivElement>(null)
+  const textRef = React.useRef<HTMLSpanElement>(null)
+  const [fontSize, setFontSize] = React.useState<number | null>(null)
 
   React.useLayoutEffect(() => {
-    const container = containerRef.current;
-    const textEl = textRef.current;
-    if (!container || !textEl) return;
+    const container = containerRef.current
+    const textEl = textRef.current
+    if (!container || !textEl) return
 
     const recalc = () => {
-      const containerWidth = container.offsetWidth;
-      if (!containerWidth) return;
+      const containerWidth = container.offsetWidth
+      if (!containerWidth) return
 
-      const referenceFontSize = 100;
-      const previousInlineSize = textEl.style.fontSize;
-      textEl.style.fontSize = `${referenceFontSize}px`;
-      const textWidth = textEl.scrollWidth;
-      textEl.style.fontSize = previousInlineSize;
+      const referenceFontSize = 100
+      const previousInlineSize = textEl.style.fontSize
+      textEl.style.fontSize = `${referenceFontSize}px`
+      const textWidth = textEl.scrollWidth
+      textEl.style.fontSize = previousInlineSize
 
-      if (!textWidth) return;
+      if (!textWidth) return
 
-      const targetWidth = containerWidth * targetPercent;
-      const rawSize = (targetWidth / textWidth) * referenceFontSize;
-      const clampedSize = Math.min(Math.max(rawSize, minFontSize), maxFontSize);
+      const targetWidth = containerWidth * targetPercent
+      const rawSize = (targetWidth / textWidth) * referenceFontSize
+      const clampedSize = Math.min(
+        Math.max(rawSize, minFontSize),
+        maxFontSize,
+      )
 
-      setFontSize(clampedSize);
-    };
+      setFontSize(clampedSize)
+    }
 
-    recalc();
+    recalc()
 
-    const resizeObserver = new ResizeObserver(recalc);
-    resizeObserver.observe(container);
+    const resizeObserver = new ResizeObserver(recalc)
+    resizeObserver.observe(container)
 
     return () => {
-      resizeObserver.disconnect();
-    };
-  }, [targetPercent, minFontSize, maxFontSize, children]);
+      resizeObserver.disconnect()
+    }
+  }, [targetPercent, minFontSize, maxFontSize, children])
 
   return (
     <div ref={containerRef} className="w-full">
@@ -100,59 +102,136 @@ function FitText({
         {children}
       </span>
     </div>
-  );
+  )
 }
 
-function StatCard({ target, label, start }: CounterProps) {
-  const [value, setValue] = React.useState(0);
+function StatCard({
+  target,
+  label,
+  start,
+}: CounterProps) {
+  const [value, setValue] = React.useState(0)
+  const [active, setActive] = React.useState(false)
+  const lastPointerType = React.useRef<string>("mouse")
+
   React.useEffect(() => {
-    if (!start) return;
+    if (!active) return
 
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (reducedMotion) {
-      setValue(target);
-      return;
+    const handleOutsideTap = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return
+      const target = event.target as HTMLElement
+      if (target.closest("[data-hero-stat]")) return
+      setActive(false)
     }
 
-    const duration = 1500;
-    const startTime = performance.now();
-    let frameId = 0;
+    document.addEventListener("pointerdown", handleOutsideTap)
+    return () => document.removeEventListener("pointerdown", handleOutsideTap)
+  }, [active])
+
+  React.useEffect(() => {
+    if (!start) return
+
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches
+
+    if (reducedMotion) {
+      setValue(target)
+      return
+    }
+
+    const duration = 1500
+    const startTime = performance.now()
+    let frameId = 0
 
     const update = (now: number) => {
-      const progress = Math.min((now - startTime) / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
+      const progress = Math.min((now - startTime) / duration, 1)
+      const eased = 1 - Math.pow(1 - progress, 3)
 
-      setValue(Math.floor(eased * target));
+      setValue(Math.floor(eased * target))
 
       if (progress < 1) {
-        frameId = requestAnimationFrame(update);
+        frameId = requestAnimationFrame(update)
       } else {
-        setValue(target);
+        setValue(target)
       }
-    };
+    }
 
-    frameId = requestAnimationFrame(update);
+    frameId = requestAnimationFrame(update)
 
-    return () => cancelAnimationFrame(frameId);
-  }, [start, target]);
+    return () => cancelAnimationFrame(frameId)
+  }, [start, target])
 
   return (
-    <div className="studio-stat">
-      <strong>{value}+</strong>
-      <span>{label}</span>
-    </div>
-  );
-}
+    <div
+      data-hero-stat
+      data-reveal
+      data-reveal-group="hero-stats"
+      data-reveal-stagger="80"
+      onPointerDown={(event) => {
+        lastPointerType.current = event.pointerType
+      }}
+      onClick={() => {
+        if (lastPointerType.current !== "touch") return
+        setActive((current) => !current)
+      }}
+      className={`
+        group relative min-w-0 cursor-pointer overflow-hidden rounded-[18px]
+        border border-[var(--glass-border)] bg-[var(--glass-bg)] p-[clamp(6px,0.9vw,10px)]
+        shadow-[0_18px_45px_rgba(0,0,0,.28),inset_0_1px_0_rgba(255,255,255,.07)]
+        backdrop-blur-xl
+        transition-all duration-300
+        hover:-translate-y-1
+        hover:border-[var(--secondary)]/35
+        hover:shadow-[0_25px_55px_rgba(0,0,0,.38)]
+        focus-within:-translate-y-1
+        focus-within:border-[var(--secondary)]/35
+        focus-within:shadow-[0_25px_55px_rgba(0,0,0,.38)]
+        ${
+          active
+            ? "-translate-y-1 border-[var(--secondary)]/35 shadow-[0_25px_55px_rgba(0,0,0,.38)]"
+            : ""
+        }
+        motion-reduce:transition-none
+        motion-reduce:hover:translate-y-0
+        [@media(prefers-reduced-transparency:reduce)]:bg-[var(--glass-bg-solid)]
+        [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none
+      `}
+    >
+      <div className="relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-[3px]">
+        <h3
+          className="
+            m-0 font-display font-semibold leading-none
+            text-[clamp(1.25rem,1.6vw,2rem)]
+            text-[var(--secondary)]
+            transition-colors duration-300
+            group-hover:text-[var(--secondary-light)]
+            max-[1100px]:text-[clamp(1.15rem,2vw,1.7rem)]
+            max-[720px]:text-[clamp(1.05rem,5vw,1.5rem)]
+            max-[480px]:text-[clamp(1rem,5vw,1.35rem)]
+          "
+        >
+          {value}+
+        </h3>
 
-// Retry directly from the studio CDN if the optimization service is unavailable.
-function HeroPhoto(props: React.ComponentProps<typeof Image>) {
-  const [retry, setRetry] = React.useState(false);
-  return <Image {...props} alt={props.alt} unoptimized={retry} onError={() => setRetry(true)} />;
+        <span
+          className="
+            block text-center uppercase leading-[1.2] tracking-[.1em]
+            text-[rgba(var(--cream-rgb),.68)]
+            text-[clamp(.62rem,.65vw,.78rem)]
+            max-[720px]:text-[clamp(.56rem,2vw,.68rem)]
+            max-[480px]:text-[.55rem]
+          "
+        >
+          {label}
+        </span>
+      </div>
+    </div>
+  )
 }
 
 export function HeroSection({ content }: { content: HeroContent }) {
-  const heroRef = React.useRef<HTMLElement>(null);
+  const heroRef = React.useRef<HTMLElement>(null)
 
   const HERO_IMAGES = React.useMemo<HeroImage[]>(
     () =>
@@ -163,17 +242,19 @@ export function HeroSection({ content }: { content: HeroContent }) {
         height: image.height,
       })),
     [content.images],
-  );
+  )
 
-  const [countersStarted, setCountersStarted] = React.useState(false);
+  const [countersStarted, setCountersStarted] =
+    React.useState(false)
 
-  const [lightboxIndex, setLightboxIndex] = React.useState<number | null>(null);
+  const [lightboxIndex, setLightboxIndex] =
+    React.useState<number | null>(null)
 
-  const [mounted, setMounted] = React.useState(false);
+  const [mounted, setMounted] = React.useState(false)
 
   React.useEffect(() => {
-    setMounted(true);
-  }, []);
+    setMounted(true)
+  }, [])
 
   /*
    * Tracks whether the currently open lightbox owns
@@ -182,43 +263,43 @@ export function HeroSection({ content }: { content: HeroContent }) {
    * This is what allows native browser/device Back
    * to close the lightbox instead of leaving the page.
    */
-  const lightboxHistoryRef = React.useRef(false);
+  const lightboxHistoryRef = React.useRef(false)
 
   /*
    * Prevents duplicate history operations when closing
    * through X / ESC while the browser is already processing
    * a popstate event.
    */
-  const closingFromHistoryRef = React.useRef(false);
+  const closingFromHistoryRef = React.useRef(false)
 
   React.useEffect(() => {
-    const hero = heroRef.current;
+    const hero = heroRef.current
 
-    if (!hero) return;
+    if (!hero) return
 
     if (!("IntersectionObserver" in window)) {
-      setCountersStarted(true);
-      return;
+      setCountersStarted(true)
+      return
     }
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (!entry?.isIntersecting) return;
+        if (!entry?.isIntersecting) return
 
-        setCountersStarted(true);
-        observer.disconnect();
+        setCountersStarted(true)
+        observer.disconnect()
       },
       {
         threshold: 0.25,
       },
-    );
+    )
 
-    observer.observe(hero);
+    observer.observe(hero)
 
     return () => {
-      observer.disconnect();
-    };
-  }, []);
+      observer.disconnect()
+    }
+  }, [])
 
   /*
    * Open lightbox.
@@ -226,25 +307,28 @@ export function HeroSection({ content }: { content: HeroContent }) {
    * A temporary history entry is added so that the native
    * browser/device Back action can close the lightbox.
    */
-  const openLightbox = React.useCallback((index: number) => {
-    if (index < 0 || index >= HERO_IMAGES.length) {
-      return;
-    }
+  const openLightbox = React.useCallback(
+    (index: number) => {
+      if (index < 0 || index >= HERO_IMAGES.length) {
+        return
+      }
 
-    setLightboxIndex(index);
+      setLightboxIndex(index)
 
-    window.history.pushState(
-      {
-        ...window.history.state,
-        heroLightbox: true,
-      },
-      "",
-      window.location.href,
-    );
+      window.history.pushState(
+        {
+          ...window.history.state,
+          heroLightbox: true,
+        },
+        "",
+        window.location.href,
+      )
 
-    lightboxHistoryRef.current = true;
-    closingFromHistoryRef.current = false;
-  }, []);
+      lightboxHistoryRef.current = true
+      closingFromHistoryRef.current = false
+    },
+    [],
+  )
 
   /*
    * Close lightbox.
@@ -255,18 +339,18 @@ export function HeroSection({ content }: { content: HeroContent }) {
    * popstate then performs the actual lightbox state cleanup.
    */
   const closeLightbox = React.useCallback(() => {
-    if (lightboxIndex === null) return;
+    if (lightboxIndex === null) return
 
     if (lightboxHistoryRef.current) {
-      closingFromHistoryRef.current = true;
-      lightboxHistoryRef.current = false;
+      closingFromHistoryRef.current = true
+      lightboxHistoryRef.current = false
 
-      window.history.back();
-      return;
+      window.history.back()
+      return
     }
 
-    setLightboxIndex(null);
-  }, [lightboxIndex]);
+    setLightboxIndex(null)
+  }, [lightboxIndex])
 
   /*
    * Native browser/device Back.
@@ -282,23 +366,29 @@ export function HeroSection({ content }: { content: HeroContent }) {
    */
   React.useEffect(() => {
     const handlePopState = () => {
-      lightboxHistoryRef.current = false;
-      closingFromHistoryRef.current = false;
-      setLightboxIndex(null);
-    };
+      lightboxHistoryRef.current = false
+      closingFromHistoryRef.current = false
+      setLightboxIndex(null)
+    }
 
-    window.addEventListener("popstate", handlePopState);
+    window.addEventListener(
+      "popstate",
+      handlePopState,
+    )
 
     return () => {
-      window.removeEventListener("popstate", handlePopState);
-    };
-  }, []);
+      window.removeEventListener(
+        "popstate",
+        handlePopState,
+      )
+    }
+  }, [])
 
   /*
    * Lock page scrolling while the lightbox is open.
    * Uses the same iOS-safe fixed-position scroll lock as the portfolio lightbox.
    */
-  useBodyScrollLock(lightboxIndex !== null);
+  useBodyScrollLock(lightboxIndex !== null)
 
   /*
    * Keyboard controls:
@@ -308,68 +398,99 @@ export function HeroSection({ content }: { content: HeroContent }) {
    * ArrowRight -> next image
    */
   React.useEffect(() => {
-    if (lightboxIndex === null) return;
+    if (lightboxIndex === null) return
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        event.preventDefault();
-        closeLightbox();
-        return;
+        event.preventDefault()
+        closeLightbox()
+        return
       }
 
       if (event.key === "ArrowLeft") {
-        event.preventDefault();
+        event.preventDefault()
 
         setLightboxIndex((current) => {
-          if (current === null) return null;
+          if (current === null) return null
 
-          return current === 0 ? HERO_IMAGES.length - 1 : current - 1;
-        });
+          return current === 0
+            ? HERO_IMAGES.length - 1
+            : current - 1
+        })
 
-        return;
+        return
       }
 
       if (event.key === "ArrowRight") {
-        event.preventDefault();
+        event.preventDefault()
 
         setLightboxIndex((current) => {
-          if (current === null) return null;
+          if (current === null) return null
 
-          return current === HERO_IMAGES.length - 1 ? 0 : current + 1;
-        });
+          return current === HERO_IMAGES.length - 1
+            ? 0
+            : current + 1
+        })
       }
-    };
+    }
 
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener(
+      "keydown",
+      handleKeyDown,
+    )
 
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [lightboxIndex, closeLightbox]);
+      window.removeEventListener(
+        "keydown",
+        handleKeyDown,
+      )
+    }
+  }, [lightboxIndex, closeLightbox])
 
-  const viewerClose = useViewerFocus(mounted && lightboxIndex !== null);
+  /*
+   * Keep focus on the close button when the lightbox opens.
+   */
+  const closeButtonRef =
+    React.useRef<HTMLButtonElement>(null)
+
+  React.useEffect(() => {
+    if (lightboxIndex === null) return
+
+    const frameId =
+      requestAnimationFrame(() => {
+        closeButtonRef.current?.focus()
+      })
+
+    return () => {
+      cancelAnimationFrame(frameId)
+    }
+  }, [lightboxIndex])
 
   /*
    * Previous image.
    */
   const showPreviousImage = React.useCallback(() => {
     setLightboxIndex((current) => {
-      if (current === null) return null;
+      if (current === null) return null
 
-      return current === 0 ? HERO_IMAGES.length - 1 : current - 1;
-    });
-  }, []);
+      return current === 0
+        ? HERO_IMAGES.length - 1
+        : current - 1
+    })
+  }, [])
 
   /*
    * Next image.
    */
   const showNextImage = React.useCallback(() => {
     setLightboxIndex((current) => {
-      if (current === null) return null;
+      if (current === null) return null
 
-      return current === HERO_IMAGES.length - 1 ? 0 : current + 1;
-    });
-  }, []);
+      return current === HERO_IMAGES.length - 1
+        ? 0
+        : current + 1
+    })
+  }, [])
 
   return (
     <>
@@ -423,10 +544,10 @@ max-[560px]:[--hero-visual-size:none]
               max-[480px]:[--hero-content-gap:18px]
             "
           >
-            <p
-              data-reveal
-              data-reveal-delay="80"
-              className="
+<p
+  data-reveal
+  data-reveal-delay="80"
+  className="
     relative m-0 w-max max-w-full
     pl-[22px]
     leading-[1.65]
@@ -448,10 +569,10 @@ max-[560px]:[--hero-visual-size:none]
     max-[720px]:before:-translate-y-1/2
     max-[480px]:pl-4
   "
-            >
-              <span
-                className="
-      block text-balance
+>
+  <span
+    className="
+      block whitespace-nowrap
       pl-[3px]
       font-[family-name:var(--font-dancing-script)] font-bold
       tracking-[.005em]
@@ -463,10 +584,10 @@ max-[560px]:[--hero-visual-size:none]
       bg-clip-text text-transparent
       drop-shadow-[0_1px_1px_rgba(0,0,0,.35)]
     "
-              >
-                {content.tagline}
-              </span>
-            </p>
+  >
+    {content.tagline}
+  </span>
+</p>
 
             <h1
               id="hero-heading"
@@ -481,9 +602,16 @@ max-[560px]:[--hero-visual-size:none]
             >
               <FitText targetPercent={0.8} minFontSize={32} maxFontSize={140}>
                 <span className="italic">{content.headlineItalic}</span>{" "}
-                <span className="font-brand text-[var(--secondary)]">{content.headlineBrand}</span>
+                <span className="font-brand text-[var(--secondary)]">
+                  {content.headlineBrand}
+                </span>
               </FitText>
-              <FitText targetPercent={0.5} minFontSize={20} maxFontSize={110} className="italic">
+              <FitText
+                targetPercent={0.5}
+                minFontSize={20}
+                maxFontSize={110}
+                className="italic"
+              >
                 {content.headlineLine2}
               </FitText>
             </h1>
@@ -500,24 +628,29 @@ max-[560px]:[--hero-visual-size:none]
               "
             >
               {/* COUNTERS */}
-              <div className="studio-stats">
-                {content.stats.map((stat, index) =>
-                  stat.value === 0 ? (
-                    <span
-                      key={index}
-                      className="border-y border-current/20 py-3 text-center font-display text-lg italic"
-                    >
-                      {stat.label}
-                    </span>
-                  ) : (
-                    <StatCard
-                      key={index}
-                      target={stat.value}
-                      label={stat.label}
-                      start={countersStarted}
-                    />
-                  ),
-                )}
+              <div
+                className="
+                  grid w-full max-w-[520px]
+                  grid-cols-3
+                  gap-[clamp(10px,1.2vw,16px)]
+                  max-[1100px]:max-w-[480px]
+                  max-[1100px]:gap-[clamp(8px,1vw,13px)]
+                  max-[720px]:mx-auto
+                  max-[720px]:max-w-[520px]
+                  max-[720px]:gap-[clamp(7px,2vw,11px)]
+                  max-[480px]:gap-[7px]
+                "
+              >
+                {content.stats.map((stat, index) => stat.value === 0 ? (
+                  <span key={index} className="border-y border-current/20 py-3 text-center font-display text-lg italic">{stat.label}</span>
+                ) : (
+                  <StatCard
+                    key={index}
+                    target={stat.value}
+                    label={stat.label}
+                    start={countersStarted}
+                  />
+                ))}
               </div>
 
               {/* ACTION BUTTONS */}
@@ -560,7 +693,10 @@ max-[560px]:[--hero-visual-size:none]
                     } as React.CSSProperties
                   }
                 >
-                  <a href="/quote" className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                  <a
+                    href="/quote"
+                    className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
+                  >
                     {content.primaryCta}
                   </a>
                 </Button>
@@ -580,6 +716,15 @@ max-[560px]:[--hero-visual-size:none]
                 >
                   <a
                     href="#portfolio"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      document
+                        .getElementById("portfolio")
+                        ?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "start",
+                        })
+                    }}
                     className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
                   >
                     {content.secondaryCta}
@@ -589,35 +734,248 @@ max-[560px]:[--hero-visual-size:none]
             </div>
           </div>
 
-          <div className="portrait-study" data-reveal data-reveal-delay="100">
-            {HERO_IMAGES.map((image, index) => (
-              <button
-                type="button"
-                key={index}
-                aria-label={
-                  index === 0 ? "Open main photograph" : `Open photo ${index + 1}: ${image.alt}`
-                }
-                onClick={() => openLightbox(index)}
-              >
-                <HeroPhoto
-                  key={image.src}
-                  src={index ? content.images[index].thumbUrl || image.src : image.src}
-                  alt={image.alt}
-                  width={image.width}
-                  height={image.height}
-                  draggable={false}
-                  preload={index === 0}
-                  loading={index ? "eager" : undefined}
-                  sizes={
-                    index
-                      ? "(max-width: 720px) 24vw, 150px"
-                      : "(max-width: 720px) 65vw, (max-width: 1200px) 34vw, 420px"
-                  }
-                />
-              </button>
-            ))}
+          {/* HERO VISUAL */}
+          <div
+            data-reveal
+            data-reveal-delay="120"
+            className="
+              relative isolate
+              mx-auto
+              w-full
+              max-w-[var(--hero-visual-size)]
+              aspect-[9/10]
+              overflow-visible
+              [perspective:1200px]
+              max-[720px]:order-1
+              max-[720px]:w-[min(94vw,480px)]
+              max-[560px]:w-[94vw]
+              max-[480px]:w-[94vw]
+            "
+          >
+            {/* MAIN IMAGE */}
+            <button
+              type="button"
+              onClick={() => openLightbox(0)}
+              aria-label="Open main photograph"
+              className="
+                absolute
+                left-1/2
+                top-[6%]
+                z-10
+                block
+                w-[68%]
+                -translate-x-1/2
+                overflow-visible
+                rounded-[clamp(22px,3vw,36px)]
+                border-[1.5px]
+                border-[var(--secondary)]
+                bg-transparent
+                p-0
+                text-left
+                transition-transform
+                duration-500
+                ease-[var(--ease)]
+                hover:-translate-y-2
+                hover:rotate-0
+                focus-visible:outline-none
+                focus-visible:ring-2
+                focus-visible:ring-[var(--secondary-light)]
+                focus-visible:ring-offset-2
+                focus-visible:ring-offset-[var(--primary-darkest)]
+                motion-reduce:transition-none
+              "
+            >
+              <Image
+                src={HERO_IMAGES[0].src}
+                alt={HERO_IMAGES[0].alt}
+                width={HERO_IMAGES[0].width}
+                height={HERO_IMAGES[0].height}
+                draggable={false}
+                priority
+                sizes="(max-width: 560px) 64vw, (max-width: 720px) 60vw, 34vw"
+                className="
+                  block h-auto w-full
+                  rounded-[clamp(22px,3vw,36px)]
+                  object-contain
+                  object-center
+                "
+              />
+            </button>
+
+            {/* FLOATING IMAGE 1 */}
+            <button
+              type="button"
+              onClick={() => openLightbox(1)}
+              aria-label="Open photograph"
+              className="
+                hero-floating-image
+                absolute
+                left-[1%]
+                top-[2%]
+                z-[2]
+                w-[26%]
+                overflow-visible
+                rounded-[clamp(14px,2vw,24px)]
+                border-[1.5px]
+                border-[var(--secondary)]
+                bg-transparent
+                p-0
+                text-left
+                will-change-transform
+                motion-reduce:animate-none
+                focus-visible:outline-none
+                focus-visible:ring-2
+                focus-visible:ring-[var(--secondary-light)]
+                focus-visible:ring-offset-2
+                focus-visible:ring-offset-[var(--primary-darkest)]
+                max-[480px]:left-[1.5%]
+              "
+              style={{
+                animation:
+                  "hero-float 7s ease-in-out infinite",
+              }}
+            >
+              <Image
+                src={HERO_IMAGES[1].src}
+                alt={HERO_IMAGES[1].alt}
+                width={HERO_IMAGES[1].width}
+                height={HERO_IMAGES[1].height}
+                draggable={false}
+                sizes="(max-width: 480px) 24vw, 10vw"
+                className="
+                  block h-auto w-full
+                  rounded-[clamp(14px,2vw,24px)]
+                  object-contain
+                "
+              />
+            </button>
+
+            {/* FLOATING IMAGE 2 */}
+            <button
+              type="button"
+              onClick={() => openLightbox(2)}
+              aria-label="Open photograph"
+              className="
+                hero-floating-image
+                absolute
+                bottom-[4%]
+                left-[4%]
+                z-[2]
+                w-[25%]
+                overflow-visible
+                rounded-[clamp(14px,2vw,24px)]
+                border-[1.5px]
+                border-[var(--secondary)]
+                bg-transparent
+                p-0
+                text-left
+                will-change-transform
+                motion-reduce:animate-none
+                focus-visible:outline-none
+                focus-visible:ring-2
+                focus-visible:ring-[var(--secondary-light)]
+                focus-visible:ring-offset-2
+                focus-visible:ring-offset-[var(--primary-darkest)]
+                max-[480px]:left-[4%]
+              "
+              style={{
+                animation:
+                  "hero-float 7s ease-in-out infinite 1.4s",
+              }}
+            >
+              <Image
+                src={HERO_IMAGES[2].src}
+                alt={HERO_IMAGES[2].alt}
+                width={HERO_IMAGES[2].width}
+                height={HERO_IMAGES[2].height}
+                draggable={false}
+                sizes="(max-width: 480px) 23vw, 10vw"
+                className="
+                  block h-auto w-full
+                  rounded-[clamp(14px,2vw,24px)]
+                  object-contain
+                "
+              />
+            </button>
+
+            {/* FLOATING IMAGE 3 */}
+            <button
+              type="button"
+              onClick={() => openLightbox(3)}
+              aria-label="Open photograph"
+              className="
+                hero-floating-image
+                absolute
+                right-0
+                top-[16%]
+                z-[2]
+                w-[22%]
+                overflow-visible
+                rounded-[clamp(14px,2vw,24px)]
+                border-[1.5px]
+                border-[var(--secondary)]
+                bg-transparent
+                p-0
+                text-left
+                will-change-transform
+                motion-reduce:animate-none
+                focus-visible:outline-none
+                focus-visible:ring-2
+                focus-visible:ring-[var(--secondary-light)]
+                focus-visible:ring-offset-2
+                focus-visible:ring-offset-[var(--primary-darkest)]
+                max-[480px]:right-[1.5%]
+              "
+              style={{
+                animation:
+                  "hero-float 7s ease-in-out infinite 2.8s",
+              }}
+            >
+              <Image
+                src={HERO_IMAGES[3].src}
+                alt={HERO_IMAGES[3].alt}
+                width={HERO_IMAGES[3].width}
+                height={HERO_IMAGES[3].height}
+                draggable={false}
+                sizes="(max-width: 480px) 20vw, 9vw"
+                className="
+                  block h-auto w-full
+                  rounded-[clamp(14px,2vw,24px)]
+                  object-contain
+                "
+              />
+            </button>
           </div>
         </div>
+
+        {/* HERO ANIMATION */}
+        <style
+          dangerouslySetInnerHTML={{
+            __html: `
+              @keyframes hero-float {
+                0%, 100% {
+                  transform: translateY(0);
+                }
+
+                50% {
+                  transform: translateY(-10px);
+                }
+              }
+
+              /* At phone widths the two CTAs share one row. Scale the label
+                 and padding together so every pill keeps visible inset space
+                 instead of allowing the longer label to crowd its edges. */
+              @media (max-width: 720px) {
+                .hero-cta-button {
+                  --btn-padding-x: clamp(8px, 3.4cqw, 14px) !important;
+                  --btn-font-size: clamp(.52rem, 2.75cqw, .76rem) !important;
+                  --btn-letter-spacing: clamp(.01em, .3cqw, .07em) !important;
+                  --btn-min-height: clamp(42px, 12cqw, 54px) !important;
+                }
+              }
+            `,
+          }}
+        />
       </section>
 
       {/* FULL-SCREEN LIGHTBOX */}
@@ -637,13 +995,13 @@ max-[560px]:[--hero-visual-size:none]
             style={{ overscrollBehavior: "none" }}
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) {
-                closeLightbox();
+                closeLightbox()
               }
             }}
           >
             {/* SINGLE CLOSE CONTROL */}
             <button
-              ref={viewerClose}
+              ref={closeButtonRef}
               type="button"
               onClick={closeLightbox}
               aria-label="Close image viewer"
@@ -715,7 +1073,7 @@ max-[560px]:[--hero-visual-size:none]
                 height={HERO_IMAGES[lightboxIndex].height}
                 onSwipePrev={showPreviousImage}
                 onSwipeNext={showNextImage}
-                preload
+                priority
                 sizes="100vw"
                 className="
                   max-h-[calc(100svh-7rem)]
@@ -743,8 +1101,9 @@ max-[560px]:[--hero-visual-size:none]
           </div>,
           document.body,
         )}
+
     </>
-  );
+  )
 }
 
-export default HeroSection;
+export default HeroSection

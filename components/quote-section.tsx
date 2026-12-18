@@ -69,7 +69,7 @@ const dateInputFix =
   "[&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:shrink-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer";
 
 const chipBase =
-  "inline-flex min-h-[40px] items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium leading-tight transition-all duration-200 sm:min-h-[38px] sm:px-3.5 sm:py-1.5 sm:text-xs";
+  "inline-flex min-h-[28px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium leading-tight transition-all duration-200 sm:min-h-[34px] sm:px-3.5 sm:py-1.5 sm:text-xs";
 
 const chipDefault =
   "border-[var(--glass-border)] bg-black/20 text-[var(--cream)]/80 hover:border-[var(--secondary)]/60 hover:text-[var(--cream)]";
@@ -418,7 +418,7 @@ function Stepper({
    MAIN COMPONENT
    ========================================================== */
 
-export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: string; instagramHandle: string }) {
+export function QuoteSection() {
   const petal = usePetal();
   const SERVICE_CATALOG = petal ? familyServices : WEDDING_SERVICES;
   const ADDON_CATALOG = petal ? ["Photo album", "Framed prints", "Extra portraits"] : WEDDING_ADDONS;
@@ -481,7 +481,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
     null
   );
   const [footerNote, setFooterNote] = React.useState(
-    "Review your request before sending."
+    "Fill in your details and events, then generate your quote."
   );
   const [footerError, setFooterError] = React.useState(false);
 
@@ -500,7 +500,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
   const summaryRef = React.useRef<HTMLDivElement>(null);
   const customEventNameRefs = React.useRef<Record<number, HTMLInputElement | null>>({});
   const eventCardRefs = React.useRef<Record<number, HTMLDivElement | null>>({});
-  const [draftLoaded, setDraftLoaded] = React.useState(false);
+  const restoredRef = React.useRef(false);
   const dragStartYRef = React.useRef(0);
   const dragStartTimeRef = React.useRef(0);
 
@@ -515,9 +515,8 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
 
     // Wait for the summary to be mounted and laid out before scrolling.
     const frame = requestAnimationFrame(() => {
-      summaryRef.current?.focus({ preventScroll: true });
       summaryRef.current?.scrollIntoView({
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+        behavior: "smooth",
         block: "start",
         inline: "nearest",
       });
@@ -529,7 +528,8 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
   /* ---------------- Restore / persist a draft session ---------------- */
 
   React.useEffect(() => {
-    setDraftLoaded(true);
+    if (restoredRef.current) return;
+    restoredRef.current = true;
 
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -568,11 +568,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
   }, []);
 
   React.useEffect(() => {
-    if (!draftLoaded || success) return;
-    if (!hasMeaningfulSession()) {
-      try { localStorage.removeItem(STORAGE_KEY); } catch { /* Storage may be unavailable. */ }
-      return;
-    }
+    if (!restoredRef.current) return;
 
     try {
       localStorage.setItem(
@@ -593,8 +589,6 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
       // Storage may be unavailable (private browsing, quota, etc).
     }
   }, [
-    draftLoaded,
-    success,
     name,
     phone,
     email,
@@ -649,23 +643,13 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
       const anchor = (e.target as HTMLElement)?.closest?.(
         'a[href="/quote"]'
       );
-      if (!anchor || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      if (!anchor) return;
       e.preventDefault();
       openModal();
     }
 
-    function openFromLink() {
-      if (location.hash !== "#quote") return;
-      history.replaceState(history.state, "", location.pathname + location.search);
-      openModal();
-    }
-    openFromLink();
-    window.addEventListener("hashchange", openFromLink);
     document.addEventListener("click", handleClick);
-    return () => {
-      document.removeEventListener("click", handleClick);
-      window.removeEventListener("hashchange", openFromLink);
-    };
+    return () => document.removeEventListener("click", handleClick);
   }, []);
 
   /*
@@ -681,39 +665,16 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
   useBodyScrollLock(isOpen, sheetRef);
 
   React.useEffect(() => {
-    if (!isOpen || !mounted) return;
-    const trigger = document.activeElement;
-    const sheet = sheetRef.current;
-    if (!sheet) return;
-    function onKey(event: KeyboardEvent) {
-      if (!sheet || event.defaultPrevented || !sheet.contains(document.activeElement)) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        minimizeModal();
-      }
-      if (event.key !== "Tab") return;
-      const controls = Array.from(sheet.querySelectorAll<HTMLElement>(
-        'input,button,textarea,select,a[href],[tabindex]'
-      )).filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length);
-      const first = controls[0], last = controls[controls.length - 1];
-      if (first && last && (document.activeElement === (event.shiftKey ? first : last) || document.activeElement === sheet)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      }
-    }
-    // Focus once on open. A delayed focus can interrupt typing in another field.
-    const initialFocus = !openedFromMiniRef.current && matchMedia("(pointer: fine)").matches
-      ? nameRef.current ?? sheet
-      : sheet;
-    initialFocus.focus({ preventScroll: true });
-    document.addEventListener("keydown", onKey);
+    if (!isOpen || openedFromMiniRef.current) return;
+
+    const t = setTimeout(() => {
+      nameRef.current?.focus({ preventScroll: true });
+    }, 260);
+
     return () => {
-      document.removeEventListener("keydown", onKey);
-      const resume = document.getElementById("resume-quote");
-      if (resume) resume.focus({ preventScroll: true });
-      else if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+      clearTimeout(t);
     };
-  }, [isOpen, mounted]);
+  }, [isOpen]);
 
   /* ---------------- Per-field validation ---------------- */
 
@@ -724,12 +685,6 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
     budget,
     extraEmail,
   };
-
-  const detailsReady = DETAIL_FIELDS.every(field => !DETAIL_VALIDATORS[field](detailValues[field], detailValues));
-  const eventsReady = events.length > 0 && events.every(event =>
-    (event.isCustomType ? event.customType.trim() : event.type !== "Select an event") &&
-    !event.dateInvalid && event.services.length > 0
-  );
 
   const detailRefs: Record<
     DetailField,
@@ -821,7 +776,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
     setSummaryData(null);
     setFooterError(false);
     setFooterNote(
-      "Review your request before sending."
+      "Fill in your details and events, then generate your quote."
     );
   }
 
@@ -911,7 +866,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
     setSummaryData(null);
     setFooterError(false);
     setFooterNote(
-      "Review your request before sending."
+      "Fill in your details and events, then generate your quote."
     );
     setSuccess(false);
   }
@@ -1079,7 +1034,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
    * Validate the whole form. Returns true only when every rule passes.
    *
    * This is the single gate the quote has to pass through — both
-   * "Review request" and "Send Request" call it, so a quote can never
+   * "Generate Quote" and "Send Request" call it, so a quote can never
    * be sent against a summary that has gone stale.
    */
   function validateQuote(): boolean {
@@ -1123,7 +1078,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
     if (missingEventType) {
       setInvalidEventTypeId(missingEventType.id);
       setFooterError(true);
-      setFooterNote("Please select an event type to continue.");
+      setFooterNote("Please select an event type before generating a quote.");
       const card = eventCardRefs.current[missingEventType.id];
       card?.scrollIntoView({ behavior: "smooth", block: "center" });
       return false;
@@ -1148,7 +1103,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
       setInvalidCustomEventId(missingCustomEvent.id);
       setFooterError(true);
       setFooterNote(
-        "Please name your custom event to continue."
+        "Please name your custom event before generating a quote."
       );
 
       const input = customEventNameRefs.current[missingCustomEvent.id];
@@ -1183,7 +1138,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
       setFooterNote(
         events.length > 1
           ? `Add at least one service to "${eventLabel(eventWithoutServices)}".`
-          : "Add at least one service to continue."
+          : "Add at least one service to generate a quote."
       );
 
       const card = eventCardRefs.current[eventWithoutServices.id];
@@ -1230,11 +1185,11 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
     setFooterError(false);
     setDetailErrors({});
     setInvalidServiceEventId(null);
-    setFooterNote("Check the details below. We’ll email your quotation.");
+    setFooterNote("Quote generated — send it to us directly.");
   }
 
   async function confirmQuote() {
-    if (sending || !quoteGenerated || !summaryData) return;
+    if (!quoteGenerated || !summaryData) return;
 
     /*
      * Second gate. The summary is a snapshot, so if anything changed
@@ -1279,8 +1234,8 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
         // Server may return an empty body.
       }
 
-      if (!response.ok || result.success !== true) {
-        throw new Error(result?.error || "We couldn’t confirm your request. Please check your email before retrying.");
+      if (!response.ok || result.success === false) {
+        throw new Error(result?.error || `Request failed (${response.status})`);
       }
 
       try {
@@ -1296,7 +1251,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
       showToast("Something went wrong sending your quote. Please try again.");
       setFooterError(true);
       setFooterNote(
-        err instanceof TypeError ? "Check your connection. Your details are still here." : err instanceof Error
+        err instanceof Error
           ? err.message
           : "Couldn't send your request — please try again in a moment."
       );
@@ -1380,16 +1335,15 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
       />
 
       <div
-        role={isOpen ? "dialog" : undefined}
-        aria-modal={isOpen || undefined}
-        aria-labelledby={isOpen ? "quoteTitle" : undefined}
-        aria-hidden={mode === "hidden"}
+        role="dialog"
+        aria-modal={mode === "expanded"}
+        aria-labelledby="quoteTitle"
+        aria-hidden={mode !== "expanded"}
         className="z-[999999]"
         style={{ ...getPanelStyle(), overscrollBehavior: "none" }}
       >
         <div
           ref={sheetRef}
-          tabIndex={-1}
           onClick={mode === "mini" ? () => openModal(true) : undefined}
           className={`relative flex w-full min-h-0 flex-1 flex-col overflow-hidden border bg-gradient-to-br from-[var(--primary)]/97 via-[var(--primary-dark)]/98 to-[var(--primary-darkest)]/99 shadow-[0_30px_80px_rgba(0,0,0,.48)] ${
             mode === "mini"
@@ -1451,11 +1405,6 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
 
             {/* BODY */}
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-3 pt-1 sm:px-8">
-              <div className="request-progress" aria-label="Request checklist" role="group">
-                <span data-done={detailsReady}>{detailsReady ? "✓ " : ""}Details</span>
-                <span data-done={eventsReady}>{eventsReady ? "✓ " : ""}{petal ? "Sessions" : "Events"}</span>
-                <span data-done={quoteGenerated}>{quoteGenerated ? "✓ " : ""}Review</span>
-              </div>
               {/* ================= SECTION 1 — YOUR DETAILS ================= */}
               <QuoteSectionHeading step={1}>Your Details</QuoteSectionHeading>
 
@@ -1614,7 +1563,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
                           type="button"
                           onClick={removeExtraEmail}
                           aria-label="Remove additional email"
-                          className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-[var(--cream)]/85 transition-colors hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--secondary-light)]/60"
+                          className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-[var(--cream)]/55 transition-colors hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--secondary-light)]/60"
                         >
                           <X className="size-4" />
                         </button>
@@ -1661,7 +1610,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
 
               {/* ================= SECTION 2 — YOUR EVENTS ================= */}
               <div ref={eventsSectionRef}>
-                <QuoteSectionHeading step={2}>{petal ? "Your sessions" : "Your events"}</QuoteSectionHeading>
+                <QuoteSectionHeading step={2}>Your Events</QuoteSectionHeading>
               </div>
 
               <div className="mb-4 flex flex-col gap-3.5">
@@ -1766,13 +1715,10 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
 {quoteGenerated && summaryData && (
   <div
     ref={summaryRef}
-    tabIndex={-1}
-    role="region"
-    aria-label="Request summary"
     className="mt-2 border-t border-[var(--cream)]/[0.09] pt-7"
   >
     <QuoteSectionHeading step={4}>
-      Request summary
+      Quote Summary
     </QuoteSectionHeading>
 
     <div className="mt-5 flex flex-col gap-5">
@@ -1805,7 +1751,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
       {summaryData.lines.length > 0 && (
         <div>
           <div className="mb-3 flex items-center gap-3">
-            <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] text-[var(--cream)]/85">
+            <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] text-[var(--cream)]/55">
               Events
             </span>
             <div className="h-px flex-1 bg-[var(--cream)]/[0.08]" />
@@ -1884,7 +1830,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
 {summaryData.addOns.length > 0 && (
   <div>
     <div className="mb-3 flex items-center gap-3">
-      <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] text-[var(--cream)]/85">
+      <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] text-[var(--cream)]/55">
         Add-ons
       </span>
       <div className="h-px flex-1 bg-[var(--cream)]/[0.08]" />
@@ -1939,20 +1885,20 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
                 className={`flex-1 text-[.72rem] leading-[1.5] ${
                   footerError
                     ? "text-red-300"
-                    : "text-[var(--cream)]/85"
+                    : "text-[var(--cream)]/55"
                 }`}
               >
                 {footerNote}
               </p>
 
-              <div className="request-actions flex shrink-0 items-center justify-end gap-2 self-end sm:self-auto">
+              <div className="flex shrink-0 items-center justify-end gap-2 self-end sm:self-auto">
                 <Button
                   type="button"
                   variant="secondary"
                   onClick={minimizeModal}
                   className="!min-h-[42px] !min-w-0 !px-5 normal-case !text-[.72rem]"
                 >
-                  Minimize
+                  Cancel
                 </Button>
 
                 {!quoteGenerated ? (
@@ -1961,7 +1907,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
                     onClick={generateQuote}
                     className="!min-h-[42px] !min-w-0 !px-5 normal-case !text-[.72rem]"
                   >
-                    Review request
+                    Generate Quote
                   </Button>
                 ) : (
                   <Button
@@ -1992,7 +1938,7 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
               <CheckCircle2 className="size-6" />
             </div>
 
-            <h3 id="quoteTitle" className="font-serif text-[clamp(2rem,4vw,2.6rem)] font-normal leading-[1.05] text-[var(--cream)]">
+            <h3 className="font-serif text-[clamp(2rem,4vw,2.6rem)] font-normal leading-[1.05] text-[var(--cream)]">
               Thank <span className="italic text-[var(--secondary-light)]">you</span>
             </h3>
 
@@ -2010,12 +1956,12 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
             </p>
 
             <a
-              href={instagramUrl}
+              href="https://www.instagram.com/theroselanesbyjeev/"
               target="_blank"
               rel="noopener noreferrer"
               className="text-[.76rem] uppercase tracking-[0.12em] text-[var(--secondary-light)] hover:underline"
             >
-              {instagramHandle}
+              @theroselanesbyjeev
             </a>
 
             <p className="mt-2 text-[.85rem] text-[var(--cream)]/60">
@@ -2037,21 +1983,21 @@ export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: 
 
         {mode === "mini" && (
   <div className="flex h-full min-h-[76px] w-full items-center justify-between gap-4 py-2 pl-6 pr-5 sm:pr-6">
-    <button type="button" id="resume-quote" className="flex min-w-0 items-center gap-3.5 text-left">
+    <div className="flex min-w-0 items-center gap-3.5">
       <img
         src={petal ? "/petalstories/icon.svg" : "/brand/icon.png"}
         alt=""
         className="size-[40px] shrink-0 rounded-full border border-[var(--secondary)]/48 object-cover"
       />
-      <span className="min-w-0">
+      <div className="min-w-0">
         <span className="block text-[.6rem] uppercase tracking-[0.12em] text-[var(--secondary-light)]">
           Quote in progress
         </span>
         <span className="block truncate text-[.8rem] text-[var(--cream)]">
-          Continue your quote
+          Your quote is ready to continue
         </span>
-      </span>
-    </button>
+      </div>
+    </div>
 
     <button
       type="button"
@@ -2243,7 +2189,7 @@ function EventCard({
         any padding and they all span the card edge to edge.
       */}
       <div className="mb-3 flex min-h-[28px] items-center justify-between gap-3">
-        <span className="text-[.62rem] font-semibold uppercase tracking-[0.13em] text-[var(--cream)]/85">
+        <span className="text-[.62rem] font-semibold uppercase tracking-[0.13em] text-[var(--cream)]/55">
           Event {index + 1}
         </span>
 
@@ -2252,7 +2198,7 @@ function EventCard({
             type="button"
             onClick={onRemove}
             aria-label={`Remove event ${index + 1}`}
-            className="flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--secondary)]/25 bg-black/20 text-[var(--cream)]/85 transition-colors hover:border-[var(--secondary-light)]/60 hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)]"
+            className="flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--secondary)]/25 bg-black/20 text-[var(--cream)]/55 transition-colors hover:border-[var(--secondary-light)]/60 hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)]"
           >
             <X className="size-3.5" />
           </button>
@@ -2398,7 +2344,6 @@ function EventCard({
             <button
               key={name}
               type="button"
-              aria-pressed={selected}
               onClick={() => onToggleService(name)}
               className={`${chipBase} ${selected ? chipSelected : chipDefault}`}
             >
@@ -2521,7 +2466,6 @@ function ChipGroup({
           <button
             key={name}
             type="button"
-            aria-pressed={selectedNames.has(name)}
             onClick={() => onToggle(name)}
             className={`${chipBase} ${
               selectedNames.has(name) ? chipSelected : chipDefault
