@@ -1,4 +1,5 @@
 "use client";
+import { SectionHeading } from "./section-heading";
 import { usePetal } from "@/components/studio-context";
 
 import * as React from "react";
@@ -211,9 +212,11 @@ export default function ContactSection({ content }: { content: ContactContent })
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
+    if (submitting) return;
     const form = e.currentTarget;
 
     if (!purpose) {
+      document.getElementById("contact-purpose")?.focus();
       setPurposeError(true);
       setStatus("Please select a purpose.");
       return;
@@ -245,13 +248,13 @@ export default function ContactSection({ content }: { content: ContactContent })
         }),
       });
 
-      let payload: { message?: string } = {};
+      let payload: { message?: string; success?: boolean } = {};
 
       try {
         payload = await response.json();
       } catch {}
 
-      if (!response.ok) {
+      if (!response.ok || !payload.success) {
         throw new Error(
           payload.message ||
             "Unable to send your enquiry. Please try again."
@@ -266,7 +269,7 @@ export default function ContactSection({ content }: { content: ContactContent })
       requestAnimationFrame(() => successRef.current?.focus());
     } catch (err) {
       setStatus(
-        err instanceof Error
+        err instanceof TypeError ? "Please check your connection and try again." : err instanceof Error
           ? err.message
           : "Something went wrong. Please try again."
       );
@@ -283,17 +286,7 @@ export default function ContactSection({ content }: { content: ContactContent })
     >
       <div className="mx-auto w-full max-w-[1240px]">
         <header data-reveal className="mb-8 min-w-0 sm:mb-9">
-<h2
-  id="contact-heading"
-  className="min-w-0 max-w-full font-display text-[clamp(2.1rem,8vw,3.3rem)] font-medium leading-[1.05] tracking-[-0.02em] text-[var(--cream)]"
->
-  <span className="italic whitespace-nowrap">
-    {content.headingItalic}
-  </span>{" "}
-  <span className="font-brand inline whitespace-nowrap text-[clamp(2.5rem,10vw,4.3rem)] leading-none text-[var(--secondary-light)]">
-    {content.headingBrand}
-  </span>
-</h2>
+<SectionHeading id="contact-heading" intro={content.headingItalic} accent={content.headingBrand} />
 </header>
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(300px,340px)_minmax(0,1fr)] lg:gap-10">
@@ -310,7 +303,7 @@ export default function ContactSection({ content }: { content: ContactContent })
                 {content.studioTitle}
               </h3>
 
-              <p className="m-0 text-sm font-medium leading-[1.6] text-[var(--cream)]/60">
+              <p className="m-0 text-sm font-medium leading-[1.6] text-[var(--cream)]">
                 {content.studioLine1}
                 <br />
                 {content.studioLine2}
@@ -387,7 +380,7 @@ export default function ContactSection({ content }: { content: ContactContent })
               data-reveal
               data-reveal-group="contact-sidebar"
               data-reveal-stagger="100"
-              className="flex min-h-[30px] items-center justify-center gap-2 text-[var(--cream)]/70 transition-colors hover:text-[var(--secondary-light)]"
+              className="flex min-h-[44px] flex-wrap items-center justify-center gap-2 text-[var(--cream)] transition-colors hover:text-[var(--secondary-light)]"
             >
               <div className="flex h-5 items-center justify-center">
                 <Instagram className="size-5" aria-hidden="true" />
@@ -407,7 +400,7 @@ export default function ContactSection({ content }: { content: ContactContent })
             </a>
 
             <div
-              className="flex items-center gap-3 px-3 py-3 text-xs font-medium leading-[1.4] text-[var(--cream)]/50"
+              className="flex items-center gap-3 px-3 py-3 text-xs font-medium leading-[1.4] text-[var(--cream)]"
             >
               <span className="relative size-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,.8)]">
                 <span className="absolute -inset-1.5 animate-ping rounded-full border border-emerald-400/70" />
@@ -574,7 +567,7 @@ export default function ContactSection({ content }: { content: ContactContent })
       Thanks for reaching out
     </h3>
 
-    <p className="mt-4 max-w-[480px] text-sm font-medium leading-[1.75] text-[var(--cream)]/65">
+    <p className="mt-4 max-w-[480px] text-sm font-medium leading-[1.75] text-[var(--cream)]">
       We&apos;ll take a thoughtful look and get back to you shortly.
     </p>
 

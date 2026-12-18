@@ -13,7 +13,7 @@ export function CustomCursor() {
 
   // Track fine-pointer support, including dynamic changes
   useEffect(() => {
-    const mql = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const mql = window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
 
     const update = () => setEnabled(mql.matches);
 

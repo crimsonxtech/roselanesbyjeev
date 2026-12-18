@@ -1,4 +1,6 @@
 "use client";
+import { telHref, waHref, type ContactContent } from "@/lib/site-content";
+import { portfolioNavigation } from "@/lib/portfolio-navigation";
 import { usePetal } from "@/components/studio-context";
 
 import * as React from "react";
@@ -25,13 +27,6 @@ import {
  * ============================================================
  */
 
-const NAV_ITEMS = [
-  { label: "Home", href: "#hero" },
-  { label: "Portfolio", href: "#portfolio" },
-  { label: "Testimonials", href: "#testimonials" },
-  { label: "About", href: "#about" },
-  { label: "Contact", href: "#contact" },
-] as const;
 
 const FOOTER_STYLES = `
   /*
@@ -601,7 +596,7 @@ const FOOTER_STYLES = `
   }
 `;
 
-export default function Footer({ sibling, hasReviews }: { sibling: string; hasReviews: boolean }) {
+export default function Footer({ sibling, hasReviews, contact }: { contact: ContactContent; sibling: string; hasReviews: boolean }) {
   const petal = usePetal();
   const handleTop = React.useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -680,7 +675,7 @@ export default function Footer({ sibling, hasReviews }: { sibling: string; hasRe
               <p className="footer-label">Explore</p>
 
               <ul className="footer-nav-list">
-                {NAV_ITEMS.filter(item => !petal || hasReviews || item.href !== "#testimonials").map((item) => (
+                {portfolioNavigation(hasReviews).map((item) => (
                   <li key={item.href}>
                     <a
                       href={item.href}
@@ -712,31 +707,31 @@ export default function Footer({ sibling, hasReviews }: { sibling: string; hasRe
               <ul className="footer-contact-list">
                 <li>
                   <a
-                    href="mailto:roselanesbyjeev@gmail.com"
+                    href={`mailto:${contact.email}`}
                     className="footer-contact-link"
                   >
                     <Mail aria-hidden="true" />
                     <span>
-                      roselanesbyjeev@gmail.com
+                      {contact.email}
                     </span>
                   </a>
                 </li>
 
                 <li>
                   <a
-                    href="tel:+919550044475"
+                    href={telHref(contact.phone)}
                     className="footer-contact-link"
                   >
                     <Phone aria-hidden="true" />
                     <span>
-                      +91 95500 44475
+                      {contact.phone}
                     </span>
                   </a>
                 </li>
 
                 <li>
                   <a
-                    href="https://wa.me/919550044475"
+                    href={waHref(contact.whatsapp, contact.whatsappMessage)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="footer-contact-link"
@@ -755,13 +750,13 @@ export default function Footer({ sibling, hasReviews }: { sibling: string; hasRe
               </ul>
 
               <a
-                href="https://www.instagram.com/roselanes_by_jeev/"
+                href={contact.instagramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="footer-instagram"
               >
                 <Instagram aria-hidden="true" />
-                <span>@roselanes_by_jeev</span>
+                <span>{contact.instagramHandle}</span>
                 <ArrowUpRight
                   aria-hidden="true"
                   style={{ width: 13, height: 13 }}
@@ -803,7 +798,6 @@ export default function Footer({ sibling, hasReviews }: { sibling: string; hasRe
               target="_blank"
               rel="noopener noreferrer"
               className="footer-credit"
-              aria-label="Made and managed by Pixtack"
             >
               <span>Made &amp; managed by</span>
               <span className="footer-credit-brand">

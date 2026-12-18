@@ -64,6 +64,8 @@ export function ZoomableLightboxImage({
   onSwipeNext,
   ...imageProps
 }: ZoomableLightboxImageProps) {
+  const [loadState, setLoadState] = React.useState<"loading" | "ready" | "failed">("loading");
+  const [original, setOriginal] = React.useState(false);
   const [zoomed, setZoomed] = React.useState(false);
   const [translate, setTranslate] = React.useState<Vec2>({ x: 0, y: 0 });
   // Only used for the CSS transition — we disable it mid-drag so panning
@@ -101,14 +103,8 @@ export function ZoomableLightboxImage({
     const baseRect = img.getBoundingClientRect();
     const containerRect = container.getBoundingClientRect();
 
-    const maxX = Math.max(
-      0,
-      (baseRect.width * zoomScale - containerRect.width) / 2,
-    );
-    const maxY = Math.max(
-      0,
-      (baseRect.height * zoomScale - containerRect.height) / 2,
-    );
+    const maxX = Math.max(0, (baseRect.width * zoomScale - containerRect.width) / 2);
+    const maxY = Math.max(0, (baseRect.height * zoomScale - containerRect.height) / 2);
 
     return { x: maxX, y: maxY };
   }, [zoomScale]);
@@ -169,10 +165,7 @@ export function ZoomableLightboxImage({
     const dx = event.clientX - startPointRef.current.x;
     const dy = event.clientY - startPointRef.current.y;
 
-    if (
-      !draggedRef.current &&
-      Math.hypot(dx, dy) < DRAG_THRESHOLD
-    ) {
+    if (!draggedRef.current && Math.hypot(dx, dy) < DRAG_THRESHOLD) {
       return;
     }
 
@@ -257,29 +250,56 @@ export function ZoomableLightboxImage({
     }));
   }
 
+  if (loadState === "failed") {
+    return (
+      <div className="viewer-error" role="status">
+        <p>This photo couldn’t load.</p>
+        <button type="button" onClick={() => setLoadState("loading")}>
+          Try again
+        </button>
+      </div>
+    );
+  }
   return (
-    <Image
-      {...imageProps}
-      ref={imgRef}
-      src={src}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      draggable={false}
-      className={`${className} touch-none select-none ${
-        isAnimating
-          ? "transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)]"
-          : ""
-      } ${zoomed ? "cursor-zoom-out" : "cursor-zoom-in"}`}
-      style={{
-        ...style,
-        transform: `translate3d(${translate.x}px, ${translate.y}px, 0) scale(${
-          zoomed ? zoomScale : 1
-        })`,
-        transformOrigin: "50% 50%",
-      }}
-    />
+    <>
+      {loadState === "loading" && (
+        <span role="status" className="viewer-loading">
+          Loading photo…
+        </span>
+      )}
+      <Image
+        {...imageProps}
+        unoptimized={original || imageProps.unoptimized}
+        onLoad={() => setLoadState("ready")}
+        onError={() => {
+          if (
+            !original &&
+            !imageProps.unoptimized &&
+            typeof src === "string" &&
+            src.startsWith("https://")
+          )
+            setOriginal(true);
+          else setLoadState("failed");
+        }}
+        ref={imgRef}
+        src={src}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        draggable={false}
+        className={`${className} touch-none select-none ${
+          isAnimating ? "transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)]" : ""
+        } ${zoomed ? "cursor-zoom-out" : "cursor-zoom-in"}`}
+        style={{
+          ...style,
+          transform: `translate3d(${translate.x}px, ${translate.y}px, 0) scale(${
+            zoomed ? zoomScale : 1
+          })`,
+          transformOrigin: "50% 50%",
+        }}
+      />
+    </>
   );
 }
 

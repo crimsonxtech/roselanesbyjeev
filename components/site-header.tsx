@@ -4,13 +4,7 @@ import { usePetal } from "@/components/studio-context";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const NAV_ITEMS = [
-  { label: "Home", href: "#hero" },
-  { label: "Portfolio", href: "#portfolio" },
-  { label: "Testimonials", href: "#testimonials" },
-  { label: "About", href: "#about" },
-  { label: "Contact", href: "#contact" },
-] as const;
+import { portfolioNavigation } from "@/lib/portfolio-navigation";
 
 const HEADER_STYLES = `
   #siteHeader {
@@ -1213,6 +1207,7 @@ export default function SiteHeader({ sibling, hasReviews }: { sibling: string; h
         "(prefers-reduced-motion: reduce)",
       ).matches;
 
+      window.history.replaceState(window.history.state, "", href);
       window.scrollTo({
         top: Math.max(targetTop, 0),
         behavior: reducedMotion ? "auto" : "smooth",
@@ -1654,7 +1649,7 @@ useEffect(() => {
           {/* DESKTOP NAVIGATION */}
           <div className="nav-center">
             <ul className="nav-links">
-              {NAV_ITEMS.filter(item => !petal || hasReviews || item.href !== "#testimonials").map((item) => (
+              {portfolioNavigation(hasReviews).map((item) => (
                 <li key={item.href}>
                   <a
                     href={item.href}
@@ -1752,7 +1747,7 @@ useEffect(() => {
 
             {/* MOBILE LINKS */}
             <ul className="mobile-nav-links">
-              {NAV_ITEMS.filter(item => !petal || hasReviews || item.href !== "#testimonials").map((item) => (
+              {portfolioNavigation(hasReviews).map((item) => (
                 <li key={item.href}>
                   <a
                     href={item.href}

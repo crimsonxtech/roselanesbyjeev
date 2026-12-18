@@ -69,7 +69,7 @@ const dateInputFix =
   "[&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:shrink-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer";
 
 const chipBase =
-  "inline-flex min-h-[28px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium leading-tight transition-all duration-200 sm:min-h-[34px] sm:px-3.5 sm:py-1.5 sm:text-xs";
+  "inline-flex min-h-[40px] items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium leading-tight transition-all duration-200 sm:min-h-[38px] sm:px-3.5 sm:py-1.5 sm:text-xs";
 
 const chipDefault =
   "border-[var(--glass-border)] bg-black/20 text-[var(--cream)]/80 hover:border-[var(--secondary)]/60 hover:text-[var(--cream)]";
@@ -418,7 +418,7 @@ function Stepper({
    MAIN COMPONENT
    ========================================================== */
 
-export function QuoteSection() {
+export function QuoteSection({ instagramUrl, instagramHandle }: { instagramUrl: string; instagramHandle: string }) {
   const petal = usePetal();
   const SERVICE_CATALOG = petal ? familyServices : WEDDING_SERVICES;
   const ADDON_CATALOG = petal ? ["Photo album", "Framed prints", "Extra portraits"] : WEDDING_ADDONS;
@@ -481,7 +481,7 @@ export function QuoteSection() {
     null
   );
   const [footerNote, setFooterNote] = React.useState(
-    "Fill in your details and events, then generate your quote."
+    "Review your request before sending."
   );
   const [footerError, setFooterError] = React.useState(false);
 
@@ -500,7 +500,7 @@ export function QuoteSection() {
   const summaryRef = React.useRef<HTMLDivElement>(null);
   const customEventNameRefs = React.useRef<Record<number, HTMLInputElement | null>>({});
   const eventCardRefs = React.useRef<Record<number, HTMLDivElement | null>>({});
-  const restoredRef = React.useRef(false);
+  const [draftLoaded, setDraftLoaded] = React.useState(false);
   const dragStartYRef = React.useRef(0);
   const dragStartTimeRef = React.useRef(0);
 
@@ -515,8 +515,9 @@ export function QuoteSection() {
 
     // Wait for the summary to be mounted and laid out before scrolling.
     const frame = requestAnimationFrame(() => {
+      summaryRef.current?.focus({ preventScroll: true });
       summaryRef.current?.scrollIntoView({
-        behavior: "smooth",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
         block: "start",
         inline: "nearest",
       });
@@ -528,8 +529,7 @@ export function QuoteSection() {
   /* ---------------- Restore / persist a draft session ---------------- */
 
   React.useEffect(() => {
-    if (restoredRef.current) return;
-    restoredRef.current = true;
+    setDraftLoaded(true);
 
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -568,7 +568,11 @@ export function QuoteSection() {
   }, []);
 
   React.useEffect(() => {
-    if (!restoredRef.current) return;
+    if (!draftLoaded || success) return;
+    if (!hasMeaningfulSession()) {
+      try { localStorage.removeItem(STORAGE_KEY); } catch { /* Storage may be unavailable. */ }
+      return;
+    }
 
     try {
       localStorage.setItem(
@@ -589,6 +593,8 @@ export function QuoteSection() {
       // Storage may be unavailable (private browsing, quota, etc).
     }
   }, [
+    draftLoaded,
+    success,
     name,
     phone,
     email,
@@ -643,13 +649,23 @@ export function QuoteSection() {
       const anchor = (e.target as HTMLElement)?.closest?.(
         'a[href="/quote"]'
       );
-      if (!anchor) return;
+      if (!anchor || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
       e.preventDefault();
       openModal();
     }
 
+    function openFromLink() {
+      if (location.hash !== "#quote") return;
+      history.replaceState(history.state, "", location.pathname + location.search);
+      openModal();
+    }
+    openFromLink();
+    window.addEventListener("hashchange", openFromLink);
     document.addEventListener("click", handleClick);
-    return () => document.removeEventListener("click", handleClick);
+    return () => {
+      document.removeEventListener("click", handleClick);
+      window.removeEventListener("hashchange", openFromLink);
+    };
   }, []);
 
   /*
@@ -665,16 +681,39 @@ export function QuoteSection() {
   useBodyScrollLock(isOpen, sheetRef);
 
   React.useEffect(() => {
-    if (!isOpen || openedFromMiniRef.current) return;
-
-    const t = setTimeout(() => {
-      nameRef.current?.focus({ preventScroll: true });
-    }, 260);
-
+    if (!isOpen || !mounted) return;
+    const trigger = document.activeElement;
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    function onKey(event: KeyboardEvent) {
+      if (!sheet || event.defaultPrevented || !sheet.contains(document.activeElement)) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        minimizeModal();
+      }
+      if (event.key !== "Tab") return;
+      const controls = Array.from(sheet.querySelectorAll<HTMLElement>(
+        'input,button,textarea,select,a[href],[tabindex]'
+      )).filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (first && last && (document.activeElement === (event.shiftKey ? first : last) || document.activeElement === sheet)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
+    // Focus once on open. A delayed focus can interrupt typing in another field.
+    const initialFocus = !openedFromMiniRef.current && matchMedia("(pointer: fine)").matches
+      ? nameRef.current ?? sheet
+      : sheet;
+    initialFocus.focus({ preventScroll: true });
+    document.addEventListener("keydown", onKey);
     return () => {
-      clearTimeout(t);
+      document.removeEventListener("keydown", onKey);
+      const resume = document.getElementById("resume-quote");
+      if (resume) resume.focus({ preventScroll: true });
+      else if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
-  }, [isOpen]);
+  }, [isOpen, mounted]);
 
   /* ---------------- Per-field validation ---------------- */
 
@@ -685,6 +724,12 @@ export function QuoteSection() {
     budget,
     extraEmail,
   };
+
+  const detailsReady = DETAIL_FIELDS.every(field => !DETAIL_VALIDATORS[field](detailValues[field], detailValues));
+  const eventsReady = events.length > 0 && events.every(event =>
+    (event.isCustomType ? event.customType.trim() : event.type !== "Select an event") &&
+    !event.dateInvalid && event.services.length > 0
+  );
 
   const detailRefs: Record<
     DetailField,
@@ -776,7 +821,7 @@ export function QuoteSection() {
     setSummaryData(null);
     setFooterError(false);
     setFooterNote(
-      "Fill in your details and events, then generate your quote."
+      "Review your request before sending."
     );
   }
 
@@ -866,7 +911,7 @@ export function QuoteSection() {
     setSummaryData(null);
     setFooterError(false);
     setFooterNote(
-      "Fill in your details and events, then generate your quote."
+      "Review your request before sending."
     );
     setSuccess(false);
   }
@@ -1034,7 +1079,7 @@ export function QuoteSection() {
    * Validate the whole form. Returns true only when every rule passes.
    *
    * This is the single gate the quote has to pass through — both
-   * "Generate Quote" and "Send Request" call it, so a quote can never
+   * "Review request" and "Send Request" call it, so a quote can never
    * be sent against a summary that has gone stale.
    */
   function validateQuote(): boolean {
@@ -1078,7 +1123,7 @@ export function QuoteSection() {
     if (missingEventType) {
       setInvalidEventTypeId(missingEventType.id);
       setFooterError(true);
-      setFooterNote("Please select an event type before generating a quote.");
+      setFooterNote("Please select an event type to continue.");
       const card = eventCardRefs.current[missingEventType.id];
       card?.scrollIntoView({ behavior: "smooth", block: "center" });
       return false;
@@ -1103,7 +1148,7 @@ export function QuoteSection() {
       setInvalidCustomEventId(missingCustomEvent.id);
       setFooterError(true);
       setFooterNote(
-        "Please name your custom event before generating a quote."
+        "Please name your custom event to continue."
       );
 
       const input = customEventNameRefs.current[missingCustomEvent.id];
@@ -1138,7 +1183,7 @@ export function QuoteSection() {
       setFooterNote(
         events.length > 1
           ? `Add at least one service to "${eventLabel(eventWithoutServices)}".`
-          : "Add at least one service to generate a quote."
+          : "Add at least one service to continue."
       );
 
       const card = eventCardRefs.current[eventWithoutServices.id];
@@ -1185,11 +1230,11 @@ export function QuoteSection() {
     setFooterError(false);
     setDetailErrors({});
     setInvalidServiceEventId(null);
-    setFooterNote("Quote generated — send it to us directly.");
+    setFooterNote("Check the details below. We’ll email your quotation.");
   }
 
   async function confirmQuote() {
-    if (!quoteGenerated || !summaryData) return;
+    if (sending || !quoteGenerated || !summaryData) return;
 
     /*
      * Second gate. The summary is a snapshot, so if anything changed
@@ -1234,8 +1279,8 @@ export function QuoteSection() {
         // Server may return an empty body.
       }
 
-      if (!response.ok || result.success === false) {
-        throw new Error(result?.error || `Request failed (${response.status})`);
+      if (!response.ok || result.success !== true) {
+        throw new Error(result?.error || "We couldn’t confirm your request. Please check your email before retrying.");
       }
 
       try {
@@ -1251,7 +1296,7 @@ export function QuoteSection() {
       showToast("Something went wrong sending your quote. Please try again.");
       setFooterError(true);
       setFooterNote(
-        err instanceof Error
+        err instanceof TypeError ? "Check your connection. Your details are still here." : err instanceof Error
           ? err.message
           : "Couldn't send your request — please try again in a moment."
       );
@@ -1335,15 +1380,16 @@ export function QuoteSection() {
       />
 
       <div
-        role="dialog"
-        aria-modal={mode === "expanded"}
-        aria-labelledby="quoteTitle"
-        aria-hidden={mode !== "expanded"}
+        role={isOpen ? "dialog" : undefined}
+        aria-modal={isOpen || undefined}
+        aria-labelledby={isOpen ? "quoteTitle" : undefined}
+        aria-hidden={mode === "hidden"}
         className="z-[999999]"
         style={{ ...getPanelStyle(), overscrollBehavior: "none" }}
       >
         <div
           ref={sheetRef}
+          tabIndex={-1}
           onClick={mode === "mini" ? () => openModal(true) : undefined}
           className={`relative flex w-full min-h-0 flex-1 flex-col overflow-hidden border bg-gradient-to-br from-[var(--primary)]/97 via-[var(--primary-dark)]/98 to-[var(--primary-darkest)]/99 shadow-[0_30px_80px_rgba(0,0,0,.48)] ${
             mode === "mini"
@@ -1405,6 +1451,11 @@ export function QuoteSection() {
 
             {/* BODY */}
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-3 pt-1 sm:px-8">
+              <div className="request-progress" aria-label="Request checklist" role="group">
+                <span data-done={detailsReady}>{detailsReady ? "✓ " : ""}Details</span>
+                <span data-done={eventsReady}>{eventsReady ? "✓ " : ""}{petal ? "Sessions" : "Events"}</span>
+                <span data-done={quoteGenerated}>{quoteGenerated ? "✓ " : ""}Review</span>
+              </div>
               {/* ================= SECTION 1 — YOUR DETAILS ================= */}
               <QuoteSectionHeading step={1}>Your Details</QuoteSectionHeading>
 
@@ -1563,7 +1614,7 @@ export function QuoteSection() {
                           type="button"
                           onClick={removeExtraEmail}
                           aria-label="Remove additional email"
-                          className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-[var(--cream)]/55 transition-colors hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--secondary-light)]/60"
+                          className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-[var(--cream)]/85 transition-colors hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--secondary-light)]/60"
                         >
                           <X className="size-4" />
                         </button>
@@ -1610,7 +1661,7 @@ export function QuoteSection() {
 
               {/* ================= SECTION 2 — YOUR EVENTS ================= */}
               <div ref={eventsSectionRef}>
-                <QuoteSectionHeading step={2}>Your Events</QuoteSectionHeading>
+                <QuoteSectionHeading step={2}>{petal ? "Your sessions" : "Your events"}</QuoteSectionHeading>
               </div>
 
               <div className="mb-4 flex flex-col gap-3.5">
@@ -1715,10 +1766,13 @@ export function QuoteSection() {
 {quoteGenerated && summaryData && (
   <div
     ref={summaryRef}
+    tabIndex={-1}
+    role="region"
+    aria-label="Request summary"
     className="mt-2 border-t border-[var(--cream)]/[0.09] pt-7"
   >
     <QuoteSectionHeading step={4}>
-      Quote Summary
+      Request summary
     </QuoteSectionHeading>
 
     <div className="mt-5 flex flex-col gap-5">
@@ -1751,7 +1805,7 @@ export function QuoteSection() {
       {summaryData.lines.length > 0 && (
         <div>
           <div className="mb-3 flex items-center gap-3">
-            <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] text-[var(--cream)]/55">
+            <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] text-[var(--cream)]/85">
               Events
             </span>
             <div className="h-px flex-1 bg-[var(--cream)]/[0.08]" />
@@ -1830,7 +1884,7 @@ export function QuoteSection() {
 {summaryData.addOns.length > 0 && (
   <div>
     <div className="mb-3 flex items-center gap-3">
-      <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] text-[var(--cream)]/55">
+      <span className="text-[.6rem] font-semibold uppercase tracking-[0.16em] text-[var(--cream)]/85">
         Add-ons
       </span>
       <div className="h-px flex-1 bg-[var(--cream)]/[0.08]" />
@@ -1885,20 +1939,20 @@ export function QuoteSection() {
                 className={`flex-1 text-[.72rem] leading-[1.5] ${
                   footerError
                     ? "text-red-300"
-                    : "text-[var(--cream)]/55"
+                    : "text-[var(--cream)]/85"
                 }`}
               >
                 {footerNote}
               </p>
 
-              <div className="flex shrink-0 items-center justify-end gap-2 self-end sm:self-auto">
+              <div className="request-actions flex shrink-0 items-center justify-end gap-2 self-end sm:self-auto">
                 <Button
                   type="button"
                   variant="secondary"
                   onClick={minimizeModal}
                   className="!min-h-[42px] !min-w-0 !px-5 normal-case !text-[.72rem]"
                 >
-                  Cancel
+                  Minimize
                 </Button>
 
                 {!quoteGenerated ? (
@@ -1907,7 +1961,7 @@ export function QuoteSection() {
                     onClick={generateQuote}
                     className="!min-h-[42px] !min-w-0 !px-5 normal-case !text-[.72rem]"
                   >
-                    Generate Quote
+                    Review request
                   </Button>
                 ) : (
                   <Button
@@ -1938,7 +1992,7 @@ export function QuoteSection() {
               <CheckCircle2 className="size-6" />
             </div>
 
-            <h3 className="font-serif text-[clamp(2rem,4vw,2.6rem)] font-normal leading-[1.05] text-[var(--cream)]">
+            <h3 id="quoteTitle" className="font-serif text-[clamp(2rem,4vw,2.6rem)] font-normal leading-[1.05] text-[var(--cream)]">
               Thank <span className="italic text-[var(--secondary-light)]">you</span>
             </h3>
 
@@ -1956,12 +2010,12 @@ export function QuoteSection() {
             </p>
 
             <a
-              href="https://www.instagram.com/theroselanesbyjeev/"
+              href={instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="text-[.76rem] uppercase tracking-[0.12em] text-[var(--secondary-light)] hover:underline"
             >
-              @theroselanesbyjeev
+              {instagramHandle}
             </a>
 
             <p className="mt-2 text-[.85rem] text-[var(--cream)]/60">
@@ -1983,21 +2037,21 @@ export function QuoteSection() {
 
         {mode === "mini" && (
   <div className="flex h-full min-h-[76px] w-full items-center justify-between gap-4 py-2 pl-6 pr-5 sm:pr-6">
-    <div className="flex min-w-0 items-center gap-3.5">
+    <button type="button" id="resume-quote" className="flex min-w-0 items-center gap-3.5 text-left">
       <img
         src={petal ? "/petalstories/icon.svg" : "/brand/icon.png"}
         alt=""
         className="size-[40px] shrink-0 rounded-full border border-[var(--secondary)]/48 object-cover"
       />
-      <div className="min-w-0">
+      <span className="min-w-0">
         <span className="block text-[.6rem] uppercase tracking-[0.12em] text-[var(--secondary-light)]">
           Quote in progress
         </span>
         <span className="block truncate text-[.8rem] text-[var(--cream)]">
-          Your quote is ready to continue
+          Continue your quote
         </span>
-      </div>
-    </div>
+      </span>
+    </button>
 
     <button
       type="button"
@@ -2189,7 +2243,7 @@ function EventCard({
         any padding and they all span the card edge to edge.
       */}
       <div className="mb-3 flex min-h-[28px] items-center justify-between gap-3">
-        <span className="text-[.62rem] font-semibold uppercase tracking-[0.13em] text-[var(--cream)]/55">
+        <span className="text-[.62rem] font-semibold uppercase tracking-[0.13em] text-[var(--cream)]/85">
           Event {index + 1}
         </span>
 
@@ -2198,7 +2252,7 @@ function EventCard({
             type="button"
             onClick={onRemove}
             aria-label={`Remove event ${index + 1}`}
-            className="flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--secondary)]/25 bg-black/20 text-[var(--cream)]/55 transition-colors hover:border-[var(--secondary-light)]/60 hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)]"
+            className="flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--secondary)]/25 bg-black/20 text-[var(--cream)]/85 transition-colors hover:border-[var(--secondary-light)]/60 hover:bg-[var(--secondary)]/10 hover:text-[var(--secondary-light)]"
           >
             <X className="size-3.5" />
           </button>
@@ -2344,6 +2398,7 @@ function EventCard({
             <button
               key={name}
               type="button"
+              aria-pressed={selected}
               onClick={() => onToggleService(name)}
               className={`${chipBase} ${selected ? chipSelected : chipDefault}`}
             >
@@ -2466,6 +2521,7 @@ function ChipGroup({
           <button
             key={name}
             type="button"
+            aria-pressed={selectedNames.has(name)}
             onClick={() => onToggle(name)}
             className={`${chipBase} ${
               selectedNames.has(name) ? chipSelected : chipDefault
