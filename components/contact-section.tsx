@@ -5,6 +5,7 @@ import * as React from "react";
 import {
   Mail,
   MapPin,
+  Navigation,
   Phone,
   Instagram,
   Send,
@@ -180,6 +181,8 @@ const inputClass =
 
 export default function ContactSection({ content }: { content: ContactContent }) {
   const petal = usePetal();
+  const location = [content.studioLine1, content.studioTitle].filter(Boolean).join(", ");
+  const directions = content.directionsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
   const [purpose, setPurpose] = React.useState("");
   const [purposeError, setPurposeError] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
@@ -315,6 +318,16 @@ export default function ContactSection({ content }: { content: ContactContent })
                 <br />
                 {content.studioLine2}
               </p>
+              <a
+                href={directions}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(event) => event.stopPropagation()}
+                className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-full text-sm font-semibold !text-[var(--secondary-light)] hover:underline focus-visible:outline-2"
+              >
+                <Navigation size={16} aria-hidden="true" />
+                Get directions
+              </a>
             </ContactCard>
 
             <ContactCard

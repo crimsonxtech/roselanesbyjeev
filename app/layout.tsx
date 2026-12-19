@@ -18,6 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
     icons: { icon: "/petalstories/icon.svg" },
   } : {
     title: "Roselanes by Jeev | Pixtack",
+    icons: { icon: "/brand/favicon.png" },
     description: "Luxe Wedding and Lifestyle Photography",
   };
 }

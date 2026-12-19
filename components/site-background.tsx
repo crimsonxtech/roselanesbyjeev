@@ -1,13 +1,16 @@
 "use client";
 
+import { usePetal } from "@/components/studio-context";
 import { useEffect, useRef } from "react";
 
 const STAR_COUNT = 30;
 
 export function SiteBackground() {
+  const petal = usePetal();
   const fieldRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (petal) return;
     const field = fieldRef.current;
 
     if (!field) return;
@@ -73,7 +76,7 @@ export function SiteBackground() {
     return () => {
       field.replaceChildren();
     };
-  }, []);
+  }, [petal]);
 
   return (
     <div

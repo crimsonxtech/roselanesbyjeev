@@ -120,3 +120,20 @@ test("Petal Stories replaces inherited Instagram details and preserves dashboard
     assert.equal(resolveSection("contact", custom).instagramUrl, custom.instagramUrl);
   });
 });
+
+test("contact directions accept map links and remain optional for existing studios", () => {
+  for (const petal of [true, false]) withStudio(petal, () => {
+    const contact = resolveSection("contact", null);
+    assert.equal(contact.directionsUrl, "");
+    for (const directionsUrl of [
+      "https://maps.app.goo.gl/example",
+      "https://www.google.com/maps/place/Hyderabad",
+      "https://maps.apple.com/?daddr=Hyderabad",
+    ]) {
+      assert.equal(resolveSection("contact", { ...contact, directionsUrl }).directionsUrl, directionsUrl);
+    }
+    for (const directionsUrl of ["javascript:void(0)", "https://maps.apple.com.example.org/", "https://google.com/search"]) {
+      assert.equal(parseSection("contact", { ...contact, directionsUrl }).ok, false);
+    }
+  });
+});

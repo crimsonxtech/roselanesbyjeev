@@ -526,6 +526,11 @@ html.lightbox-scrollbar-hidden::-webkit-scrollbar-thumb {
   background: transparent;
 }
 
+/* Keep the quote action readable over each studio's primary button fill. */
+.quote-panel .quote-actions button.btn-primary {
+  color: var(--primary-darkest);
+}
+
 /* Testimonials carousel native scrollbar is replaced by the custom 75% scrollbar. */
 .testimonials-scroll-track {
   scrollbar-width: none;

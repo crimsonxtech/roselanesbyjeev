@@ -199,3 +199,18 @@ html[data-studio="petalstories"]:not(:has(#portfolio)) {
   :is(#siteHeader, #siteFooter) li:has(> a[href="#portfolio"]),
   main a[href="#portfolio"] { display: none; }
 }
+
+/* Keep the public portfolio opaque without sampling moving content behind it. */
+html[data-studio="petalstories"]:has(.site-background) {
+  --header-glass: #fff1e8;
+  --glass-bg: #fff3e9;
+  --glass-bg-solid: #fff3e9;
+
+  body *, body *::before, body *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  #contact [data-contact-card], #contact form {
+    background-color: var(--glass-bg);
+  }
+}

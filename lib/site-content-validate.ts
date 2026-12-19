@@ -177,6 +177,21 @@ function parsePurposes(raw: unknown, def: ContactPurpose[]): ContactPurpose[] {
   });
 }
 
+function parseDirections(o: Obj) {
+  const link = str(o, "directionsUrl", "Directions link", "", 2048, false);
+  if (!link) return "";
+  const url = URL.canParse(link) ? new URL(link) : null;
+  if (url && url.protocol === "https:" && !url.username && !url.password && !url.port) {
+    const host = url.hostname;
+    if (["maps.apple.com", "maps.app.goo.gl", "maps.google.com", "maps.google.co.in"].includes(host)
+      || (host === "goo.gl" && url.pathname.startsWith("/maps/"))
+      || (/^(www[.])?google[.](com|co[.]in)$/.test(host) && /^[/]maps([/]|$)/.test(url.pathname))) {
+      return url.href;
+    }
+  }
+  throw new ValidationError("Paste an HTTPS link from Google Maps or Apple Maps.");
+}
+
 export function parseContact(input: unknown): ContactContent {
   const o = obj(input);
   const d = defaults().contact;
@@ -198,6 +213,7 @@ export function parseContact(input: unknown): ContactContent {
   return {
     headingItalic: str(o, "headingItalic", "Heading (first part)", d.headingItalic, 30),
     headingBrand: str(o, "headingBrand", "Heading (highlighted part)", d.headingBrand, 40),
+    directionsUrl: parseDirections(o),
     studioTitle: str(o, "studioTitle", "Studio location", d.studioTitle, 60),
     studioLine1: str(o, "studioLine1", "Studio line 1", d.studioLine1, 60, false),
     studioLine2: str(o, "studioLine2", "Studio line 2", d.studioLine2, 60, false),

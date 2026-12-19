@@ -3,6 +3,12 @@ import { LoginForm } from "@/components/dashboard/login-form";
 import { Landscape } from "@/components/dashboard/landscape";
 import { Appearance, StudioName } from "@/components/dashboard/appearance";
 
+import { dashboardMetadata } from "@/lib/dashboard-metadata";
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ studio?: string }> }) {
+  return dashboardMetadata((await searchParams).studio, "Sign in");
+}
+
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ studio?: string }> }) {
   const petal = (await searchParams).studio === "petalstories";
   return (

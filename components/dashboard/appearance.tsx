@@ -1,15 +1,15 @@
 "use client";
-import { Moon, Sun, Aperture, Flower2 } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export function StudioName({ petal }: { petal: boolean }) {
-  const Mark = petal ? Flower2 : Aperture;
   return (
-    <span className="studio-name">
-      <Mark size={31} strokeWidth={1.4} />
-      {petal ? "Petal Stories" : "Roselanes"}
-      {!petal && <small>by Jeev</small>}
-    </span>
+    <span
+      className="studio-name"
+      role="img"
+      aria-label={petal ? "Petal Stories" : "Roselanes by Jeev"}
+      style={{ maskImage: petal ? "url(/petalstories/logo-pink.svg)" : "url(/brand/logo.svg)" }}
+    />
   );
 }
 

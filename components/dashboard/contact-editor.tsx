@@ -23,6 +23,15 @@ export function ContactEditor({ initial }: { initial: ContactContent }) {
           <TextField label="Line 1" value={c.studioLine1} max={60} onChange={(v) => set({ studioLine1: v })} />
           <TextField label="Line 2" value={c.studioLine2} max={60} onChange={(v) => set({ studioLine2: v })} />
         </Row>
+        <TextField
+          label="Directions link (optional)"
+          type="url"
+          placeholder="https://maps.app.goo.gl/…"
+          hint="Paste a Google Maps or Apple Maps share link. Leave blank to search Google Maps using Location and Line 1."
+          value={c.directionsUrl}
+          max={2048}
+          onChange={(directionsUrl) => set({ directionsUrl })}
+        />
       </Card>
 
       <Card title="Email">

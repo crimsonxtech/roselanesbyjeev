@@ -242,20 +242,15 @@
     text-wrap: balance;
   }
   & .studio-name {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    white-space: nowrap;
-    letter-spacing: -0.045em;
-    font: 500 24px/1 var(--title);
+    display: block;
+    width: min(100%, 7em);
+    height: 2.35em;
+    mask-position: left center;
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    background-color: currentColor;
+    font-size: 24px;
     color: var(--accent);
-  }
-  & .studio-name small {
-    font:
-      italic 13px Georgia,
-      serif;
-    letter-spacing: 0;
-    margin: 7px 0 0 -5px;
   }
   & .icon-btn {
     display: inline-grid;

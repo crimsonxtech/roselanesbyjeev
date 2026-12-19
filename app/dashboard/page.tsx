@@ -19,6 +19,12 @@ import { toPortfolioDTO } from "@/lib/portfolio-dto";
 import { isGalleryAdmin } from "@/lib/require-session";
 import { getSection } from "@/lib/site-content-server";
 
+import { dashboardMetadata } from "@/lib/dashboard-metadata";
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ studio?: string }> }) {
+  return dashboardMetadata((await searchParams).studio, "Dashboard");
+}
+
 export default async function DashboardPage({
   searchParams,
 }: {

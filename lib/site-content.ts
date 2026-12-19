@@ -55,6 +55,7 @@ export type ContactContent = {
   headingItalic: string;
   headingBrand: string;
   studioTitle: string;
+  directionsUrl: string;
   studioLine1: string;
   studioLine2: string;
   email: string;
@@ -141,6 +142,7 @@ export const DEFAULTS: SiteContentMap = {
     headingItalic: "Let's Create",
     headingBrand: "Something Beautiful",
     studioTitle: "Hyderabad, Telangana",
+    directionsUrl: "",
     studioLine1: "Roselanes by Jeev",
     studioLine2: "By Appointment Only",
     email: "roselanesbyjeev@gmail.com",
