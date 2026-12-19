@@ -662,7 +662,7 @@ export default function Footer({ sibling, hasReviews, instagram }: {
                 onClick={(event) => handleNavigation(event, "#hero")}
               >
                 <img
-                  src={petal ? "/petalstories/logo.svg" : "/brand/logo.svg"}
+                  src={petal ? "/petalstories/logo-pink.svg" : "/brand/logo.svg"}
                   alt={petal ? "Petal Stories" : "Roselanes by Jeev"}
                 />
               </a>
