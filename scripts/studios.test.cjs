@@ -105,3 +105,18 @@ test("Petal admin quotations validate recipients and escape editable copy", () =
   assert.match(revised, /₹48,000/);
   assert.doesNotMatch(revised, /55,000/);
 });
+
+test("Petal Stories replaces inherited Instagram details and preserves dashboard edits", () => {
+  const parent = withStudio(false, () => resolveSection("contact", null));
+  assert.equal(parent.instagramHandle, "@roselanes_by_jeev");
+  withStudio(true, () => {
+    for (const saved of [null, parent]) {
+      const contact = resolveSection("contact", saved);
+      assert.equal(contact.instagramUrl, "https://www.instagram.com/_petal_stories__/");
+      assert.equal(contact.instagramHandle, "@_petal_stories__");
+    }
+    const custom = { ...parent, instagramUrl: "https://www.instagram.com/custom/", instagramHandle: "@custom" };
+    assert.equal(resolveSection("contact", custom).instagramHandle, "@custom");
+    assert.equal(resolveSection("contact", custom).instagramUrl, custom.instagramUrl);
+  });
+});

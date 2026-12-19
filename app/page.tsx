@@ -27,6 +27,11 @@ async function renderStudio(sibling: string) {
     getSiteContent(),
   ]);
 
+  const instagram = isPetal() ? {
+    url: content.contact.instagramUrl,
+    handle: content.contact.instagramHandle,
+  } : undefined;
+
   return (
     <>
       <SiteBackground />
@@ -35,13 +40,7 @@ async function renderStudio(sibling: string) {
       <main className="relative z-[1] min-h-screen">
         <HeroSection content={content.hero} />
         {images.length > 0 && <PortfolioSection images={images.map(toPortfolioDTO)} />}
-        {isPetal() && !images.length && (
-          <section id="portfolio" className="mx-auto max-w-5xl px-6 py-24 text-center">
-            <h2 className="font-display text-5xl italic">Family portraits</h2>
-            <p className="mx-auto mt-5 max-w-lg">Our first stories are coming soon. <a className="underline" href="#contact">Get in touch</a> to ask about a session.</p>
-          </section>
-        )}
-        <QuoteSection />
+        <QuoteSection instagram={instagram} />
         {testimonials.length > 0 && (
           <TestimonialsSection
             testimonials={testimonials.map((t) => ({
@@ -57,7 +56,7 @@ async function renderStudio(sibling: string) {
         <AboutSection content={content.about} />
         <ContactSection content={content.contact} />
       </main>
-      <Footer sibling={sibling} hasReviews={!!testimonials.length} />
+      <Footer instagram={instagram} sibling={sibling} hasReviews={!!testimonials.length} />
     </>
   );
 }

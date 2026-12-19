@@ -1,5 +1,6 @@
 "use client"
 
+import { usePetal } from "@/components/studio-context"
 import * as React from "react"
 import { createPortal } from "react-dom"
 import Image from "next/image"
@@ -231,6 +232,7 @@ function StatCard({
 }
 
 export function HeroSection({ content }: { content: HeroContent }) {
+  const petal = usePetal()
   const heroRef = React.useRef<HTMLElement>(null)
 
   const HERO_IMAGES = React.useMemo<HeroImage[]>(
@@ -600,14 +602,14 @@ max-[560px]:[--hero-visual-size:none]
                 text-[var(--cream)]
               "
             >
-              <FitText targetPercent={0.8} minFontSize={32} maxFontSize={140}>
+              <FitText targetPercent={petal ? 0.97 : 0.8} minFontSize={petal ? 16 : 32} maxFontSize={140}>
                 <span className="italic">{content.headlineItalic}</span>{" "}
                 <span className="font-brand text-[var(--secondary)]">
                   {content.headlineBrand}
                 </span>
               </FitText>
               <FitText
-                targetPercent={0.5}
+                targetPercent={petal ? 0.72 : 0.5}
                 minFontSize={20}
                 maxFontSize={110}
                 className="italic"

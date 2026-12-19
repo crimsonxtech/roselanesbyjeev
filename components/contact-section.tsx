@@ -490,7 +490,7 @@ export default function ContactSection({ content }: { content: ContactContent })
                         <SelectValue placeholder="Select" />
                       </SelectTrigger>
 
-                      <SelectContent>
+                      <SelectContent className="contact-options">
                         {content.purposes.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                       </SelectContent>
                     </Select>

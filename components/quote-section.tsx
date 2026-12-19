@@ -418,7 +418,7 @@ function Stepper({
    MAIN COMPONENT
    ========================================================== */
 
-export function QuoteSection() {
+export function QuoteSection({ instagram }: { instagram?: { url: string; handle: string } }) {
   const petal = usePetal();
   const SERVICE_CATALOG = petal ? familyServices : WEDDING_SERVICES;
   const ADDON_CATALOG = petal ? ["Photo album", "Framed prints", "Extra portraits"] : WEDDING_ADDONS;
@@ -1956,12 +1956,12 @@ export function QuoteSection() {
             </p>
 
             <a
-              href="https://www.instagram.com/theroselanesbyjeev/"
+              href={instagram?.url ?? "https://www.instagram.com/theroselanesbyjeev/"}
               target="_blank"
               rel="noopener noreferrer"
               className="text-[.76rem] uppercase tracking-[0.12em] text-[var(--secondary-light)] hover:underline"
             >
-              @theroselanesbyjeev
+              {instagram?.handle ?? "@theroselanesbyjeev"}
             </a>
 
             <p className="mt-2 text-[.85rem] text-[var(--cream)]/60">

@@ -601,7 +601,11 @@ const FOOTER_STYLES = `
   }
 `;
 
-export default function Footer({ sibling, hasReviews }: { sibling: string; hasReviews: boolean }) {
+export default function Footer({ sibling, hasReviews, instagram }: {
+  sibling: string;
+  hasReviews: boolean;
+  instagram?: { url: string; handle: string };
+}) {
   const petal = usePetal();
   const handleTop = React.useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -755,13 +759,13 @@ export default function Footer({ sibling, hasReviews }: { sibling: string; hasRe
               </ul>
 
               <a
-                href="https://www.instagram.com/roselanes_by_jeev/"
+                href={instagram?.url ?? "https://www.instagram.com/roselanes_by_jeev/"}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="footer-instagram"
               >
                 <Instagram aria-hidden="true" />
-                <span>@roselanes_by_jeev</span>
+                <span>{instagram?.handle ?? "@roselanes_by_jeev"}</span>
                 <ArrowUpRight
                   aria-hidden="true"
                   style={{ width: 13, height: 13 }}

@@ -137,7 +137,7 @@ html[data-studio="petalstories"] .quote-panel {
 }
 
 /* Radix renders the list outside the quote panel. */
-html[data-studio="petalstories"] .quote-options {
+html[data-studio="petalstories"] :is(.quote-options, .contact-options) {
   background: #fffaf5;
   border-color: #d99ba1;
   box-shadow: 0 12px 32px #7f223226;
@@ -146,4 +146,56 @@ html[data-studio="petalstories"] .quote-options {
     &[data-highlighted] { background: #fbe0de; color: #87203d; }
     &[data-state="checked"] { background: #a3294b; color: #fffaf5; }
   }
+}
+
+html[data-studio="petalstories"] {
+  #siteHeader .nav-links a::before,
+  #siteHeader .mobile-nav-links a:is(:hover, :focus-visible) {
+    background: #ac31562b;
+  }
+  #siteHeader .nav-links a:focus-visible::before { opacity: 1; }
+
+  [data-about-card] {
+    background: linear-gradient(135deg, #e9ad9f55, #cc776937);
+    border-color: #a8425538;
+    box-shadow: 0 6px 20px #9332450a, inset 0 1px #fff8;
+    &:is(:hover, :focus-visible, [aria-pressed="true"]) {
+      border-color: #b52d5066;
+      box-shadow: 0 12px 28px #8431491c;
+    }
+  }
+
+  [data-testimonial-card] {
+    --primary: #fff4e8;
+    --primary-darkest-rgb: 54, 19, 32;
+    --cream: #fffaf5;
+    --secondary-light: #ffc4c9;
+    .testimonial-shade { background: linear-gradient(#4216274d, #421627e6 74%); }
+    .testimonial-fade { background: linear-gradient(transparent, #642339db 62%, #50172b); }
+    .testimonial-mark {
+      color: #fff1dc;
+      text-shadow: 0 1px 6px #481127a6;
+    }
+  }
+
+  #contact-purpose {
+    color: var(--cream);
+    border-color: var(--glass-border);
+    background: var(--input-bg);
+    &[data-placeholder] { color: #78514e; }
+    & > span { color: inherit; }
+    svg { color: var(--secondary); }
+    &:is(:hover, :focus-visible, [data-state="open"]) {
+      background: var(--input-focus-bg);
+      border-color: var(--secondary-light);
+      box-shadow: 0 0 0 4px #b52d5026;
+    }
+    &[aria-invalid="true"] { border-color: #b21621; }
+  }
+}
+
+/* Gallery links become available with the first published photograph. */
+html[data-studio="petalstories"]:not(:has(#portfolio)) {
+  :is(#siteHeader, #siteFooter) li:has(> a[href="#portfolio"]),
+  main a[href="#portfolio"] { display: none; }
 }

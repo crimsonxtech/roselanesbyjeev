@@ -1031,7 +1031,7 @@ const handleResize = () => {
   aria-hidden="true"
   className={[
     "pointer-events-none absolute inset-0 z-[1]",
-    "bg-black/50 opacity-0",
+    "testimonial-shade bg-black/50 opacity-0",
     "transition-opacity duration-[400ms] ease-[var(--ease)]",
     "group-hover:opacity-100",
 
@@ -1046,7 +1046,7 @@ const handleResize = () => {
                       aria-hidden="true"
                       className={[
                         "pointer-events-none absolute inset-x-0 bottom-0 z-[2]",
-                        "h-[27%]",
+                        "testimonial-fade h-[27%]",
                         "bg-[linear-gradient(0deg,var(--secondary-light)_0%,var(--secondary)_35%,rgba(210,184,133,.45)_64%,rgba(210,184,133,0)_100%)]",
                         "transition-[height,opacity] duration-[400ms] ease-[var(--ease)]",
                         "group-hover:h-[29%]",
@@ -1060,7 +1060,7 @@ const handleResize = () => {
                     {/* Quote mark */}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute left-7 top-6 z-[4] font-display text-5xl leading-none text-[var(--secondary-light)]/70"
+                      className="testimonial-mark pointer-events-none absolute left-7 top-6 z-[4] font-display text-5xl leading-none text-[var(--secondary-light)]/70"
                     >
                       &ldquo;
                     </div>

@@ -32,6 +32,8 @@ export const petalDefaults: SiteContentMap = {
   },
   contact: {
     ...DEFAULTS.contact,
+    instagramUrl: "https://www.instagram.com/_petal_stories__/",
+    instagramHandle: "@_petal_stories__",
     headingItalic: "Tell Us",
     headingBrand: "Your Story",
     studioLine1: "Petal Stories by Roselanes",

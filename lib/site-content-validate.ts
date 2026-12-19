@@ -207,8 +207,11 @@ export function parseContact(input: unknown): ContactContent {
     whatsapp,
     whatsappMessage: str(o, "whatsappMessage", "WhatsApp message", d.whatsappMessage, 300, false),
     whatsappLabel: str(o, "whatsappLabel", "WhatsApp link text", d.whatsappLabel, 30),
-    instagramUrl,
-    instagramHandle: str(o, "instagramHandle", "Instagram handle", d.instagramHandle, 40),
+    // Older Petal contact records inherited the parent studio's account.
+    instagramUrl: instagramUrl === DEFAULTS.contact.instagramUrl ? d.instagramUrl : instagramUrl,
+    instagramHandle: o.instagramHandle === DEFAULTS.contact.instagramHandle
+      ? d.instagramHandle
+      : str(o, "instagramHandle", "Instagram handle", d.instagramHandle, 40),
     instagramLabel: str(o, "instagramLabel", "Instagram caption", d.instagramLabel, 40),
     replyNote: str(o, "replyNote", "Reply note", d.replyNote, 80, false),
     purposes: parsePurposes(o.purposes, d.purposes),

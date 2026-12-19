@@ -13,7 +13,7 @@ async function petalHost() {
 
 export async function generateMetadata(): Promise<Metadata> {
   return await petalHost() ? {
-    title: "Petal Stories | Roselanes by Jeev",
+    title: "Petal Stories | Pixtack",
     description: "Maternity, newborn and family photography in Hyderabad by Petal Stories.",
     icons: { icon: "/petalstories/icon.svg" },
   } : {
