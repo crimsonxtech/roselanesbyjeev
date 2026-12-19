@@ -69,8 +69,7 @@ allowlist still required to publish galleries.
    default. Set `PETAL_FROM_EMAIL` only after verifying the alternate sender.
    The optional favorites endpoint must target the child prefix, otherwise
    favorites are stored locally in the visitor's browser.
-5. Replace `public/petalstories/logo.svg` and `icon.svg` with final artwork.
-   Select Petal Stories in the dashboard to add photography, testimonials and
+5. Select Petal Stories in the dashboard to add photography, testimonials and
    copy. The initial images are illustrations. Zero-valued hero statistics
    display their labels only.
 
