@@ -7,14 +7,14 @@ import type { Gallery, Photo } from "./types";
 
 // ── Loading ──────────────────────────────────────────────────────────
 
-export async function loadGallery(client: string): Promise<Gallery> {
+export async function loadGallery(client: string, petal = isPetalHost(location.hostname), signal?: AbortSignal): Promise<Gallery> {
     if (!client) throw new Error("Missing event.");
 
     const folder =
-        `${PIXORA_CONFIG.R2_BASE_URL}/${isPetalHost(location.hostname) ? "petalstories" : PIXORA_CONFIG.PREFIX}/${encodeURIComponent(client)}/`;
-    let res = await fetch(folder + PIXORA_CONFIG.GALLERY_FILE, { cache: "no-store" });
+        `${PIXORA_CONFIG.R2_BASE_URL}/${petal ? "petalstories" : PIXORA_CONFIG.PREFIX}/${encodeURIComponent(client)}/`;
+    let res = await fetch(folder + PIXORA_CONFIG.GALLERY_FILE, { cache: "no-store", signal });
     if (res.status === 404 && PIXORA_CONFIG.GALLERY_FILE !== "gallery.json") {
-        res = await fetch(folder + "gallery.json", { cache: "no-store" });
+        res = await fetch(folder + "gallery.json", { cache: "no-store", signal });
     }
     if (!res.ok) throw new Error("Failed to load gallery.");
     const gallery = (await res.json()) as Gallery & { deleted?: boolean };
