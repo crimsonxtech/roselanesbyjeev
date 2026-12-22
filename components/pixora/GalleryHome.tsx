@@ -4,11 +4,10 @@ import { usePetal } from "@/components/studio-context";
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Heart } from "lucide-react";
 import { useGallery } from "./GalleryProvider";
 import AlbumView from "./AlbumView";
-import PhotoActions from "./PhotoActions";
-import PhotoViewer, { useViewer } from "./PhotoViewer";
+import FavoritesLink from "./FavoritesLink";
 import ScrollTopButton from "./ScrollTopButton";
 
 // Client landing page (/{client}): cover hero, album cards, favorites.
@@ -25,19 +24,19 @@ function AlbumList() {
     const petal = usePetal();
     const { client, gallery, getFavorites } = useGallery();
     const router = useRouter();
-    const viewer = useViewer();
+
 
     const albums = gallery.albums ?? [];
 
-    // Snapshot on load (like the original): hearts update live, but the
-    // list itself doesn't shuffle under the visitor's cursor.
-    const [favorites] = useState(() => getFavorites());
+    const favorites = getFavorites();
+    const cover = favorites[0]?.thumb || gallery.coverImage;
 
     const openAlbum = (id: string) =>
         router.push(`/${encodeURIComponent(client)}/${encodeURIComponent(id)}`);
 
     return (
         <>
+            <FavoritesLink client={client} count={favorites.length} />
             <div className="hero-wrapper">
                 <header id="hero">
                     <div
@@ -79,6 +78,12 @@ function AlbumList() {
                     </div>
 
                     <div id="albums" className="card-row">
+                        <Link className="album-card favorites-album" href={`/${encodeURIComponent(client)}/favorites`}>
+                            {cover && <img src={cover} alt="" />}
+                            <Heart className="favorites-emblem" aria-hidden />
+                            <div className="album-card-fade" />
+                            <div className="album-card-name">Favourites ({favorites.length})</div>
+                        </Link>
                         {albums.map((album) => (
                             <div
                                 key={album.id}
@@ -100,30 +105,8 @@ function AlbumList() {
                     </div>
                 </section>
 
-                {favorites.length > 0 && (
-                    <section id="favoritesSection">
-                        <div className="section-header">
-                            <h2>Favorites</h2>
-                            <span id="favoritesCount">{favorites.length} Photos</span>
-                        </div>
-
-                        <div id="favorites" className="favorites-grid">
-                            {favorites.map((photo, index) => (
-                                <div
-                                    key={photo.id || photo.thumb}
-                                    className="photo favorite-card"
-                                    onClick={() => viewer.openLightbox(favorites, index)}
-                                >
-                                    <img loading="lazy" src={photo.thumb} alt="" />
-                                    <PhotoActions photo={photo} />
-                                </div>
-                            ))}
-                        </div>
-                    </section>
-                )}
             </main>
 
-            <PhotoViewer view={viewer.view} setView={viewer.setView} />
             <ScrollTopButton />
         </>
     );

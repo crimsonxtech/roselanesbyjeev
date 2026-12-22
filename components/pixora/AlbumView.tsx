@@ -4,18 +4,19 @@ import { usePetal } from "@/components/studio-context";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGallery } from "./GalleryProvider";
+import FavoritesLink from "./FavoritesLink";
 import JustifiedGrid from "./JustifiedGrid";
 import PhotoViewer, { useViewer } from "./PhotoViewer";
 import ScrollTopButton from "./ScrollTopButton";
 import SelectionToolbar from "./SelectionToolbar";
 import { useContentProtection } from "./useContentProtection";
-import { downloadOriginal, downloadZip } from "./lib/gallery";
+import { downloadOriginal, downloadZip, photoKey } from "./lib/gallery";
 
 // Album page (/{client}/{albumId}) — also serves /{client}/favorites.
 // Must be rendered inside <PixoraRoot> and <GalleryProvider>.
 export default function AlbumView({ albumId, projectHome = false }: { albumId: string; projectHome?: boolean }) {
     const petal = usePetal();
-    const { client, gallery, isFavorite, addFavorite, getFavorites, ensureAuthorized } = useGallery();
+    const { client, gallery, isFavorite, addFavorite, toggleFavorite, getFavorites, ensureAuthorized } = useGallery();
     const viewer = useViewer();
 
     useContentProtection();
@@ -23,27 +24,34 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     const isFavoritesView = albumId === "favorites";
     const album = isFavoritesView ? undefined : (gallery.albums ?? []).find((a) => a.id === albumId);
 
-    // Favorites page: snapshot on load, same as the original.
-    const [favoriteSnapshot] = useState(() => (isFavoritesView ? getFavorites() : []));
-
-    const sections = useMemo(() => album?.sections ?? [], [album]);
+    const favorites = useMemo(() => getFavorites(), [getFavorites]);
+    const sections = useMemo(() => {
+        if (!isFavoritesView) return album?.sections ?? [];
+        const filters = [{ name: "All", photos: favorites }];
+        if ((gallery.albums?.length ?? 0) > 1) {
+            for (const item of gallery.albums!) {
+                const keys = new Set(item.sections.flatMap(section => section.photos.map(photoKey)));
+                filters.push({ name: item.name, photos: favorites.filter(p => keys.has(photoKey(p))) });
+            }
+        }
+        return filters;
+    }, [album, favorites, gallery.albums, isFavoritesView]);
     const [sectionIndex, setSectionIndex] = useState(0);
     const hideTabs = sections.length === 1 && sections[0].name === "default";
-
-    const albumName = isFavoritesView ? "Favorites" : album?.name ?? "";
-    const currentPhotos = useMemo(
-        () => (isFavoritesView ? favoriteSnapshot : sections[sectionIndex]?.photos ?? []),
-        [isFavoritesView, favoriteSnapshot, sections, sectionIndex]
-    );
+    const albumName = isFavoritesView ? "Favourites" : album?.name ?? "";
+    const currentPhotos = sections[sectionIndex]?.photos ?? [];
     const allAlbumPhotos = useMemo(
-        () => (isFavoritesView ? favoriteSnapshot : sections.flatMap((s) => s.photos ?? [])),
-        [isFavoritesView, favoriteSnapshot, sections]
+        () => isFavoritesView ? currentPhotos : sections.flatMap(s => s.photos),
+        [isFavoritesView, currentPhotos, sections]
     );
-    const countLabel = `${isFavoritesView ? favoriteSnapshot.length : album?.photoCount ?? allAlbumPhotos.length} Photos`;
+    const count = isFavoritesView ? currentPhotos.length : album?.photoCount ?? allAlbumPhotos.length;
+    const countLabel = `${count} ${count === 1 ? "Photo" : "Photos"}`;
 
     // Bulk-select state
     const [selectionMode, setSelectionMode] = useState(false);
-    const [selected, setSelected] = useState<Set<number>>(new Set());
+    const [selectedKeys, setSelected] = useState<Set<string>>(new Set());
+    const selected = useMemo(() => new Set(currentPhotos.flatMap((photo, i) =>
+        selectedKeys.has(photoKey(photo)) ? [i] : [])), [currentPhotos, selectedKeys]);
     const [downloading, setDownloading] = useState(false);
 
     const selectedPhotos = useMemo(
@@ -95,15 +103,19 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
 
         setSelected((prev) => {
             const next = new Set(prev);
-            if (next.has(index)) next.delete(index);
-            else next.add(index);
+            const key = photoKey(currentPhotos[index]);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
             return next;
         });
     };
 
     const favoriteSelection = async () => {
         if (!(await ensureAuthorized())) return;
-        selectedPhotos.forEach((photo) => addFavorite(photo));
+        if (isFavoritesView) {
+            selectedPhotos.forEach(toggleFavorite);
+            exitSelection();
+        } else selectedPhotos.forEach(addFavorite);
     };
 
     const downloadSelection = async () => {
@@ -124,15 +136,16 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     }
 
     const coverImage = projectHome ? gallery.coverImage || album?.coverImage : album?.coverImage;
-    const favorites = projectHome ? getFavorites().length : 0;
+
 
     return (
         <>
+            <FavoritesLink client={client} count={favorites.length} active={isFavoritesView} />
             {!projectHome && <Link id="backBtn" href={`/${encodeURIComponent(client)}`}>
                 ←
             </Link>}
 
-            <div className="hero-wrapper">
+            {!isFavoritesView && <div className="hero-wrapper">
                 <header id="hero" className="album-hero">
                     <div
                         id="heroBg"
@@ -169,14 +182,36 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                         </div>
                     </div>
                 </header>
-            </div>
+            </div>}
 
-            <div className="gallery-container" id="photosHeading">
+            <div className={`gallery-container${isFavoritesView ? " favorites-page" : ""}`} id="photosHeading">
+                {isFavoritesView && <>
+                    <div className="favorites-heading">
+                        <div>
+                            <p>{gallery.coupleNames || gallery.projectName}</p>
+                            <h1>Favourites</h1>
+                        </div>
+                        {!!currentPhotos.length && <button className="select-toggle-btn"
+                            onClick={() => viewer.openSlideshow(currentPhotos)}>▶ Slideshow</button>}
+                    </div>
+                    {sections.length > 1 && <div className="favorites-filters" role="group" aria-label="Filter favourites by album">
+                        {sections.map((section, i) => (
+                            <button key={i} aria-pressed={i === sectionIndex} onClick={() => selectTab(i)}>
+                                {section.name} ({section.photos.length})
+                            </button>
+                        ))}
+                    </div>}
+                    {!currentPhotos.length && <div className="favorites-empty">
+                        <p>{favorites.length ? "No favourites in this album yet." : "Tap the heart on a photo to save it here."}</p>
+                        <Link href={`/${encodeURIComponent(client)}`}>Browse gallery →</Link>
+                    </div>}
+                </>}
                 <div className={`gallery-toolbar ${selectionMode ? "selecting" : ""}`}>
                     {currentPhotos.length > 0 && (
                         <SelectionToolbar
                             selectionMode={selectionMode}
                             selectedCount={selected.size}
+                            removing={isFavoritesView}
                             allFavorited={allFavorited}
                             downloading={downloading}
                             onStart={() => setSelectionMode(true)}
@@ -200,9 +235,6 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                         </div>
                     )}
 
-                    {favorites > 0 && !selectionMode && (
-                        <Link href={`/${encodeURIComponent(client)}/favorites`}>♥ Favorites ({favorites})</Link>
-                    )}
                     <p id="albumCount">{countLabel}</p>
                 </div>
 
@@ -210,7 +242,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
 
                 {/* key: rebuild the grid when switching sections */}
                 <JustifiedGrid
-                    key={isFavoritesView ? "favorites" : sectionIndex}
+                    key={sectionIndex}
                     photos={currentPhotos}
                     selectionMode={selectionMode}
                     selected={selected}

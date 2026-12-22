@@ -6,6 +6,7 @@ import { Download, Heart, LoaderCircle, X } from "lucide-react";
 interface Props {
     selectionMode: boolean;
     selectedCount: number;
+    removing: boolean;
     allFavorited: boolean;
     downloading: boolean;
     onStart: () => void;
@@ -19,6 +20,7 @@ interface Props {
 export default function SelectionToolbar({
     selectionMode,
     selectedCount,
+    removing,
     allFavorited,
     downloading,
     onStart,
@@ -64,7 +66,8 @@ export default function SelectionToolbar({
                         id="favoriteSelectedBtn"
                         className={`toolbar-btn ${allFavorited ? "active" : ""}`}
                         onClick={onFavorite}
-                        aria-label="Favorite selected"
+                        aria-label={removing ? "Remove selected from favourites" : "Favorite selected"}
+                        title={removing ? "Remove selected from favourites" : "Add selected to favourites"}
                     >
                         <Heart />
                     </button>

@@ -2505,3 +2505,87 @@ background-position:200px;
 .pixora-root .lb-icon-btn.loading svg{
     animation:px-lb-spin .8s linear infinite;
 }
+
+/* Project-wide favourites share the studio palette. */
+.pixora-root .favorites-link {
+    position: fixed;
+    z-index: 1000;
+    top: max(36px, env(safe-area-inset-top));
+    right: 28px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 18px;
+    min-height: 44px;
+    border-radius: 999px;
+    border: var(--border-strong);
+    background: var(--primary-darkest);
+    color: var(--secondary-light);
+    box-shadow: 0 4px 20px #18000a33;
+    text-decoration: none;
+    font-size: 15px;
+    transition: background .2s;
+}
+.pixora-root .favorites-link:hover { background: var(--primary); }
+.pixora-root .album-hero .play-btn { top: 90px; }
+.pixora-root .favorites-album { background: var(--primary-darker); }
+.pixora-root .favorites-album img { opacity: .65; }
+.pixora-root .favorites-emblem {
+    position: absolute;
+    top: 44%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 52px;
+    height: 52px;
+    color: var(--secondary-light);
+    fill: var(--primary);
+    stroke-width: 1.3;
+}
+.pixora-root .favorites-page { padding-top: 120px; }
+.pixora-root .favorites-heading,
+.pixora-root .favorites-page .gallery-toolbar {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 20px 0;
+}
+.pixora-root .favorites-heading h1 {
+    font-size: clamp(36px, 5vw, 72px);
+    color: var(--secondary-light);
+    line-height: 1.2;
+}
+.pixora-root .favorites-heading p { color: var(--secondary); }
+.pixora-root .favorites-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.pixora-root .favorites-filters button {
+    min-height: 44px;
+    padding: 8px 18px;
+    border-radius: 999px;
+    border: var(--border-strong);
+    background: var(--primary-darker);
+    color: var(--secondary-light);
+    transition: background .2s, color .2s;
+}
+.pixora-root .favorites-filters button:hover { background: var(--primary); }
+.pixora-root .favorites-filters button[aria-pressed=true] {
+    background: var(--secondary-light);
+    color: var(--primary-darkest);
+}
+.pixora-root .favorites-empty {
+    padding: 64px 12px;
+    text-align: center;
+    color: var(--cream);
+}
+.pixora-root .favorites-empty a { display: inline-block; margin-top: 16px; color: var(--secondary); }
+@media (max-width: 768px) {
+    .pixora-root .favorites-link {
+        top: max(16px, env(safe-area-inset-top));
+        right: 14px;
+        font-size: 13px;
+        padding: 0 12px;
+    }
+    .pixora-root .hero-logo img { max-width: 40vw; height: auto; max-height: 84px; }
+    .pixora-root .album-hero .play-btn { top: 64px; }
+    .pixora-root .favorites-page { padding: 76px 14px 20px; }
+}
