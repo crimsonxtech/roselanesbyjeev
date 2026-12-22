@@ -5,7 +5,7 @@ import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCom
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { PIXORA_CONFIG } from "@/components/pixora/lib/config";
 import type { Gallery } from "@/components/pixora/lib/types";
-import { encodeWebpVariants } from "@/lib/image-variants";
+import { encodeDisplay, encodeThumbnail, encodeWebpVariants } from "@/lib/image-variants";
 import { IMMUTABLE_CACHE } from "@/lib/media";
 import { createR2Client, r2 } from "@/lib/r2";
 import {
@@ -167,7 +167,7 @@ export async function failedPhotoPreview(keys: ReturnType<typeof photoKeys>, typ
     .rotate().resize(160, 160, { fit: "inside", withoutEnlargement: true }).jpeg().toBuffer();
 }
 
-export async function prepareGalleryVariants(bytes: Uint8Array) {
+async function convertGalleryPhoto<T>(bytes: Uint8Array, encode: (input: Uint8Array, limit: number) => Promise<T>) {
   // Read the header before allocating a pixel buffer. For large JPEGs, use
   // shrink-on-load here to keep memory bounded for very large originals.
   const info = await sharp(bytes, { limitInputPixels: false }).metadata().catch(() => {
@@ -183,21 +183,101 @@ export async function prepareGalleryVariants(bytes: Uint8Array) {
       ? await sharp(bytes, { limitInputPixels: limit }).rotate()
           .resize(2400, 2400, { fit: "inside" }).png({ compressionLevel: 1 }).toBuffer()
       : bytes;
-    return await encodeWebpVariants(input, limit);
+    return await encode(input, limit);
   } catch (error) {
     console.error("Gallery preview conversion failed", error);
     throw new GalleryProjectError(`Could not process this ${info.width} × ${info.height} ${info.format.toUpperCase()}. Retry or re-export it as a JPEG.`);
   }
 }
 
-export async function optimizePhoto(keys: ReturnType<typeof photoKeys>, type: PhotoSource["type"]) {
-  const bytes = await readSource(keys, type);
-  const { thumb, display, width, height } = await prepareGalleryVariants(bytes);
+export async function prepareGalleryVariants(bytes: Uint8Array) {
+  return convertGalleryPhoto(bytes, encodeWebpVariants);
+}
 
-  await Promise.all([
-    galleryStorage().send(new PutObjectCommand({ Bucket: galleryBucket, Key: keys.thumb, Body: thumb, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE })),
-    galleryStorage().send(new PutObjectCommand({ Bucket: galleryBucket, Key: keys.display, Body: display, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE })),
-  ]);
+type Dimensions = { width: number; height: number };
+
+// The gallery layout needs the actual display dimensions. Older R2 objects
+// have no custom metadata, so read just the first WebP chunk, never the original.
+async function displaySize(key: string): Promise<Dimensions | null> {
+  try {
+    const response = await galleryStorage().send(new GetObjectCommand({
+      Bucket: galleryBucket, Key: key, Range: "bytes=0-31",
+    }));
+    if (!response.Body) throw new Error("Missing display response body");
+    const data = Buffer.from(await response.Body.transformToByteArray());
+    if (data.length < 30 || data.toString("ascii", 0, 4) !== "RIFF" ||
+        data.toString("ascii", 8, 12) !== "WEBP") return null;
+    let width: number, height: number;
+    switch (data.toString("ascii", 12, 16)) {
+      case "VP8 ":
+        width = data.readUInt16LE(26) & 0x3fff;
+        height = data.readUInt16LE(28) & 0x3fff;
+        break;
+      case "VP8X":
+        width = data.readUIntLE(24, 3) + 1;
+        height = data.readUIntLE(27, 3) + 1;
+        break;
+      case "VP8L": {
+        const bits = data.readUInt32LE(21);
+        width = (bits & 0x3fff) + 1;
+        height = ((bits >>> 14) & 0x3fff) + 1;
+        break;
+      }
+      default: return null;
+    }
+    return width && height && width <= 2400 && height <= 2400 ? { width, height } : null;
+  } catch (error) {
+    if (httpStatus(error) === 404) return null;
+    throw error;
+  }
+}
+
+export async function storedDimensions(body: Record<string, unknown>) {
+  const ids = body.dimensions;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 64 || !ids.every(isGalleryId))
+    throw new GalleryProjectError("Invalid preview selection.");
+  const sources = ids.map(id => getPhotoUpload({ ...body, id, type: "image/jpeg" }));
+  await assertUploadProject(sources[0].project, sources[0].existing);
+  const sizes: Record<string, Dimensions | null> = {};
+  for (let i = 0; i < ids.length; i += 8) {
+    await Promise.all(sources.slice(i, i + 8).map(async ({ keys }, offset) => {
+      sizes[ids[i + offset]] = await displaySize(keys.display);
+    }));
+  }
+  return sizes;
+}
+
+async function hasThumbnail(key: string) {
+  try {
+    const response = await galleryStorage().send(new HeadObjectCommand({ Bucket: galleryBucket, Key: key }));
+    return !!response.ContentLength;
+  } catch (error) {
+    if (httpStatus(error) === 404) return false;
+    throw error;
+  }
+}
+
+export async function optimizePhoto(keys: ReturnType<typeof photoKeys>, type: PhotoSource["type"], resume = true) {
+  const [hasThumb, size] = resume
+    ? await Promise.all([hasThumbnail(keys.thumb), displaySize(keys.display)])
+    : [false, null] as const;
+  if (hasThumb && size) return size;
+
+  const bytes = await readSource(keys, type);
+  const put = (Key: string, Body: Buffer) => galleryStorage().send(new PutObjectCommand({
+    Bucket: galleryBucket, Key, Body, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE,
+  }));
+  if (size || hasThumb) {
+    if (size) {
+      await put(keys.thumb, await convertGalleryPhoto(bytes, encodeThumbnail));
+      return size;
+    }
+    const display = await convertGalleryPhoto(bytes, encodeDisplay);
+    await put(keys.display, display.data);
+    return { width: display.info.width, height: display.info.height };
+  }
+  const { thumb, display, width, height } = await prepareGalleryVariants(bytes);
+  await Promise.all([put(keys.thumb, thumb), put(keys.display, display)]);
   return { width, height };
 }
 

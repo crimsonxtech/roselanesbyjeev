@@ -385,7 +385,8 @@ export async function unlinkedPhotos(body: Record<string, unknown>) {
     const preview = keysInAlbum.has(thumb)
       ? PIXORA_CONFIG.R2_BASE_URL + "/" + thumb.split("/").map(encodeURIComponent).join("/")
       : undefined;
-    photos.push({ id, name, type, preview, ...originals.get(key) });
+    const complete = !!preview && keysInAlbum.has(storagePrefix(project) + folder + "/display/" + id + ".webp");
+    photos.push({ id, name, type, preview, complete, ...originals.get(key) });
   }
   return { photos };
 }

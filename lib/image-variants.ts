@@ -17,34 +17,38 @@ export const GALLERY_IMAGE = {
   display: { longEdge: 2400, quality: 82, effort: 6 },
 } as const;
 
-export async function encodeWebpVariants(bytes: Uint8Array, limitInputPixels = 400_000_000) {
-  const base = sharp(bytes, { failOn: "error", limitInputPixels }).rotate();
+export function encodeThumbnail(bytes: Uint8Array, limitInputPixels: number) {
+  return sharp(bytes, { failOn: "error", limitInputPixels }).rotate()
+    .resize({ width: GALLERY_IMAGE.thumb.width, withoutEnlargement: true })
+    .sharpen({ sigma: 0.5 })
+    .webp({
+      quality: GALLERY_IMAGE.thumb.quality,
+      effort: GALLERY_IMAGE.thumb.effort,
+      smartSubsample: true,
+    })
+    .toBuffer();
+}
 
+export function encodeDisplay(bytes: Uint8Array, limitInputPixels: number) {
+  return sharp(bytes, { failOn: "error", limitInputPixels }).rotate()
+    .resize({
+      width: GALLERY_IMAGE.display.longEdge,
+      height: GALLERY_IMAGE.display.longEdge,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .webp({
+      quality: GALLERY_IMAGE.display.quality,
+      effort: GALLERY_IMAGE.display.effort,
+      smartSubsample: true,
+    })
+    .toBuffer({ resolveWithObject: true });
+}
+
+export async function encodeWebpVariants(bytes: Uint8Array, limitInputPixels = 400_000_000) {
   const [thumbOut, displayOut] = await Promise.all([
-    base
-      .clone()
-      .resize({ width: GALLERY_IMAGE.thumb.width, withoutEnlargement: true })
-      .sharpen({ sigma: 0.5 })
-      .webp({
-        quality: GALLERY_IMAGE.thumb.quality,
-        effort: GALLERY_IMAGE.thumb.effort,
-        smartSubsample: true,
-      })
-      .toBuffer(),
-    base
-      .clone()
-      .resize({
-        width: GALLERY_IMAGE.display.longEdge,
-        height: GALLERY_IMAGE.display.longEdge,
-        fit: "inside",
-        withoutEnlargement: true,
-      })
-      .webp({
-        quality: GALLERY_IMAGE.display.quality,
-        effort: GALLERY_IMAGE.display.effort,
-        smartSubsample: true,
-      })
-      .toBuffer({ resolveWithObject: true }),
+    encodeThumbnail(bytes, limitInputPixels),
+    encodeDisplay(bytes, limitInputPixels),
   ]);
 
   return {

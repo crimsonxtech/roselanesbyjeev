@@ -99,7 +99,8 @@ export async function uploadGalleryPhotos(
       const url = galleryEndpoint + "/photos";
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          if (!photo.sourceUploaded) {
+          const fresh = !photo.sourceUploaded;
+          if (fresh) {
             await transfer(async () => {
               photo.state = "uploading";
               photo.progress = 0;
@@ -114,7 +115,7 @@ export async function uploadGalleryPhotos(
             });
           }
           photo.state = "optimizing";
-          const dimensions = await preview(() => request<Pick<UploadedPhoto, "width" | "height">>(url, "PUT", source, petal));
+          const dimensions = await preview(() => request<Pick<UploadedPhoto, "width" | "height">>(url, "PUT", { ...source, fresh }, petal));
           photo.result = { id: photo.id, type: photo.type, name: photo.file.name, ...dimensions };
           delete photo.error;
           photo.state = "ready";

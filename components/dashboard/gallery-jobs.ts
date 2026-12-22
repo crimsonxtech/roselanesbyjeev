@@ -8,6 +8,7 @@ export type Job = {
   albums: UploadAlbum[];
   target?: { section: number; revision: string };
   recovered?: boolean;
+  checking?: string;
   saved?: number;
   checked?: boolean;
   running?: boolean;
@@ -69,7 +70,7 @@ export async function matchOriginals(existing: PendingPhoto[], incoming: Pending
 function serialize(job: Job) {
   return JSON.stringify(job, (key, value) => {
     if (key === "file") return { name: value.name, size: value.size, lastModified: value.lastModified };
-    if (key !== "running" && key !== "progress") return value;
+    if (key !== "checking" && key !== "running" && key !== "progress") return value;
   });
 }
 
@@ -167,6 +168,7 @@ export class GalleryJobs {
     } catch (error) {
       job.error = errorText(error);
     } finally {
+      delete job.checking;
       job.running = false;
       this.update(this.jobs.includes(job) ? job : undefined);
     }
@@ -199,25 +201,52 @@ export class GalleryJobs {
   }
 
   async scan(job: Job, album: UploadAlbum) {
-    const { photos } = await request<{ photos: (PhotoSource & { name: string; preview?: string; bytes: number; etag?: string })[] }>(
-      galleryEndpoint + "/photos", "POST", {
-        scan: true, project: job.name, album: job.target ? album.id : album.name, existing: !!job.target,
-      }, this.petal);
-    const found = new Map(photos.map(p => [p.id, p]));
-    for (const p of album.photos) {
-      const match = found.get(p.id);
-      if (match) {
-        found.delete(p.id);
-        p.preview = match.preview;
-        p.bytes = match.bytes;
-        p.etag = match.etag;
-        p.sourceUploaded = true;
-        delete p.missingSize;
+    type Stored = PhotoSource & { name: string; preview?: string; bytes: number; etag?: string; complete: boolean };
+    type Size = { width: number; height: number };
+    const destination = { project: job.name, album: job.target ? album.id : album.name, existing: !!job.target };
+    const url = galleryEndpoint + "/photos";
+    const { photos } = await request<{ photos: Stored[] }>(url, "POST", { ...destination, scan: true }, this.petal);
+    const local = new Map(album.photos.map(p => [p.id, p]));
+    const added: PendingPhoto[] = [];
+    const check: PendingPhoto[] = [];
+    for (const stored of photos) {
+      const { id, name, type, preview, bytes, etag, complete } = stored;
+      let p = local.get(id);
+      if (!p) {
+        p = { id, type, file: new File([], name), state: "queued" };
+        added.push(p);
+      }
+      Object.assign(p, { preview, bytes, etag, sourceUploaded: true });
+      delete p.missingSize;
+      if (!complete && p.result) {
+        delete p.result;
+        p.state = "queued";
+      }
+      if (complete && !p.result) check.push(p);
+    }
+    // Keep each request bounded even on a 5,000-photo project. If a
+    // batch fails, the normal resume path rechecks R2 before conversion.
+    for (let i = 0; i < check.length; i += 64) {
+      const batch = check.slice(i, i + 64);
+      job.checking = `Checking saved previews · ${i} of ${check.length}`;
+      this.update();
+      const sizes = await request<Record<string, Size | null>>(url, "POST", {
+        ...destination, dimensions: batch.map(p => p.id),
+      }, this.petal).catch(() => null);
+      if (!sizes) {
+        job.error = "Some previews could not be checked. Resume to check them again.";
+        continue;
+      }
+      for (const p of batch) {
+        const size = sizes[p.id];
+        if (!size) continue;
+        p.result = { id: p.id, type: p.type, name: p.file.name, ...size };
+        p.state = "ready";
+        delete p.error;
       }
     }
-    return Array.from(found.values(), (p): PendingPhoto => ({
-      ...p, file: new File([], p.name), sourceUploaded: true, state: "queued",
-    }));
+    delete job.checking;
+    return added;
   }
 
   publish(job: Job, skipFailed: boolean, onPublished: (path: string) => void) {
@@ -245,7 +274,10 @@ export class GalleryJobs {
       await this.check(job);
       const target = job.target;
       const endpoint = galleryEndpoint + "/" + encodeURIComponent(job.name);
-      if (album.photos.some(p => p.missingSize)) await this.scan(job, album);
+      if (album.photos.some(p => p.missingSize || (p.sourceUploaded && !p.result && !retryIds))) {
+        await this.scan(job, album);
+        this.update(job);
+      }
       if (target) {
         const current = await request<GalleryEdit>(endpoint, "GET", undefined, this.petal);
         const linked = new Set([...current.highlights, ...current.albums.flatMap(a => a.sections.flatMap(s => s.photos))].map(p => p.id));

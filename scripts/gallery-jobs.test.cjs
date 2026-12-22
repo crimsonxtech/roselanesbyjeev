@@ -265,3 +265,81 @@ test("high resolution JPEG originals generate previews and unreadable headers ge
   assert.equal(result.width,2400);
   assert.equal((await sharp(result.thumb).metadata()).width,640);
 });
+
+test("second laptop reuses 938 complete photos and repairs only the two missing variants in both studios", async t => {
+  Object.assign(process.env, {
+    PIXORA_R2_ACCOUNT_ID:"offline", PIXORA_R2_ACCESS_KEY_ID:"test", PIXORA_R2_SECRET_ACCESS_KEY:"test",
+  });
+  const {withStudio} = load("@/lib/studio-server.ts");
+  const {galleryStorage, storedDimensions, optimizePhoto, getPhotoUpload} = load("@/lib/gallery-project-r2.ts");
+  const {unlinkedPhotos} = load("@/lib/gallery-admin-r2.ts");
+  const {S3ServiceException} = require("@aws-sdk/client-s3");
+  const sharp = require("sharp");
+  const src = sharp({create:{width:113,height:79,channels:3,background:"red"}});
+  const original = await src.clone().jpeg().toBuffer();
+  const display = await src.clone().webp().toBuffer();
+  const ids = Array.from({length:940},()=>crypto.randomUUID());
+  for (const petal of [true,false]) {
+    const puts = setup();
+    const prefix = (petal ? "petalstories" : "roselanesbyjeev") + "/example/event/";
+    const objects = new Map();
+    for (const [i,id] of ids.entries()) {
+      objects.set(prefix+"original/"+id+".jpg",original);
+      if (i!==938) objects.set(prefix+"thumb/"+id+".webp",display);
+      if (i!==939) objects.set(prefix+"display/"+id+".webp",display);
+    }
+    const writes = [], reads = [], conversions = [];
+    const mock = t.mock.method(galleryStorage(),"send",async command=>{
+      const {Key,Prefix,Range,Body,ContinuationToken} = command.input;
+      if (command.constructor.name==="ListObjectsV2Command") {
+        assert.equal(Prefix,prefix);
+        const start=Number(ContinuationToken || 0);
+        return {Contents:[...objects].slice(start,start+1000).map(([Key,data])=>({Key,Size:data.length})),
+          NextContinuationToken:start+1000<objects.size ? String(start+1000) : undefined};
+      }
+      if (command.constructor.name==="PutObjectCommand") {
+        writes.push(Key);
+        objects.set(Key,Body);
+        return {};
+      }
+      if (!objects.has(Key)) throw new S3ServiceException({name:"NoSuchKey",$fault:"client",$metadata:{httpStatusCode:404}});
+      const data=objects.get(Key);
+      if (command.constructor.name==="HeadObjectCommand") return {ContentLength:data.length};
+      if (Key.includes("/original/")) reads.push(Key);
+      else assert.equal(Range,"bytes=0-31");
+      return {ContentType:"image/jpeg",ContentLength:data.length,Body:{transformToByteArray:async()=>Range?data.subarray(0,32):data}};
+    });
+    global.fetch = async (url,init)=>withStudio(petal,async()=>{
+      assert.equal(url.searchParams.has("studio"),petal);
+      const data=JSON.parse(init.body || "{}");
+      if (data.scan) return Response.json(await unlinkedPhotos(data));
+      if (data.dimensions) return Response.json(await storedDimensions(data));
+      if (init.method==="PUT") {
+        conversions.push(data.id);
+        const {keys,type}=getPhotoUpload(data);
+        return Response.json(await optimizePhoto(keys,type,!data.fresh));
+      }
+      assert.equal(init.method,"GET");
+      return Response.json({available:true});
+    });
+    const store=new GalleryJobs(petal,"admin");
+    const job=await store.recover("example",["event"]);
+    const album=job.albums[0];
+    assert.equal(job.error,"");
+    assert.equal(album.photos.filter(p=>p.result).length,938);
+    assert.equal(album.photos[0].result.width,113);
+    assert.equal(album.photos[0].result.height,79);
+    await store.upload(job,album);
+    assert.equal(job.error,"");
+    assert.deepEqual(conversions.sort(),ids.slice(938).sort());
+    assert.equal(reads.length,2);
+    assert.deepEqual(writes.sort(),[prefix+"thumb/"+ids[938]+".webp",prefix+"display/"+ids[939]+".webp"].sort());
+    assert.equal(puts.length,0);
+    const other=new GalleryJobs(petal,"another-device");
+    const complete=await other.recover("example",["event"]);
+    assert.equal(complete.albums[0].photos.filter(p=>p.result).length,940);
+    assert.equal(writes.length,2);
+    assert.equal(reads.length,2);
+    mock.mock.restore();
+  }
+});

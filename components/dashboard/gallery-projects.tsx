@@ -192,7 +192,7 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
         return <div key={job.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-neutral-700 p-3">
           <div className="min-w-0 flex-1">
             <strong className="block truncate">{job.name || "Untitled project"}{job.target && " · " + job.albums[0].name}</strong>
-            <span className="text-sm">{job.running ? "Working…" : job.target ? "Review upload" : "Private draft"} · {job.target ? saved + " of " + total + " saved" : ready + " of " + photos.length + " ready"}</span>
+            <span className="text-sm">{job.running ? job.checking || "Working…" : job.target ? "Review upload" : "Private draft"} · {job.target ? saved + " of " + total + " saved" : ready + " of " + photos.length + " ready"}</span>
             {failed > 0 && !job.running && <p className="text-sm font-semibold">{failed} failed · Open the draft to retry or skip</p>}
             {!failed && job.error && !job.running && <p className="text-sm text-red-300">{job.error}</p>}
             {!!photos.length && <progress aria-label="Photos prepared" max={total} value={ready} />}

@@ -63,7 +63,7 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
   return (
     <section className="space-y-5">
       <h2 className="text-lg font-semibold">{target ? job.name + " · " + albums[0].name : "Create project"}</h2>
-      {job.recovered && !failed.length && !ready && <p className="text-sm">Recovered from storage. Check the album order and remove unwanted photos. Select the full album again to match originals by content, then resume to prepare previews and upload missing files. The gallery stays private until you publish.</p>}
+      {job.recovered && !failed.length && <p className="text-sm">Recovered from storage. Ready photos already have both previews. If any originals are missing, select the full album again to match files. Review the order before publishing.</p>}
       {job.error && !failed.some(p => p.error === job.error) && <p role="alert" className="text-sm text-red-300">{job.error}</p>}
       {failed.length > 0 && (
         <section className="space-y-3 rounded-xl border border-red-400/50 p-4" aria-label="Failed photos">

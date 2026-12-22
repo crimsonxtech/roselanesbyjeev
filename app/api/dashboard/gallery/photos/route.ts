@@ -1,7 +1,7 @@
 import { unlinkedPhotos } from "@/lib/gallery-admin-r2";
 import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
-import { failedPhotoPreview, assertUploadProject, createPhotoUpload, GalleryProjectError, galleryStorageError, getPhotoUpload, optimizePhoto } from "@/lib/gallery-project-r2";
+import { storedDimensions, failedPhotoPreview, assertUploadProject, createPhotoUpload, GalleryProjectError, galleryStorageError, getPhotoUpload, optimizePhoto } from "@/lib/gallery-project-r2";
 import { galleryAdminStatus } from "@/lib/require-session";
 
 export const runtime = "nodejs";
@@ -13,9 +13,10 @@ async function handle(req: Request, process: boolean) {
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") throw new GalleryProjectError("Invalid photo.");
     if (!process && body.scan === true) return NextResponse.json(await unlinkedPhotos(body));
+    if (!process && body.dimensions) return NextResponse.json(await storedDimensions(body));
     const { project, existing, keys, type } = getPhotoUpload(body);
     await assertUploadProject(project, existing);
-    return NextResponse.json(process ? await optimizePhoto(keys, type) : await createPhotoUpload(keys, type, body.size));
+    return NextResponse.json(process ? await optimizePhoto(keys, type, body.fresh !== true) : await createPhotoUpload(keys, type, body.size));
   } catch (error) {
     const storageError = galleryStorageError(error);
     if (storageError) return NextResponse.json({ error: storageError.message }, { status: storageError.status });
