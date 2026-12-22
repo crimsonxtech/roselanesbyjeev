@@ -116,6 +116,7 @@ export async function uploadGalleryPhotos(
           photo.state = "optimizing";
           const dimensions = await preview(() => request<Pick<UploadedPhoto, "width" | "height">>(url, "PUT", source, petal));
           photo.result = { id: photo.id, type: photo.type, name: photo.file.name, ...dimensions };
+          delete photo.error;
           photo.state = "ready";
           changed(true);
           break;

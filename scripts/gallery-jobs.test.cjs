@@ -203,3 +203,65 @@ test("gallery and album covers stay independent across reordering and deletion",
     await assert.rejects(edit({action:"set-cover",scope:"gallery",index:99}));
   }
 });
+
+test("legacy 938/940 draft restores failures, retries only selected originals and publishes only ready photos", async () => {
+  for (const petal of [true,false]) {
+    const puts = setup();
+    const store = new GalleryJobs(petal,"admin");
+    const job = makeJob("example",940);
+    job.checked = true;
+    const photos = job.albums[0].photos;
+    photos.forEach((p,i) => {
+      p.sourceUploaded = true;
+      if (i < 938) {
+        p.state = "ready";
+        p.result = {id:p.id,type:p.type,name:p.file.name,width:1280,height:720};
+      } else {
+        p.state = i === 938 ? "queued" : "failed";
+        p.error = "This photo could not be decoded. Use a valid image under 80 megapixels.";
+      }
+    });
+    store.jobs.push(job);
+    store.update(job);
+    const restored = new GalleryJobs(petal,"admin");
+    const draft = restored.jobs[0];
+    const album = draft.albums[0];
+    const failed = album.photos.filter(p => p.state === "failed");
+    assert.deepEqual(failed.map(p => p.file.name),["938.jpg","939.jpg"]);
+    const retries = [];
+    let published;
+    global.fetch = async (url,init) => {
+      assert.equal(url.searchParams.has("studio"),petal);
+      const data = JSON.parse(init.body);
+      if (init.method === "PUT") {
+        retries.push(data.id);
+        return Response.json({width:720,height:480});
+      }
+      assert.equal(url.pathname,"/api/dashboard/gallery");
+      published = data.albums[0].photos;
+      return Response.json({path:"/example"});
+    };
+    const retry = new GalleryJobs(petal,"admin");
+    const retryJob = retry.jobs[0];
+    await retry.upload(retryJob,retryJob.albums[0],new Set([failed[0].id]));
+    assert.deepEqual(retries,[failed[0].id]);
+    assert.equal(retryJob.albums[0].photos[938].state,"ready");
+    assert.equal(retryJob.albums[0].photos[939].state,"failed");
+    await restored.publish(draft,false,()=>{});
+    assert.equal(published,undefined);
+    await restored.publish(draft,true,()=>{});
+    assert.deepEqual(published.map(p => p.id),photos.slice(0,938).map(p=>p.id));
+    assert.equal(restored.jobs.length,0);
+    assert.equal(puts.length,0);
+  }
+});
+
+test("high resolution JPEG originals generate previews and unreadable headers get a specific error", async () => {
+  const {prepareGalleryVariants} = load("@/lib/gallery-project-r2.ts");
+  const sharp = require("sharp");
+  await assert.rejects(prepareGalleryVariants(Buffer.from("bad photo")), /image header/);
+  const jpeg = await sharp({create:{width:10000,height:8100,channels:3,background:"white"}}).jpeg().toBuffer();
+  const result = await prepareGalleryVariants(jpeg);
+  assert.equal(result.width,2400);
+  assert.equal((await sharp(result.thumb).metadata()).width,640);
+});

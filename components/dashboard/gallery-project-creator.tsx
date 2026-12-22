@@ -1,7 +1,7 @@
 "use client";
 
 import { albumSlug, MAX_ALBUMS, MAX_PROJECT_PHOTOS, projectSlug } from "@/lib/gallery-project";
-import { galleryControl as control, galleryEndpoint, galleryInput, galleryPrimary, photoStatus, prepareGalleryFiles, request } from "./gallery-upload";
+import { galleryControl as control, galleryEndpoint, galleryInput, galleryPrimary, photoStatus, prepareGalleryFiles } from "./gallery-upload";
 import { matchOriginals, addUnique, newAlbum, type GalleryJobs, type Job, type UploadAlbum } from "./gallery-jobs";
 import { PhotoPreview } from "./photo-preview";
 import { GalleryFilePicker } from "./gallery-file-picker";
@@ -16,6 +16,19 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
   const all = albums.flatMap(a => a.photos);
   const ready = all.filter(p => p.result).length;
   const slug = projectSlug(job.name);
+  const failed = all.filter(p => p.state === "failed");
+  const canSkip = ready > 0 && ready + failed.length === all.length && albums.every(a => a.photos.some(p => p.result));
+
+  function publish(skipFailed: boolean) {
+    if (skipFailed && !window.confirm(`Publish ${ready} ready photos and leave out ${failed.length} failed? Stored originals will remain in cloud storage. This closes the draft.`)) return;
+    try {
+      validate();
+      void store.publish(job, skipFailed, onPublished);
+    } catch (error) {
+      job.error = (error as Error).message;
+      store.update(job);
+    }
+  }
 
   function validate(album?: UploadAlbum) {
     if (target) return;
@@ -25,10 +38,10 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
       throw Error("Give each album a unique name. Favorites is reserved.");
   }
 
-  function start(album: UploadAlbum) {
+  function start(album: UploadAlbum, retryIds?: Set<string>) {
     try {
       validate(album);
-      void store.upload(job, album);
+      void store.upload(job, album, retryIds);
     } catch (error) {
       job.error = (error as Error).message;
       store.update(job);
@@ -50,8 +63,48 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
   return (
     <section className="space-y-5">
       <h2 className="text-lg font-semibold">{target ? job.name + " · " + albums[0].name : "Create project"}</h2>
-      {job.recovered && <p className="text-sm">Recovered from storage. Check the album order and remove unwanted photos. Select the full album again to match originals by content, then resume to prepare previews and upload missing files. The gallery stays private until you publish.</p>}
-      {job.error && <p role="alert" className="text-sm text-red-300">{job.error}</p>}
+      {job.recovered && !failed.length && !ready && <p className="text-sm">Recovered from storage. Check the album order and remove unwanted photos. Select the full album again to match originals by content, then resume to prepare previews and upload missing files. The gallery stays private until you publish.</p>}
+      {job.error && !failed.some(p => p.error === job.error) && <p role="alert" className="text-sm text-red-300">{job.error}</p>}
+      {failed.length > 0 && (
+        <section className="space-y-3 rounded-xl border border-red-400/50 p-4" aria-label="Failed photos">
+          <h3 className="font-semibold">Failed photos ({failed.length}) · {ready} ready</h3>
+          {albums.map(album => {
+            const issues = album.photos.filter(p => p.state === "failed");
+            if (!issues.length) return null;
+            const retryable = issues.filter(p => !p.missingSize);
+            return <div key={album.id} className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong>{album.name}</strong>
+                <button className={control} disabled={running || !retryable.length}
+                  onClick={() => start(album, new Set(retryable.map(p => p.id)))}>Retry failed photos</button>
+              </div>
+              <ul className="max-h-72 divide-y divide-neutral-400/30 overflow-auto">
+                {issues.map(p => {
+                  const query = new URLSearchParams({
+                    project: job.name, album: target ? album.id : album.name, existing: String(!!target),
+                    id: p.id, type: p.type, studio: store.petal ? "petalstories" : "roselanes",
+                  });
+                  return <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
+                    {p.file.size ? <LocalGalleryPreview file={p.file} className="size-16 shrink-0" /> :
+                      p.sourceUploaded && <PhotoPreview src={p.preview || galleryEndpoint + "/photos?" + query}
+                        alt="" loading="lazy" className="size-16 shrink-0" />}
+                    <div className="min-w-0 flex-1 break-words text-sm">
+                      <strong>{p.file.name}</strong>
+                      <p>{p.missingSize ? "Reselect this file below to retry." :
+                        p.error?.includes("under 80 megapixels") ? "Preview failed. Retry to check the dimensions and file format." : p.error}</p>
+                    </div>
+                    <button className={control} disabled={running || !!p.missingSize}
+                      onClick={() => start(album, new Set([p.id]))}>Retry</button>
+                  </li>;
+                })}
+              </ul>
+            </div>;
+          })}
+          {!target && <button className={galleryPrimary} disabled={running || !canSkip}
+            onClick={() => publish(true)}>Skip failed photos and publish {ready}</button>}
+          {!target && !canSkip && <p className="text-sm">Finish pending uploads and ensure each album has a ready photo first.</p>}
+        </section>
+      )}
       {!target && <label className="block text-sm">Project name
         <input required maxLength={90} value={job.name} disabled={running || job.checked}
           onChange={e => { job.name = e.target.value; store.update(job); }} className={galleryInput + " mt-1 block w-full"} />
@@ -126,15 +179,7 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
         <button className={control} disabled={running || albums.length >= MAX_ALBUMS}
           onClick={() => { albums.push(newAlbum()); store.update(job); }}>Add album</button>
         <button className={galleryPrimary} disabled={running || ready !== all.length || albums.some(a => !a.photos.length)}
-          onClick={() => store.run(job, async () => {
-            validate();
-            const { path } = await request<{ path: string }>(galleryEndpoint, "POST", {
-              name: job.name, projectId: job.id,
-              albums: albums.map(a => ({ name: a.name, photos: a.photos.map(p => p.result) })),
-            }, store.petal);
-            store.remove(job);
-            onPublished(path);
-          })}>Publish gallery</button>
+          onClick={() => publish(false)}>Publish gallery</button>
         <span className="text-sm">{ready} of {all.length} photos ready</span>
       </div>}
     </section>

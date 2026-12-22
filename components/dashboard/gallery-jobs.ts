@@ -81,7 +81,8 @@ function restore(raw: string) {
       p.localSize = p.localSize || size;
       if (!p.sourceUploaded) p.missingSize = p.missingSize || size;
       p.file = new File([], name, { type: p.type, lastModified });
-      p.state = p.result ? "ready" : "queued";
+      // Earlier versions reset failed rows to queued but kept their errors.
+      p.state = p.result ? "ready" : p.state === "failed" || p.error ? "failed" : "queued";
     }
   }
   return job;
@@ -219,7 +220,27 @@ export class GalleryJobs {
     }));
   }
 
-  upload(job: Job, album: UploadAlbum) {
+  publish(job: Job, skipFailed: boolean, onPublished: (path: string) => void) {
+    return this.run(job, async () => {
+      if (job.target) throw Error("This gallery has already been published.");
+      const albums = job.albums.map(album => ({
+        name: album.name,
+        photos: album.photos.flatMap(photo => {
+          if (photo.result) return [photo.result];
+          if (skipFailed && photo.state === "failed") return [];
+          throw Error("Finish the remaining uploads before publishing.");
+        }),
+      }));
+      if (albums.some(a => !a.photos.length)) throw Error("Each album needs at least one ready photo.");
+      const { path } = await request<{ path: string }>(galleryEndpoint, "POST", {
+        name: job.name, projectId: job.id, albums,
+      }, this.petal);
+      this.remove(job);
+      onPublished(path);
+    });
+  }
+
+  upload(job: Job, album: UploadAlbum, retryIds?: Set<string>) {
     return this.run(job, async () => {
       await this.check(job);
       const target = job.target;
@@ -240,7 +261,7 @@ export class GalleryJobs {
         target.revision = current.revision;
       }
 
-      const remaining = album.photos.filter(p => !p.missingSize);
+      const remaining = album.photos.filter(p => !p.missingSize && (!retryIds || retryIds.has(p.id)));
       while (remaining.length) {
         const batch = remaining.splice(0, target ? 24 : remaining.length);
         await uploadGalleryPhotos(batch, {

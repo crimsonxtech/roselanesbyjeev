@@ -1,7 +1,7 @@
 import { unlinkedPhotos } from "@/lib/gallery-admin-r2";
 import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
-import { assertUploadProject, createPhotoUpload, GalleryProjectError, galleryStorageError, getPhotoUpload, optimizePhoto } from "@/lib/gallery-project-r2";
+import { failedPhotoPreview, assertUploadProject, createPhotoUpload, GalleryProjectError, galleryStorageError, getPhotoUpload, optimizePhoto } from "@/lib/gallery-project-r2";
 import { galleryAdminStatus } from "@/lib/require-session";
 
 export const runtime = "nodejs";
@@ -26,3 +26,20 @@ async function handle(req: Request, process: boolean) {
 
 export const POST = studioRoute((req) => handle(req, false), true);
 export const PUT = studioRoute((req) => handle(req, true), true);
+
+// A failed conversion may never have written a thumbnail. Generate a
+// best-effort preview only for an authenticated gallery administrator.
+export const GET = studioRoute(async (req) => {
+  const status = await galleryAdminStatus();
+  if (status) return new Response(null, { status });
+  try {
+    const params = Object.fromEntries(new URL(req.url).searchParams);
+    const { keys, type } = getPhotoUpload({ ...params, existing: params.existing === "true" });
+    const jpeg = await failedPhotoPreview(keys, type);
+    return new Response(new Uint8Array(jpeg), {
+      headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" },
+    });
+  } catch {
+    return new Response(null, { status: 404 });
+  }
+}, true);

@@ -1,4 +1,5 @@
 import { studioPrefix } from "./studio-server";
+import sharp from "sharp";
 import { Readable } from "node:stream";
 import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3ServiceException } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -140,7 +141,7 @@ export async function createPhotoUpload(keys: ReturnType<typeof photoKeys>, type
   return { uploadUrl };
 }
 
-export async function optimizePhoto(keys: ReturnType<typeof photoKeys>, type: PhotoSource["type"]) {
+async function readSource(keys: ReturnType<typeof photoKeys>, type: PhotoSource["type"]) {
   let source;
   try {
     source = await galleryStorage().send(new GetObjectCommand({ Bucket: galleryBucket, Key: keys.original }));
@@ -155,10 +156,43 @@ export async function optimizePhoto(keys: ReturnType<typeof photoKeys>, type: Ph
     throw new GalleryProjectError("The uploaded photo has an unsupported format or file size.");
   }
 
-  const bytes = await source.Body.transformToByteArray();
-  const { thumb, display, width, height } = await encodeWebpVariants(bytes, 80_000_000).catch(() => {
-    throw new GalleryProjectError("This photo could not be decoded. Use a valid image under 80 megapixels.");
+  return source.Body.transformToByteArray();
+}
+
+const maxGalleryPixels = 150_000_000;
+
+export async function failedPhotoPreview(keys: ReturnType<typeof photoKeys>, type: PhotoSource["type"]) {
+  const bytes = await readSource(keys, type);
+  return sharp(bytes, { limitInputPixels: maxGalleryPixels, failOn: "none" })
+    .rotate().resize(160, 160, { fit: "inside", withoutEnlargement: true }).jpeg().toBuffer();
+}
+
+export async function prepareGalleryVariants(bytes: Uint8Array) {
+  // Read the header before allocating a pixel buffer. For large JPEGs, use
+  // shrink-on-load here to keep memory bounded for very large originals.
+  const info = await sharp(bytes, { limitInputPixels: false }).metadata().catch(() => {
+    throw new GalleryProjectError("Cannot read the image header. Re-export the original as a JPEG.");
   });
+  const pixels = info.width * info.height;
+  const limit = info.format === "jpeg" ? maxGalleryPixels : 80_000_000;
+  if (pixels > limit) {
+    throw new GalleryProjectError(`This ${info.format.toUpperCase()} is ${info.width} × ${info.height} pixels. Resize it to ${limit / 1e6} MP or less.`);
+  }
+  try {
+    const input = pixels > 80_000_000
+      ? await sharp(bytes, { limitInputPixels: limit }).rotate()
+          .resize(2400, 2400, { fit: "inside" }).png({ compressionLevel: 1 }).toBuffer()
+      : bytes;
+    return await encodeWebpVariants(input, limit);
+  } catch (error) {
+    console.error("Gallery preview conversion failed", error);
+    throw new GalleryProjectError(`Could not process this ${info.width} × ${info.height} ${info.format.toUpperCase()}. Retry or re-export it as a JPEG.`);
+  }
+}
+
+export async function optimizePhoto(keys: ReturnType<typeof photoKeys>, type: PhotoSource["type"]) {
+  const bytes = await readSource(keys, type);
+  const { thumb, display, width, height } = await prepareGalleryVariants(bytes);
 
   await Promise.all([
     galleryStorage().send(new PutObjectCommand({ Bucket: galleryBucket, Key: keys.thumb, Body: thumb, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE })),

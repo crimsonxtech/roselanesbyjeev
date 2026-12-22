@@ -185,6 +185,7 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
       {store.jobs.some(j => j.running) && <p role="status" className="text-sm">You can switch tabs or create another project. Keep this dashboard tab open.</p>}
       {store.jobs.map(job => {
         const photos = job.albums.flatMap(a => a.photos);
+        const failed = photos.filter(p => p.state === "failed").length;
         const saved = job.saved ?? 0;
         const total = saved + photos.length;
         const ready = saved + photos.filter(p => p.result).length;
@@ -192,7 +193,8 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
           <div className="min-w-0 flex-1">
             <strong className="block truncate">{job.name || "Untitled project"}{job.target && " · " + job.albums[0].name}</strong>
             <span className="text-sm">{job.running ? "Working…" : job.target ? "Review upload" : "Private draft"} · {job.target ? saved + " of " + total + " saved" : ready + " of " + photos.length + " ready"}</span>
-            {job.error && !job.running && <p className="text-sm text-red-300">{job.error}</p>}
+            {failed > 0 && !job.running && <p className="text-sm font-semibold">{failed} failed · Open the draft to retry or skip</p>}
+            {!failed && job.error && !job.running && <p className="text-sm text-red-300">{job.error}</p>}
             {!!photos.length && <progress aria-label="Photos prepared" max={total} value={ready} />}
           </div>
           <button className={galleryControl} disabled={busy || creating === job}
