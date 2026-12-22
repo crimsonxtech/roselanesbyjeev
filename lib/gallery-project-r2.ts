@@ -197,7 +197,7 @@ export function validateAlbums(input: unknown): AlbumDraft[] {
   });
 }
 
-export async function uploadedKeys(slug: string, album?: string) {
+export async function uploadedKeys(slug: string, album?: string, originals?: Map<string, { bytes: number; etag?: string }>) {
   const keys = new Set<string>();
   const prefix = storagePrefix(slug) + (album ? `${album}/` : "");
   let token: string | undefined;
@@ -206,7 +206,11 @@ export async function uploadedKeys(slug: string, album?: string) {
       Bucket: galleryBucket, Prefix: prefix, ContinuationToken: token,
     }));
     for (const item of page.Contents ?? []) {
-      if (item.Key && item.Size && item.Size > 0) keys.add(item.Key);
+      if (!item.Key || !item.Size) continue;
+      keys.add(item.Key);
+      if (item.Key.includes("/original/")) {
+        originals?.set(item.Key, { bytes: item.Size, etag: item.ETag?.replaceAll('"', "") });
+      }
     }
     token = page.NextContinuationToken;
   } while (token);

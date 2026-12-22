@@ -2,7 +2,8 @@
 import { PhotoPreview } from "./photo-preview";
 
 import { ArrowLeft, ExternalLink, ImageIcon, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { projectSlug } from "@/lib/gallery-project";
 import type { GalleryEdit, GalleryListItem, GalleryOperation } from "@/lib/gallery-project";
 import { GalleryProjectCreator } from "./gallery-project-creator";
 import { GalleryProjectEditor } from "./gallery-project-editor";
@@ -10,10 +11,39 @@ import { errorText, galleryControl, galleryEndpoint, galleryPrimary, request } f
 
 type Listing = { items: GalleryListItem[]; cursor?: string };
 
-export function GalleryProjects({ origin }: { origin: string }) {
+import { GalleryJobs, newAlbum } from "./gallery-jobs";
+
+const stores = new Map<string, GalleryJobs>();
+
+export function GalleryProjects({ origin, user, petal }: { origin: string; user: string; petal: boolean }) {
+  const [store, setStore] = useState<GalleryJobs>();
+  useEffect(() => {
+    const key = user + ":" + petal;
+    const jobs = stores.get(key) ?? new GalleryJobs(petal, user);
+    stores.set(key, jobs);
+    setStore(jobs);
+  }, [user, petal]);
+  return store && <Projects origin={origin} store={store} />;
+}
+
+function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
+  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+  const [selected, setSelected] = useState("");
+  const creating = store.jobs.find(j => j.id === selected);
+  const locked = (slug: string) => store.jobs.some(j => j.target && j.name === slug);
   const [listing, setListing] = useState<Listing>({ items: [] });
   const [active, setActive] = useState<{ slug: string; gallery: GalleryEdit } | null>(null);
-  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    function saved(event: Event) {
+      const { slug, gallery } = (event as CustomEvent<{ slug: string; gallery: GalleryEdit }>).detail;
+      setActive(current => current?.slug === slug ? { slug, gallery } : current);
+      setListing(previous => ({ ...previous, items: previous.items.map(item =>
+        item.slug === slug ? { ...item, cover: gallery.cover } : item) }));
+    }
+    window.addEventListener("gallery-saved", saved);
+    return () => window.removeEventListener("gallery-saved", saved);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -54,7 +84,7 @@ export function GalleryProjects({ origin }: { origin: string }) {
     setError("");
     try {
       const gallery = await request<GalleryEdit>(`${galleryEndpoint}/${encodeURIComponent(slug)}`);
-      setCreating(false);
+      setSelected("");
       setActive({ slug, gallery });
     } catch (error) {
       setError(errorText(error));
@@ -106,26 +136,78 @@ export function GalleryProjects({ origin }: { origin: string }) {
     }
   }
 
+  const published = listing.items.filter(item => !item.interrupted);
+  const interrupted = listing.items.filter(item => item.interrupted &&
+    !store.jobs.some(job => projectSlug(job.name) === item.slug));
+
+  async function recover(item: GalleryListItem) {
+    setLabel(item.slug);
+    setError("");
+    setActive(null);
+    try {
+      const job = await store.recover(item.slug, item.interrupted!);
+      setSelected(job.id);
+    } catch (error) {
+      setError(errorText(error));
+    } finally {
+      setLabel("");
+    }
+  }
+
   const busy = editorBusy || Boolean(label || pendingDelete);
 
   return (
     <section className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Client galleries</h1>
-        <button type="button" disabled={busy || creating} className={`${galleryPrimary} inline-flex items-center gap-2`}
-          onClick={() => { setCreating(true); setActive(null); setError(""); }}>
+        <button type="button" disabled={busy} className={`${galleryPrimary} inline-flex items-center gap-2`}
+          onClick={() => { const id = crypto.randomUUID();
+            const job = { id, name: "", albums: [newAlbum()] };
+            store.jobs.push(job);
+            store.update(job);
+            setSelected(id); setActive(null); setError(""); }}>
           <Plus className="size-4" aria-hidden="true" /> Create Project
         </button>
       </header>
       {error && <p role="alert" className="rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>}
 
+      {!!interrupted.length && <section className="space-y-3 rounded-xl border border-neutral-700 p-4">
+        <h2 className="font-semibold">Interrupted drafts</h2>
+        <p className="text-sm">These projects have photos in storage but are unpublished. Only recover uploads that have stopped.</p>
+        {interrupted.map(item => (
+          <div key={item.slug} className="flex flex-wrap items-center justify-between gap-3">
+            <span className="break-all">{item.title} · {item.interrupted!.join(", ")}</span>
+            <button className={galleryPrimary} disabled={busy} onClick={() => recover(item)}>Recover &amp; Resume</button>
+          </div>
+        ))}
+      </section>}
+      {store.storageError && <p role="alert">Browser storage unavailable. Keep this tab open until you finish publishing.</p>}
+      {store.jobs.some(j => j.running) && <p role="status" className="text-sm">You can switch tabs or create another project. Keep this dashboard tab open.</p>}
+      {store.jobs.map(job => {
+        const photos = job.albums.flatMap(a => a.photos);
+        const saved = job.saved ?? 0;
+        const total = saved + photos.length;
+        const ready = saved + photos.filter(p => p.result).length;
+        return <div key={job.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-neutral-700 p-3">
+          <div className="min-w-0 flex-1">
+            <strong className="block truncate">{job.name || "Untitled project"}{job.target && " · " + job.albums[0].name}</strong>
+            <span className="text-sm">{job.running ? "Working…" : job.target ? "Review upload" : "Private draft"} · {job.target ? saved + " of " + total + " saved" : ready + " of " + photos.length + " ready"}</span>
+            {job.error && !job.running && <p className="text-sm text-red-300">{job.error}</p>}
+            {!!photos.length && <progress aria-label="Photos prepared" max={total} value={ready} />}
+          </div>
+          <button className={galleryControl} disabled={busy || creating === job}
+            onClick={() => { setSelected(job.id); setActive(null); }}>Open</button>
+          <button className={galleryControl} disabled={job.running || busy}
+            onClick={() => { if (confirm("Dismiss this draft and its queue? Files already stored will remain in cloud storage.")) store.remove(job); }}>Dismiss</button>
+        </div>;
+      })}
       {creating ? (
         <div className="space-y-4">
           <button type="button" className={`${galleryControl} inline-flex items-center gap-2`}
-            disabled={busy} onClick={() => { if (window.confirm("Close this project draft? Unpublished changes in this form will be lost.")) setCreating(false); }}>
+            disabled={busy} onClick={() => setSelected("")}>
             <ArrowLeft className="size-4" aria-hidden="true" /> All galleries
           </button>
-          <GalleryProjectCreator onPublished={finishCreate} onBusy={setEditorBusy} />
+          <GalleryProjectCreator key={creating.id} store={store} job={creating} onPublished={finishCreate} />
         </div>
       ) : (
         <div className="grid min-h-[64vh] gap-5 xl:grid-cols-[18rem_minmax(0,1fr)]">
@@ -135,7 +217,7 @@ export function GalleryProjects({ origin }: { origin: string }) {
               <button type="button" onClick={() => loadList()} disabled={loading || busy} className="rounded px-2 py-1 text-xs text-neutral-300 hover:bg-neutral-800 disabled:opacity-50">Refresh</button>
             </div>
             <ul className="grid gap-2 sm:grid-cols-2 xl:max-h-[68vh] xl:grid-cols-1 xl:overflow-y-auto">
-              {listing.items.map((item) => (
+              {published.map((item) => (
                 <li key={item.slug}>
                   {item.deleting ? (
                     <div className="flex items-center justify-between gap-2 rounded-md bg-neutral-900 p-2">
@@ -158,7 +240,7 @@ export function GalleryProjects({ origin }: { origin: string }) {
               ))}
             </ul>
             {loading && <p role="status" className="p-2 text-sm text-neutral-400">Loading galleries…</p>}
-            {!loading && !listing.items.length && !listing.cursor && <p className="p-2 text-sm text-neutral-400">No published galleries yet.</p>}
+            {!loading && !published.length && !listing.cursor && <p className="p-2 text-sm text-neutral-400">No published galleries yet.</p>}
             {listing.cursor && <button type="button" disabled={loading || busy} onClick={() => loadList(listing.cursor)} className={`${galleryControl} mt-3 w-full`}>Load more</button>}
           </aside>
 
@@ -173,9 +255,9 @@ export function GalleryProjects({ origin }: { origin: string }) {
                   <button type="button" className={galleryControl} onClick={copyLink}>{copied ? "Link copied" : "Copy link"}</button>
                   <button type="button" className={galleryControl} disabled={busy} onClick={() => openGallery(active.slug)}>Reload gallery</button>
                   <button type="button" className="ml-auto rounded-md border border-red-900 px-3 py-2 text-sm text-red-300 hover:bg-red-950/50 disabled:opacity-50"
-                    disabled={busy} onClick={() => removeGallery(active.slug, active.gallery.name, active.gallery.revision)}>Delete gallery</button>
+                    disabled={busy || locked(active.slug)} onClick={() => removeGallery(active.slug, active.gallery.name, active.gallery.revision)}>Delete gallery</button>
                 </div>
-                <GalleryProjectEditor key={active.slug} slug={active.slug} gallery={active.gallery} onChange={change} onBusy={setEditorBusy} disabled={Boolean(label || pendingDelete)} />
+                <GalleryProjectEditor store={store} key={active.slug} slug={active.slug} gallery={active.gallery} onChange={change} onBusy={setEditorBusy} disabled={locked(active.slug) || Boolean(label || pendingDelete)} />
               </>
             ) : !label && (
               <div className="grid h-full min-h-52 place-items-center rounded-xl border border-dashed border-neutral-800 p-6 text-center text-sm text-neutral-400">

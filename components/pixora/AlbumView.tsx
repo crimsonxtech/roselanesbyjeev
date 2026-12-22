@@ -1,5 +1,6 @@
 "use client";
 
+import { usePetal } from "@/components/studio-context";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGallery } from "./GalleryProvider";
@@ -12,7 +13,8 @@ import { downloadOriginal, downloadZip } from "./lib/gallery";
 
 // Album page (/{client}/{albumId}) — also serves /{client}/favorites.
 // Must be rendered inside <PixoraRoot> and <GalleryProvider>.
-export default function AlbumView({ albumId }: { albumId: string }) {
+export default function AlbumView({ albumId, projectHome = false }: { albumId: string; projectHome?: boolean }) {
+    const petal = usePetal();
     const { client, gallery, isFavorite, addFavorite, getFavorites, ensureAuthorized } = useGallery();
     const viewer = useViewer();
 
@@ -121,13 +123,14 @@ export default function AlbumView({ albumId }: { albumId: string }) {
         return <h2 style={{ textAlign: "center", marginTop: 60 }}>Album not found</h2>;
     }
 
-    const coverImage = album?.coverImage;
+    const coverImage = projectHome ? gallery.coverImage || album?.coverImage : album?.coverImage;
+    const favorites = projectHome ? getFavorites().length : 0;
 
     return (
         <>
-            <Link id="backBtn" href={`/${encodeURIComponent(client)}`}>
+            {!projectHome && <Link id="backBtn" href={`/${encodeURIComponent(client)}`}>
                 ←
-            </Link>
+            </Link>}
 
             <div className="hero-wrapper">
                 <header id="hero" className="album-hero">
@@ -137,6 +140,13 @@ export default function AlbumView({ albumId }: { albumId: string }) {
                         style={coverImage ? { backgroundImage: `url("${coverImage}")` } : undefined}
                     />
                     <div className="overlay" />
+                    {projectHome && (
+                        <Link href="/" className="hero-logo">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={petal ? "/petalstories/logo.svg" : "/pixora/assets/logo.png"}
+                                alt={petal ? "Petal Stories" : "Roselanes by Jeev"} />
+                        </Link>
+                    )}
 
                     <div className="hero-content">
                         {/* Top-right slideshow button */}
@@ -151,7 +161,7 @@ export default function AlbumView({ albumId }: { albumId: string }) {
 
                         {/* Bottom content */}
                         <div className="hero-bottom">
-                            <h1 id="albumTitle">{albumName}</h1>
+                            <h1 id="albumTitle">{projectHome ? gallery.coupleNames || gallery.projectName : albumName}</h1>
 
                             <button id="viewPhotosBtn" className="hero-btn" onClick={scrollToPhotos}>
                                 View Photos
@@ -190,6 +200,9 @@ export default function AlbumView({ albumId }: { albumId: string }) {
                         </div>
                     )}
 
+                    {favorites > 0 && !selectionMode && (
+                        <Link href={`/${encodeURIComponent(client)}/favorites`}>♥ Favorites ({favorites})</Link>
+                    )}
                     <p id="albumCount">{countLabel}</p>
                 </div>
 

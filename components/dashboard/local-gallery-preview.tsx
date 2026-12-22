@@ -16,7 +16,7 @@ export function LocalGalleryPreview({ file, className }: { file: File; className
   return (
     <div className={`grid place-items-center overflow-hidden rounded-md bg-neutral-800 ${className}`}>
       {url ? (
-        <PhotoPreview src={url} alt="" className="size-full object-cover" />
+        <PhotoPreview loading="lazy" src={url} alt="" className="size-full object-cover" />
       ) : <ImageIcon className="size-4 text-neutral-500" aria-hidden="true" />}
     </div>
   );

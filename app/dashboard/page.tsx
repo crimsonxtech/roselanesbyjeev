@@ -73,7 +73,7 @@ export default async function DashboardPage({
             {active === "studio" && (await withStudio(petal, StudioSection))}
             {active === "gallery" &&
               (isGalleryAdmin(session.user.email) ? (
-                <GalleryProjects origin={origin} />
+                <GalleryProjects user={session.user.id} petal={petal} origin={origin} />
               ) : (
                 <section className="no-access">
                   <h1>Client galleries</h1>

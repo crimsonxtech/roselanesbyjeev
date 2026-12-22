@@ -4,8 +4,8 @@ export function dashboardPetal() {
   return new URLSearchParams(window.location.search).get("studio") === "petalstories";
 }
 
-export function dashboardFetch(path: string, init?: RequestInit) {
+export function dashboardFetch(path: string, init?: RequestInit, petal = dashboardPetal()) {
   const url = new URL(path, window.location.origin);
-  if (dashboardPetal()) url.searchParams.set("studio", "petalstories");
+  if (petal) url.searchParams.set("studio", "petalstories");
   return fetch(url, init);
 }

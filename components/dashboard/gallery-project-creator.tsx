@@ -1,180 +1,135 @@
 "use client";
-import { usePetal } from "@/components/studio-context";
 
-import { useState, type ChangeEvent, type FormEvent } from "react";
 import { albumSlug, MAX_ALBUMS, MAX_PROJECT_PHOTOS, projectSlug } from "@/lib/gallery-project";
-import {
-  errorText, galleryControl as control, galleryEndpoint as endpoint, galleryPrimary as primary,
-  photoStatus, prepareGalleryFiles, request, uploadGalleryPhotos, type PendingPhoto,
-} from "./gallery-upload";
+import { galleryControl as control, galleryEndpoint, galleryInput, galleryPrimary, photoStatus, prepareGalleryFiles, request } from "./gallery-upload";
+import { matchOriginals, addUnique, newAlbum, type GalleryJobs, type Job, type UploadAlbum } from "./gallery-jobs";
+import { PhotoPreview } from "./photo-preview";
 import { LocalGalleryPreview } from "./local-gallery-preview";
 
-type Album = { id: string; name: string; photos: PendingPhoto[] };
-
-const inputClass = "mt-1 block w-full rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100 disabled:opacity-60";
-
-function newAlbum(): Album {
-  return { id: crypto.randomUUID(), name: "", photos: [] };
-}
-
-export function GalleryProjectCreator({ onPublished, onBusy }: {
+export function GalleryProjectCreator({ store, job, onPublished }: {
+  store: GalleryJobs;
+  job: Job;
   onPublished: (path: string) => void;
-  onBusy: (busy: boolean) => void;
 }) {
-  const petal = usePetal();
-  const [projectId] = useState(() => crypto.randomUUID());
-  const [name, setName] = useState("");
-  const [albums, setAlbums] = useState<Album[]>(() => [newAlbum()]);
-  const [nameChecked, setNameChecked] = useState(false);
-  const [busy, setBusy] = useState<"upload" | "publish" | null>(null);
-  const [error, setError] = useState("");
-  const allPhotos = albums.flatMap((album) => album.photos);
-  const ready = allPhotos.filter((photo) => photo.state === "ready").length;
-  const slug = projectSlug(name);
+  const { albums, running, target } = job;
+  const all = albums.flatMap(a => a.photos);
+  const ready = all.filter(p => p.result).length;
+  const slug = projectSlug(job.name);
 
-  function updateAlbum(id: string, update: (album: Album) => Album) {
-    setAlbums((current) => current.map((album) => album.id === id ? update(album) : album));
+  function validate(album?: UploadAlbum) {
+    if (target) return;
+    const names = albums.filter(a => !album || a === album || a.name.trim()).map(a => albumSlug(a.name));
+    if (!slug) throw Error("Enter a valid project name.");
+    if (names.some(n => !n) || new Set(names).size !== names.length)
+      throw Error("Give each album a unique name. Favorites is reserved.");
   }
 
-  function updatePhoto(albumId: string, photoId: string, changes: Partial<PendingPhoto>) {
-    updateAlbum(albumId, (album) => ({
-      ...album,
-      photos: album.photos.map((photo) => photo.id === photoId ? { ...photo, ...changes } : photo),
-    }));
-  }
-
-  function addFiles(event: ChangeEvent<HTMLInputElement>, albumId: string) {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = "";
-    const photos = prepareGalleryFiles(files);
-    if (allPhotos.length + photos.length > MAX_PROJECT_PHOTOS) {
-      setError(`A project can contain up to ${MAX_PROJECT_PHOTOS} photos.`);
-      return;
-    }
-    setError(files.length === photos.length ? "" : "Some files were skipped. Choose JPG, PNG, WebP, or TIFF images up to 60 MB.");
-    updateAlbum(albumId, (album) => ({ ...album, photos: [...album.photos, ...photos] }));
-  }
-
-  function validateProject(album?: Album) {
-    if (!slug) throw new Error("Enter a valid project name for the share link.");
-    const namedAlbums = album ? albums.filter((item) => item.id === album.id || item.name.trim()) : albums;
-    const slugs = namedAlbums.map((item) => albumSlug(item.name));
-    if (slugs.some((value) => !value) || new Set(slugs).size !== slugs.length) {
-      throw new Error("Give each album a different name. The name Favorites is reserved.");
-    }
-  }
-
-  async function uploadPhotos(album: Album) {
-    setError("");
-    setBusy("upload");
-    onBusy(true);
+  function start(album: UploadAlbum) {
     try {
-      validateProject(album);
-      if (!nameChecked) {
-        await request(`${endpoint}?name=${encodeURIComponent(name)}`);
-        setNameChecked(true);
-      }
-      await uploadGalleryPhotos(album.photos, { project: name, album: album.name },
-        (id, changes) => updatePhoto(album.id, id, changes));
+      validate(album);
+      void store.upload(job, album);
     } catch (error) {
-      setError(errorText(error));
-    } finally {
-      setBusy(null);
-      onBusy(false);
+      job.error = (error as Error).message;
+      store.update(job);
     }
   }
 
-  async function publish(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setBusy("publish");
-    onBusy(true);
-    try {
-      validateProject();
-      const { path } = await request<{ path: string }>(endpoint, "POST", {
-        name, projectId,
-        albums: albums.map((album) => ({ name: album.name, photos: album.photos.map((photo) => photo.result) })),
-      });
-      onPublished(path);
-    } catch (error) {
-      setError(errorText(error));
-    } finally {
-      setBusy(null);
-      onBusy(false);
-    }
+  function recover(album: UploadAlbum) {
+    void store.run(job, async () => {
+      validate(album);
+      await store.check(job);
+      const found = await store.scan(job, album);
+      if (!found.length) { job.error = "No additional originals found."; return; }
+      if (found.length + all.length > MAX_PROJECT_PHOTOS) throw Error("Too many photos to restore together.");
+      if (window.confirm(`Found ${found.length} unlinked originals. These may include older uploads. Add them to the queue for review? Original filenames and order are unavailable.`))
+        album.photos.push(...found);
+    });
   }
 
   return (
-    <section className="space-y-6">
-      <h2 className="text-lg font-semibold">Create project</h2>
-      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-
-      <form onSubmit={publish} className="space-y-5">
-        <label className="block text-sm font-medium">
-          Project name
-          <input required maxLength={90} value={name} disabled={!!busy || nameChecked}
-            onChange={(event) => setName(event.target.value)} className={inputClass} />
-        </label>
-        {slug && <p className="-mt-3 break-all text-sm text-neutral-400">Gallery link /{slug}</p>}
-
-        <div className="grid gap-4 xl:grid-cols-2">
-          {albums.map((album, index) => (
-            <fieldset key={album.id} disabled={!!busy} className="space-y-3 rounded-md border border-neutral-700 p-4">
-              <legend className="px-1 text-sm text-neutral-300">Album {index + 1}</legend>
-              <label className="block text-sm font-medium">
-                Album name
-                <input required maxLength={90} placeholder={petal ? "Family portraits" : index === 0 ? "Engagement" : "Wedding"} value={album.name}
-                  disabled={album.photos.some((photo) => photo.state !== "queued")}
-                  onChange={(event) => updateAlbum(album.id, (item) => ({ ...item, name: event.target.value }))}
-                  className={inputClass} />
-              </label>
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <label className="block text-sm">
-                  Photos
-                  <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/tiff,.tif,.tiff"
-                    onChange={(event) => addFiles(event, album.id)}
-                    className="mt-1 block max-w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-neutral-800 file:px-3 file:py-2 file:text-white" />
-                </label>
-                {albums.length > 1 && album.photos.every((photo) => photo.state === "queued") && (
-                  <button type="button" className={control} onClick={() => setAlbums((current) => current.filter((item) => item.id !== album.id))}>Remove album</button>
-                )}
-              </div>
-              {album.photos.length > 0 && (
-                <button type="button" className={control} disabled={album.photos.every((photo) => photo.state === "ready")}
-                  onClick={() => uploadPhotos(album)}>
-                  {album.photos.some((photo) => photo.state === "failed") ? "Upload pending album photos" : "Upload album photos"}
-                </button>
-              )}
-              {album.photos.length > 0 && (
-                <ul className="max-h-56 divide-y divide-neutral-800 overflow-auto">
-                  {album.photos.map((photo) => (
-                    <li key={photo.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                      <span className="flex min-w-0 items-center gap-2 break-all"><LocalGalleryPreview file={photo.file} className="size-10 shrink-0" />{photo.file.name}</span>
-                      <span className={photo.state === "failed" ? "text-red-300" : "text-neutral-400"}>{photoStatus(photo)}</span>
-                {(photo.state === "uploading" || photo.state === "optimizing") && <progress aria-label={photo.file.name} max={100} value={photo.state === "uploading" ? photo.progress : undefined} />}
-                      {(photo.state === "queued" || photo.state === "failed") && (
-                        <button type="button" className={control} aria-label={`Remove ${photo.file.name}`}
-                          onClick={() => updateAlbum(album.id, (item) => ({ ...item, photos: item.photos.filter((entry) => entry.id !== photo.id) }))}>Remove</button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </fieldset>
-          ))}
-        </div>
-
-        <button type="button" className={control} disabled={!!busy || albums.length >= MAX_ALBUMS}
-          onClick={() => setAlbums((current) => [...current, newAlbum()])}>Add album</button>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" className={primary}
-            disabled={!!busy || !ready || ready !== allPhotos.length || albums.some((album) => !album.photos.length)}>
-            {busy === "publish" ? "Publishing…" : "Publish gallery"}
-          </button>
-          <span role="status" className="text-sm text-neutral-400">{ready} of {allPhotos.length} photos ready{allPhotos.length > 0 && <progress aria-label="Photos ready" max={allPhotos.length} value={ready} />}</span>
-        </div>
-      </form>
+    <section className="space-y-5">
+      <h2 className="text-lg font-semibold">{target ? job.name + " · " + albums[0].name : "Create project"}</h2>
+      {job.recovered && <p className="text-sm">Recovered from storage. Check the album order and remove unwanted photos. Select the full album again to match originals by content, then resume to prepare previews and upload missing files. The gallery stays private until you publish.</p>}
+      {job.error && <p role="alert" className="text-sm text-red-300">{job.error}</p>}
+      {!target && <label className="block text-sm">Project name
+        <input required maxLength={90} value={job.name} disabled={running || job.checked}
+          onChange={e => { job.name = e.target.value; store.update(job); }} className={galleryInput + " mt-1 block w-full"} />
+        {slug && <span className="break-all text-neutral-400">Gallery link /{slug}</span>}
+      </label>}
+      <div className="grid gap-4 xl:grid-cols-2">
+        {albums.map((album, i) => (
+          <fieldset key={album.id} disabled={running} className="min-w-0 space-y-3 rounded-xl border border-neutral-700 p-4">
+            <legend className="px-1 text-sm">{target ? "Section " + (target.section + 1) : "Album " + (i + 1)}</legend>
+            {!target && <label className="block text-sm">Album name
+              <input maxLength={90} placeholder={store.petal ? "Family portraits" : i ? "Wedding" : "Engagement"}
+                value={album.name} disabled={album.photos.some(p => p.sourceUploaded)}
+                onChange={e => { album.name = e.target.value; store.update(job); }} className={galleryInput + " mt-1 block w-full"} />
+            </label>}
+            <label className="block text-sm">
+              {album.photos.some(p => p.missingSize) ? "Reselect the original files or folder contents to resume" : "Photos"}
+              <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/tiff,.tif,.tiff"
+                className="mt-2 block max-w-full" onChange={e => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = "";
+                  void store.run(job, async () => {
+                    const selected = prepareGalleryFiles(files);
+                    const valid = await matchOriginals(album.photos, selected);
+                    const missing = album.photos.some(p => p.missingSize);
+                    const next = [...album.photos];
+                    addUnique(next, valid);
+                    if (missing) next.length = album.photos.length;
+                    if (all.length + next.length - album.photos.length > MAX_PROJECT_PHOTOS)
+                      job.error = "A project can contain up to 5,000 photos.";
+                    else {
+                      album.photos = next;
+                      job.error = selected.length === files.length ? "" : "Some files were skipped. Use JPG, PNG, WebP or TIFF up to 60 MB.";
+                    }
+                  });
+                }} />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {album.photos.length > 0 && <button className={galleryPrimary}
+                disabled={!target && album.photos.every(p => p.result)} onClick={() => start(album)}>
+                {running ? "Working…" : target ? "Resume and add to album" : job.recovered ? "Resume album" : "Upload album photos"}
+              </button>}
+              <button className={control} onClick={() => recover(album)}>Recover uploads</button>
+              {albums.length > 1 && !album.photos.length && <button className={control}
+                onClick={() => { job.albums.splice(i, 1); store.update(job); }}>Remove album</button>}
+            </div>
+            <ul className="max-h-56 divide-y divide-neutral-800 overflow-auto">
+              {album.photos.map(p => (
+                <li key={p.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                  {p.preview && <PhotoPreview src={p.preview} alt="" loading="lazy" className="size-10 shrink-0" />}
+                  {!p.preview && !!p.file.size && <LocalGalleryPreview file={p.file} className="size-10 shrink-0" />}
+                  <span className="min-w-0 flex-1 truncate" title={p.file.name}>{p.file.name}</span>
+                  <span className={p.state === "failed" ? "text-red-300" : "text-neutral-400"}>
+                    {p.missingSize ? "Reselect file" : p.sourceUploaded && p.state === "queued" ? "In storage" : photoStatus(p)}
+                  </span>
+                  {!p.result && <button className={control} onClick={() => {
+                    album.photos = album.photos.filter(item => item !== p);
+                    store.update(job);
+                  }}>Remove</button>}
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+        ))}
+      </div>
+      {!target && <div className="flex flex-wrap items-center gap-3">
+        <button className={control} disabled={running || albums.length >= MAX_ALBUMS}
+          onClick={() => { albums.push(newAlbum()); store.update(job); }}>Add album</button>
+        <button className={galleryPrimary} disabled={running || ready !== all.length || albums.some(a => !a.photos.length)}
+          onClick={() => store.run(job, async () => {
+            validate();
+            const { path } = await request<{ path: string }>(galleryEndpoint, "POST", {
+              name: job.name, projectId: job.id,
+              albums: albums.map(a => ({ name: a.name, photos: a.photos.map(p => p.result) })),
+            }, store.petal);
+            store.remove(job);
+            onPublished(path);
+          })}>Publish gallery</button>
+        <span className="text-sm">{ready} of {all.length} photos ready</span>
+      </div>}
     </section>
   );
 }

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useGallery } from "./GalleryProvider";
+import AlbumView from "./AlbumView";
 import PhotoActions from "./PhotoActions";
 import PhotoViewer, { useViewer } from "./PhotoViewer";
 import ScrollTopButton from "./ScrollTopButton";
@@ -13,6 +14,14 @@ import ScrollTopButton from "./ScrollTopButton";
 // Client landing page (/{client}): cover hero, album cards, favorites.
 // Must be rendered inside <PixoraRoot> and <GalleryProvider>.
 export default function GalleryHome() {
+    const { gallery } = useGallery();
+    const albums = gallery.albums ?? [];
+    return albums.length === 1
+        ? <AlbumView albumId={albums[0].id} projectHome />
+        : <AlbumList />;
+}
+
+function AlbumList() {
     const petal = usePetal();
     const { client, gallery, getFavorites } = useGallery();
     const router = useRouter();

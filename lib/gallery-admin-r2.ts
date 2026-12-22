@@ -2,9 +2,9 @@ import { studioPrefix } from "./studio-server";
 import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { PIXORA_CONFIG } from "@/components/pixora/lib/config";
 import type { Album, Gallery, Photo } from "@/components/pixora/lib/types";
-import { albumSlug, HIGHLIGHTS_COLLECTION, isGallerySegment, MAX_ALBUMS, MAX_PROJECT_PHOTOS, type GalleryEdit, type GalleryListItem } from "@/lib/gallery-project";
+import { projectSlug, isPhotoMime, PHOTO_FORMATS, isGalleryId, albumSlug, HIGHLIGHTS_COLLECTION, isGallerySegment, MAX_ALBUMS, MAX_PROJECT_PHOTOS, type GalleryEdit, type GalleryListItem } from "@/lib/gallery-project";
 import {
-  galleryBucket, galleryPhoto, GalleryProjectError, galleryStorage, httpStatus, manifestKey,
+  getPhotoUpload, assertUploadProject, galleryBucket, galleryPhoto, GalleryProjectError, galleryStorage, httpStatus, manifestKey,
   storagePrefix, uploadedKeys, validateAlbums,
 } from "@/lib/gallery-project-r2";
 
@@ -55,6 +55,20 @@ async function snapshot(slug: string): Promise<Snapshot | null> {
   return null;
 }
 
+// Old uploads have no manifest until publish. Ignore unrelated R2 prefixes.
+async function interruptedGallery(slug: string): Promise<GalleryListItem | null> {
+  if (projectSlug(slug) !== slug) return null;
+  const folders = new Set<string>();
+  const prefix = storagePrefix(slug);
+  for (const key of await uploadedKeys(slug)) {
+    const parts = key.slice(prefix.length).split("/");
+    const [folder, kind, name] = parts;
+    if (parts.length !== 3 || kind !== "original" || !folder || albumSlug(folder) !== folder) continue;
+    if (isGalleryId(name.split(".")[0]) && /^[^.]+\.(jpg|png|webp|tif)$/.test(name)) folders.add(folder);
+  }
+  return folders.size ? { slug, title: slug, interrupted: [...folders] } : null;
+}
+
 export async function listGalleries(cursor?: string) {
   const root = `${studioPrefix(PIXORA_CONFIG.PREFIX)}/`;
   const page = await galleryStorage().send(new ListObjectsV2Command({
@@ -64,9 +78,10 @@ export async function listGalleries(cursor?: string) {
     const slug = entry.Prefix?.slice(root.length, -1);
     if (!isGallerySegment(slug)) return null;
     const item = await snapshot(slug).catch((error) => {
-      if (error instanceof SyntaxError || error instanceof GalleryProjectError && error.status === 400) return null;
+      if (error instanceof SyntaxError || error instanceof GalleryProjectError && error.status === 400) return undefined;
       throw error;
     });
+    if (item === null) return interruptedGallery(slug);
     if (!item || item.metadata["gallery-deleted"] === "complete") return null;
     return {
       slug, title: item.gallery.coupleNames || item.gallery.projectName || slug,
@@ -156,6 +171,7 @@ async function deleteObjects(keys: string[]) {
 function updateCover(album: Album) {
   const photos = photosOf(album);
   album.photoCount = photos.length;
+  if (album.coverImage && photos.some(photo => photo.display === album.coverImage)) return;
   album.thumbnail = photos[0]?.thumb;
   album.coverImage = photos[0]?.display;
 }
@@ -243,18 +259,29 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
     const section = album.sections[index] ?? { name: "Photos", photos: [] };
     if (!album.sections[index]) album.sections.push(section);
     section.photos.push(...inserted);
-    const oldCover = new Set(album.coverImage ? [album.coverImage] : []);
+
     if (!highlights) updateCover(album);
-    galleryCover(gallery, oldCover);
+    galleryCover(gallery, new Set());
     return;
   }
 
   const section = album.sections[validIndex(body.section, album.sections.length)];
-  const oldCover = new Set(album.coverImage ? [album.coverImage] : []);
+  if (body.action === "set-cover") {
+    const photo = section.photos[validIndex(body.index, section.photos.length)];
+    if (!photo.display) throw bad("This photo has no display image.");
+    if (body.scope === "gallery") {
+      gallery.coverImage = photo.display;
+      gallery.ogImage = photo.display;
+    } else if (body.scope === "album" && !highlights && albums.length > 1) {
+      album.coverImage = photo.display;
+      album.thumbnail = photo.thumb || photo.display;
+    } else throw bad("Choose an album in a multi-album gallery.");
+    return;
+  }
   if (body.action === "order-photos") {
     if (highlights) {
       gallery.highlights = reorder(section.photos, body.order, (_, index) => index);
-      galleryCover(gallery, new Set(section.photos.map((photo) => photo.display)));
+
       return;
     }
     section.photos = reorder(section.photos, body.order, (_, index) => index);
@@ -273,7 +300,7 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
     throw bad();
   }
   updateCover(album);
-  galleryCover(gallery, oldCover);
+  galleryCover(gallery, new Set());
 }
 
 export async function editGallery(slug: string, body: Record<string, unknown>) {
@@ -331,4 +358,34 @@ export async function deleteGallery(slug: string, revision: unknown) {
   await deleteObjects([...keys]);
   await write(item, item.gallery, { ...item.metadata, "gallery-deleted": "complete" });
   return { deleted: true };
+}
+
+// Only offer unreferenced originals from the requested gallery folder.
+// Never restore deleted photos awaiting cleanup or publish on a scan.
+export async function unlinkedPhotos(body: Record<string, unknown>) {
+  const { project, keys, existing } = getPhotoUpload({
+    ...body, id: "00000000-0000-4000-8000-000000000000", type: "image/jpeg",
+  });
+  await assertUploadProject(project, existing);
+  const gallery = existing ? (await requireGallery(project)).gallery : undefined;
+  const folder = keys.original.slice(storagePrefix(project).length).split("/")[0];
+  const prefix = storagePrefix(project) + folder + "/original/";
+  const linked = gallery ? mediaKeys(project, gallery) : new Set<string>();
+  const excluded = new Set(gallery?.pendingRemoval);
+  const photos = [];
+  const originals = new Map<string, { bytes: number; etag?: string }>();
+  const keysInAlbum = await uploadedKeys(project, folder, originals);
+  for (const key of keysInAlbum) {
+    if (!key.startsWith(prefix) || linked.has(key) || excluded.has(key)) continue;
+    const name = key.slice(prefix.length);
+    const [id, ext, extra] = name.split(".");
+    const type = Object.keys(PHOTO_FORMATS).find((mime) => isPhotoMime(mime) && PHOTO_FORMATS[mime] === ext);
+    if (!type || !isGalleryId(id) || extra !== undefined) continue;
+    const thumb = storagePrefix(project) + folder + "/thumb/" + id + ".webp";
+    const preview = keysInAlbum.has(thumb)
+      ? PIXORA_CONFIG.R2_BASE_URL + "/" + thumb.split("/").map(encodeURIComponent).join("/")
+      : undefined;
+    photos.push({ id, name, type, preview, ...originals.get(key) });
+  }
+  return { photos };
 }

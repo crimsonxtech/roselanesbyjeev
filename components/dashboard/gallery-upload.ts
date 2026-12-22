@@ -11,6 +11,11 @@ export type PendingPhoto = {
   id: string;
   type: PhotoMime;
   file: File;
+  missingSize?: number;
+  localSize?: number;
+  preview?: string;
+  bytes?: number;
+  etag?: string;
   state: "queued" | "uploading" | "optimizing" | "ready" | "failed";
   progress?: number;
   sourceUploaded?: boolean;
@@ -22,12 +27,12 @@ export function errorText(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong. Try again.";
 }
 
-export async function request<T>(url: string, method = "GET", data?: unknown): Promise<T> {
+export async function request<T>(url: string, method = "GET", data?: unknown, petal?: boolean): Promise<T> {
   const response = await dashboardFetch(url, {
     method,
     cache: "no-store",
     ...(data ? { body: JSON.stringify(data), headers: { "Content-Type": "application/json" } } : {}),
-  });
+  }, petal);
   const body = await response.json().catch(() => null);
   if (!response.ok || !body) throw new Error(body?.error ?? "The server could not complete the request.");
   return body as T;
@@ -63,36 +68,68 @@ export function prepareGalleryFiles(files: File[]) {
 
 type Destination = { project: string; album: string; existing?: boolean };
 
+// FIFO limits shared by all projects in this tab. A slow preview should
+// never hold a network slot, or let a large album starve a second project.
+function limit(slots: number) {
+  const waiting: (() => void)[] = [];
+  return async function run<T>(fn: () => Promise<T>) {
+    if (slots) slots--;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await fn();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else slots++;
+    }
+  };
+}
+const transfer = limit(4);
+const preview = limit(3);
+
 export async function uploadGalleryPhotos(
-  photos: PendingPhoto[],
-  destination: Destination,
-  update: (id: string, changes: Partial<PendingPhoto>) => void,
+  photos: PendingPhoto[], destination: Destination, petal: boolean,
+  changed: (checkpoint: boolean) => void,
 ) {
-  const queue = photos.filter((photo) => photo.state !== "ready");
-  const results = new Map(photos.flatMap((photo) => photo.result ? [[photo.id, photo.result] as const] : []));
+  const queue = photos.filter((photo) => !photo.result && !photo.missingSize);
   async function work() {
-    for (let photo = queue.shift(); photo; photo = queue.shift()) {
+    while (queue.length) {
+      const photo = queue.shift()!;
       const source = { ...destination, id: photo.id, type: photo.type };
-      try {
-        if (!photo.sourceUploaded) {
-          update(photo.id, { state: "uploading", progress: 0 });
-          const { uploadUrl } = await request<{ uploadUrl: string }>(`${galleryEndpoint}/photos`, "POST", { ...source, size: photo.file.size });
-          await uploadSource(uploadUrl, photo.file, photo.type, (progress) => update(photo.id, { progress }));
-          update(photo.id, { sourceUploaded: true });
+      const url = galleryEndpoint + "/photos";
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          if (!photo.sourceUploaded) {
+            await transfer(async () => {
+              photo.state = "uploading";
+              photo.progress = 0;
+              changed(false);
+              const { uploadUrl } = await request<{ uploadUrl: string }>(url, "POST", { ...source, size: photo.file.size }, petal);
+              await uploadSource(uploadUrl, photo.file, photo.type, (progress) => {
+                photo.progress = progress;
+                changed(false);
+              });
+              photo.sourceUploaded = true;
+              changed(true);
+            });
+          }
+          photo.state = "optimizing";
+          const dimensions = await preview(() => request<Pick<UploadedPhoto, "width" | "height">>(url, "PUT", source, petal));
+          photo.result = { id: photo.id, type: photo.type, name: photo.file.name, ...dimensions };
+          photo.state = "ready";
+          changed(true);
+          break;
+        } catch (error) {
+          if (!attempt) {
+            await new Promise((resolve) => setTimeout(resolve, 1200));
+            continue;
+          }
+          photo.state = "failed";
+          photo.error = errorText(error);
+          changed(true);
         }
-        update(photo.id, { state: "optimizing" });
-        const dimensions = await request<Pick<UploadedPhoto, "width" | "height">>(`${galleryEndpoint}/photos`, "PUT", source);
-        const result = { id: photo.id, type: photo.type, name: photo.file.name, ...dimensions };
-        results.set(photo.id, result);
-        update(photo.id, { state: "ready", result });
-      } catch (error) {
-        update(photo.id, { state: "failed", error: errorText(error) });
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(3, queue.length) }, work));
-  return photos.flatMap((photo) => {
-    const result = results.get(photo.id);
-    return result ? [result] : [];
-  });
+  await Promise.all(Array.from({ length: Math.min(7, queue.length) }, work));
 }

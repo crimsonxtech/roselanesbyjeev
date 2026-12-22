@@ -1,7 +1,9 @@
 "use client";
+import type { GalleryJobs, Job } from "./gallery-jobs";
+import { addUnique } from "./gallery-jobs";
 import { PhotoPreview } from "./photo-preview";
 
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Grip, ImageIcon, Pencil, Plus, Trash2, X } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
@@ -11,13 +13,61 @@ import { HIGHLIGHTS_COLLECTION, type GalleryEdit, type GalleryOperation } from "
 import { LocalGalleryPreview } from "./local-gallery-preview";
 import {
   errorText, galleryControl, galleryInput, galleryPrimary, photoStatus,
-  prepareGalleryFiles, uploadGalleryPhotos, type PendingPhoto,
+  prepareGalleryFiles, type PendingPhoto,
 } from "./gallery-upload";
 
 const smallButton = "grid size-8 shrink-0 place-items-center rounded-md text-neutral-300 hover:bg-neutral-800 disabled:opacity-40";
 const dangerButton = "rounded-md border border-red-900 px-3 py-2 text-sm text-red-300 hover:bg-red-950/40 disabled:opacity-50";
 
 type SaveChange = (operation: GalleryOperation) => Promise<boolean>;
+
+function CoverPicker({ albums, scope, current, disabled, save }: {
+  albums: Album[];
+  scope: "gallery" | "album";
+  current?: string;
+  disabled: boolean;
+  save: SaveChange;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const label = `Change ${scope} cover`;
+  const available = albums.some(album => album.sections.some(section => section.photos.length));
+  return (
+    <div className="mt-3 flex items-center gap-3">
+      {current && <PhotoPreview src={current} alt={`Current ${scope} cover`} className="h-14 w-20 rounded-md object-cover" />}
+      <button type="button" className={galleryControl} disabled={disabled || !available}
+        onClick={() => { setFailed(false); setOpen(true); dialog.current?.showModal(); }}>{label}</button>
+      <dialog ref={dialog} aria-label={label} onClose={() => setOpen(false)}
+        className="m-auto max-h-[85vh] w-[min(94vw,900px)] overflow-auto rounded-xl bg-neutral-950 text-white backdrop:bg-black/80">
+        <div className="sticky top-0 z-10 flex items-center justify-between bg-neutral-950 p-4">
+          <h3 className="font-semibold">{label}</h3>
+          <button type="button" className={galleryControl} onClick={() => dialog.current?.close()}>Close</button>
+        </div>
+        {failed && <p role="alert" className="px-4 text-red-300">Could not save. Close to review the gallery error.</p>}
+        {open && albums.map(album => album.sections.map((section, sectionIndex) => section.photos.length > 0 && (
+          <div key={album.id + ":" + sectionIndex} className="p-4">
+            <h4 className="mb-2">{album.name}{album.sections.length > 1 && " · " + section.name}</h4>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {section.photos.map((photo, index) => (
+                <button type="button" key={index} disabled={disabled} aria-pressed={current === photo.display}
+                  className="aspect-square overflow-hidden rounded-lg border-2 border-transparent hover:border-white aria-pressed:border-amber-400"
+                  onClick={async () => {
+                    const ok = await save({ action: "set-cover", scope, album: album.id, section: sectionIndex, index });
+                    if (ok) dialog.current?.close();
+                    else setFailed(true);
+                  }}>
+                  <PhotoPreview src={photo.thumb || photo.display} loading="lazy" className="size-full object-cover"
+                    alt={photo.name || photo.originalFilename || `Photo ${index + 1}`} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )))}
+      </dialog>
+    </div>
+  );
+}
 
 function NameForm({ label, initial = "", button, onSubmit, disabled, limit = 90 }: {
   label: string;
@@ -160,16 +210,15 @@ function SectionPhotos({ album, section, sectionIndex, disabled, save }: {
   );
 }
 
-function AlbumUploader({ slug, album, section, disabled, onBusy, save }: {
+function AlbumUploader({ slug, album, section, disabled, store, revision }: {
   slug: string;
   album: Album;
   section: number;
   disabled: boolean;
-  onBusy: (busy: boolean) => void;
-  save: SaveChange;
+  store: GalleryJobs;
+  revision: string;
 }) {
   const [queue, setQueue] = useState<PendingPhoto[]>([]);
-  const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
 
   function addFiles(event: ChangeEvent<HTMLInputElement>) {
@@ -177,27 +226,23 @@ function AlbumUploader({ slug, album, section, disabled, onBusy, save }: {
     event.target.value = "";
     const valid = prepareGalleryFiles(files);
     setMessage(valid.length === files.length ? "" : "Choose JPG, PNG, WebP, or TIFF images up to 60 MB.");
-    setQueue((current) => [...current, ...valid]);
+    const next = [...queue];
+    addUnique(next, valid);
+    setQueue(next);
   }
 
-  async function upload() {
-    setUploading(true);
-    onBusy(true);
-    setMessage("");
-    try {
-      const uploaded = await uploadGalleryPhotos(queue, { project: slug, album: album.id, existing: true },
-        (id, changes) => setQueue((current) => current.map((photo) => photo.id === id ? { ...photo, ...changes } : photo)));
-      if (uploaded.length && await save({ action: "add-photos", album: album.id, section, photos: uploaded })) {
-        const saved = new Set(uploaded.map((photo) => photo.id));
-        setQueue((current) => current.filter((photo) => !saved.has(photo.id)));
-        if (uploaded.length !== queue.length) setMessage("The ready photos were added. Retry files that failed.");
-      }
-    } catch (error) {
-      setMessage(errorText(error));
-    } finally {
-      setUploading(false);
-      onBusy(false);
-    }
+  function upload(recover = false) {
+    const batch = { id: album.id, name: album.name, photos: queue };
+    const job: Job = { id: crypto.randomUUID(), name: slug, albums: [batch], target: { section, revision } };
+    store.jobs.push(job);
+    setQueue([]);
+    if (recover) {
+      void store.run(job, async () => {
+        batch.photos = await store.scan(job, batch);
+        if (!batch.photos.length) throw Error("No unlinked originals found. Dismiss this queue to continue.");
+        job.error = "Review before adding. These may include older uploads. Original filenames and order are unavailable.";
+      });
+    } else void store.upload(job, batch);
   }
 
   return (
@@ -206,13 +251,14 @@ function AlbumUploader({ slug, album, section, disabled, onBusy, save }: {
         <label className="block text-sm font-medium">
           Add photos
           <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/tiff,.tif,.tiff"
-            disabled={disabled || uploading} onChange={addFiles}
+            disabled={disabled} onChange={addFiles}
             className="mt-1 block max-w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-neutral-800 file:px-3 file:py-2 file:text-white" />
         </label>
-        {queue.length > 0 && <button type="button" disabled={disabled || uploading} className={galleryPrimary} onClick={upload}>
-          {uploading ? "Uploading…" : "Upload and add to album"}
+        {queue.length > 0 && <button type="button" disabled={disabled} className={galleryPrimary} onClick={() => upload()}>
+          Upload and add to album
         </button>}
       </div>
+      {!queue.length && <button disabled={disabled} className={galleryControl} onClick={() => upload(true)}>Recover uploads</button>}
       {message && <p role="status" className="text-sm text-neutral-300">{message}</p>}
       {queue.length > 0 && (
         <ul className="grid max-h-56 gap-2 overflow-auto sm:grid-cols-2 lg:grid-cols-3">
@@ -224,7 +270,7 @@ function AlbumUploader({ slug, album, section, disabled, onBusy, save }: {
                 <p className={`text-xs ${photo.state === "failed" ? "text-red-300" : "text-neutral-400"}`}>{photoStatus(photo)}</p>
                 {(photo.state === "uploading" || photo.state === "optimizing") && <progress aria-label={photo.file.name} max={100} value={photo.state === "uploading" ? photo.progress : undefined} />}
               </div>
-              <button type="button" className={smallButton} disabled={disabled || uploading} aria-label={`Remove ${photo.file.name} from upload queue`}
+              <button type="button" className={smallButton} disabled={disabled} aria-label={`Remove ${photo.file.name} from upload queue`}
                 onClick={() => setQueue((current) => current.filter((entry) => entry.id !== photo.id))}><X className="size-4" aria-hidden="true" /></button>
             </li>
           ))}
@@ -234,8 +280,9 @@ function AlbumUploader({ slug, album, section, disabled, onBusy, save }: {
   );
 }
 
-export function GalleryProjectEditor({ slug, gallery, onChange, onBusy, disabled }: {
+export function GalleryProjectEditor({ store, slug, gallery, onChange, onBusy, disabled }: {
   slug: string;
+  store: GalleryJobs;
   gallery: GalleryEdit;
   onChange: (operation: GalleryOperation) => Promise<void>;
   onBusy: (busy: boolean) => void;
@@ -244,7 +291,6 @@ export function GalleryProjectEditor({ slug, gallery, onChange, onBusy, disabled
   const [activeId, setActiveId] = useState(gallery.albums[0]?.id);
   const [activeSection, setActiveSection] = useState(0);
   const [working, setWorking] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   const highlights: Album | null = gallery.highlights.length ? {
@@ -256,7 +302,7 @@ export function GalleryProjectEditor({ slug, gallery, onChange, onBusy, disabled
   const index = album ? gallery.albums.indexOf(album) : -1;
   const sectionIndex = album?.sections[activeSection] ? activeSection : 0;
   const section = album?.sections[sectionIndex];
-  const busy = disabled || working || uploading;
+  const busy = disabled || working;
 
   async function save(operation: GalleryOperation) {
     setError("");
@@ -291,6 +337,8 @@ export function GalleryProjectEditor({ slug, gallery, onChange, onBusy, disabled
       <div className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
         <NameForm key={gallery.name} label="Gallery name" initial={gallery.name} button="Save name" disabled={busy}
           onSubmit={(name) => save({ action: "rename", name })} />
+        <CoverPicker scope="gallery" albums={highlights ? [...gallery.albums, highlights] : gallery.albums}
+          current={gallery.cover} disabled={busy} save={save} />
         <p className="mt-2 break-all text-xs text-neutral-400">Client link /{slug}</p>
       </div>
       <div className="space-y-3">
@@ -338,6 +386,9 @@ export function GalleryProjectEditor({ slug, gallery, onChange, onBusy, disabled
                 if (window.confirm(`Delete “${album.name}” and its photos?`)) void save({ action: "delete-album", album: album.id });
               }}>Delete album</button>
             </div>}
+            {index >= 0 && gallery.albums.length > 1 && (
+              <CoverPicker scope="album" albums={[album]} current={album.coverImage} disabled={busy} save={save} />
+            )}
             {album.sections.length > 1 && (
               <label className="flex flex-wrap items-center gap-2 text-sm text-neutral-300">
                 <ImageIcon className="size-4" aria-hidden="true" /> Section
@@ -348,7 +399,7 @@ export function GalleryProjectEditor({ slug, gallery, onChange, onBusy, disabled
             )}
             {section && <SectionPhotos key={`${album.id}:${sectionIndex}:${gallery.revision}`} album={album} section={section} sectionIndex={sectionIndex} disabled={busy} save={save} />}
             <AlbumUploader key={`${album.id}:${sectionIndex}`} slug={slug} album={album} section={sectionIndex} disabled={busy}
-              onBusy={(value) => { setUploading(value); onBusy(value); }} save={save} />
+              store={store} revision={gallery.revision} />
           </div>
         )}
       </div>

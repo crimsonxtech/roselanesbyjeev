@@ -53,6 +53,7 @@ export type GalleryListItem = {
   cover?: string;
   albums?: number;
   deleting?: boolean;
+  interrupted?: string[];
 };
 
 export type GalleryEdit = {
@@ -65,6 +66,7 @@ export type GalleryEdit = {
 };
 
 export type GalleryOperation =
+  | { action: "set-cover"; scope: "gallery" | "album"; album: string; section: number; index: number }
   | { action: "rename"; name: string }
   | { action: "add-album"; name: string }
   | { action: "rename-album"; album: string; name: string }
