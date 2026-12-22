@@ -1,9 +1,14 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { Download, Heart, LoaderCircle, X } from "lucide-react";
+import { FolderPlus, Eye, EyeOff, FolderMinus, Download, Heart, LoaderCircle, X } from "lucide-react";
 
 interface Props {
+    couple: boolean;
+    show: boolean;
+    onVisibility: () => void;
+    onSave: () => void;
+    onRemove?: () => void;
     selectionMode: boolean;
     selectedCount: number;
     removing: boolean;
@@ -18,6 +23,11 @@ interface Props {
 // "Select" button that expands into  ✕ · N selected · ♥ · ⬇  with a smooth
 // width animation (same FLIP technique as the original album.js).
 export default function SelectionToolbar({
+    couple,
+    show,
+    onVisibility,
+    onSave,
+    onRemove,
     selectionMode,
     selectedCount,
     removing,
@@ -63,14 +73,45 @@ export default function SelectionToolbar({
                     <span className="selection-count">{selectedCount} selected</span>
 
                     <button
-                        id="favoriteSelectedBtn"
-                        className={`toolbar-btn ${allFavorited ? "active" : ""}`}
-                        onClick={onFavorite}
-                        aria-label={removing ? "Remove selected from favourites" : "Favorite selected"}
-                        title={removing ? "Remove selected from favourites" : "Add selected to favourites"}
+                        className="toolbar-btn"
+                        disabled={!selectedCount}
+                        onClick={onSave}
+                        aria-label="Save selected to album"
                     >
-                        <Heart />
+                        <FolderPlus />
                     </button>
+                    {onRemove && (
+                        <button
+                            className="toolbar-btn"
+                            disabled={!selectedCount}
+                            onClick={onRemove}
+                            aria-label="Remove from my album"
+                        >
+                            <FolderMinus />
+                        </button>
+                    )}
+                    {couple && (
+                        <>
+                            <button
+                                className="toolbar-btn"
+                                disabled={!selectedCount}
+                                onClick={onVisibility}
+                                title={show ? "Show to guests" : "Hide from guests"}
+                                aria-label={show ? "Show to guests" : "Hide from guests"}
+                            >
+                                {show ? <Eye /> : <EyeOff />}
+                            </button>
+                            <button
+                                id="favoriteSelectedBtn"
+                                className={`toolbar-btn ${allFavorited ? "active" : ""}`}
+                                onClick={onFavorite}
+                                aria-label={removing ? "Remove selected from favourites" : "Favorite selected"}
+                                title={removing ? "Remove selected from favourites" : "Add selected to favourites"}
+                            >
+                                <Heart />
+                            </button>
+                        </>
+                    )}
 
                     <button
                         id="downloadSelectedBtn"

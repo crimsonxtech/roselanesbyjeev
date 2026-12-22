@@ -1,5 +1,11 @@
 "use client";
 
+import {PIXORA_CONFIG} from "@/components/pixora/lib/config";
+export function previewSource(src:string){
+ const base=PIXORA_CONFIG.R2_BASE_URL.replace(/\/$/,"")+"/";
+ return src?.startsWith(base)?"/api/dashboard/gallery-media?key="+encodeURIComponent(decodeURIComponent(src.slice(base.length))):src;
+}
+
 import { ImageOff } from "lucide-react";
 import { useState } from "react";
 
@@ -20,7 +26,7 @@ function Preview({ className, src, alt, ...rest }: Props) {
         <img
           {...rest}
           alt={alt}
-          src={src}
+          src={previewSource(src)}
           decoding="async"
           onLoad={() => setState("ready")}
           onError={() => setState("error")}

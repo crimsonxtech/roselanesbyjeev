@@ -9,9 +9,36 @@ Run:
 
 Set `GALLERY_ADMIN_EMAILS` to the dashboard accounts that can publish. The Gallery tab
 uses the `pixora` bucket by default. To use another client gallery bucket, set
-`PIXORA_R2_BUCKET_NAME` and make sure the gallery CDN points to that bucket. The
-gallery CDN must allow the site origin to read gallery files. The R2 bucket must also
-allow browser `PUT` requests with the `Content-Type` header.
+`PIXORA_R2_BUCKET_NAME`. Keep the original `NEXT_PUBLIC_PIXORA_R2_BASE_URL` value
+as the identifier for existing manifest paths even after disabling the CDN.
+Allow browser GET, HEAD and PUT with Content-Type for both production origins
+in the gallery bucket CORS policy. Preserve existing upload headers and ETag exposure.
+
+### Rolling out private galleries
+
+1. Back up Neon and apply the additive public GalleryAccess migration using
+   `npx prisma migrate deploy --config prisma7.config.ts` with production DIRECT_URL.
+   Both studios use the same table, isolated by storage prefix and project ID.
+   Keep BETTER_AUTH_SECRET stable. Configure RESEND_API_KEY and verified sender addresses.
+2. Block unauthenticated access to the **gallery bucket** via its custom domains,
+   r2.dev and any public Workers. Purge cached copies. Keep authenticated S3 access.
+   If the bucket is shared, restrict only the gallery prefixes on every public route.
+   Do not disable the public portfolio bucket. CORS alone cannot protect files.
+3. Open each existing project and set three different PINs in Gallery access.
+   Previously public, PIN-free galleries retain read-only link access until configured.
+   Existing protected galleries and new projects require setup before viewing.
+   Set GALLERY_REQUIRE_PINS=true in Vercel and redeploy to lock any remaining
+   unconfigured projects. Existing links, photo objects and manifest paths stay intact.
+   Old client-side PINs and local favourites are not imported as trusted selections.
+4. Verify with separate browsers. The couple can favourite, hide and restore photos.
+   A guest sees all visible photos. Each viewer needs the download PIN for originals.
+   My albums uses a one-time email code for private selections. Photographers can
+   review selections by name and email. Changing a PIN invalidates its grant.
+   Sessions last 24 hours. Signed media links last 60 seconds. Photos already saved
+   or cached by third parties cannot be recalled. A visible cover remains public
+   for link previews unless the original manifest disables previews.
+5. In the editor, add or rename tabs within an album. Select a tab before uploading.
+   Open a photo preview to move it between tabs. Only empty extra tabs can be deleted.
 
 The gallery uses the existing R2 credentials unless you set both
 `PIXORA_R2_ACCESS_KEY_ID` and `PIXORA_R2_SECRET_ACCESS_KEY`. If the existing token only
@@ -21,8 +48,7 @@ Set `PIXORA_R2_ACCOUNT_ID` as well if that bucket is in another Cloudflare accou
 
 In **Dashboard → Gallery → Create Project**, enter a project name and add named albums.
 Choose each album's images separately, then upload and publish. Keep the dashboard open
-until publishing finishes. Published projects use the existing Pixora route and anyone
-with the link can view the gallery and download originals.
+until publishing finishes. Set the couple, guest and download PINs in the editor before sharing the link.
 
 The manifest is written to `<Pixora prefix>/<project>/temp.json` by default. Each album
 has an `original/`, `thumb/`, and `display/` folder under the project. The first photo

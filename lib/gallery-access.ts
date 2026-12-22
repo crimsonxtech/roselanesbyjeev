@@ -1,0 +1,432 @@
+import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { prisma } from "./prisma";
+import { localKey, requireGallery, requireGalleryFolder } from "./gallery-admin-r2";
+import { galleryBucket, galleryStorage, storagePrefix, GalleryProjectError } from "./gallery-project-r2";
+import { getAllPhotos } from "@/components/pixora/lib/gallery";
+import type { Gallery, Photo } from "@/components/pixora/lib/types";
+import { getResend } from "./resend";
+import { sender, studioSubject } from "./studio-email";
+
+type Role = "guest" | "couple";
+type Pin = Role | "download";
+type Album = { id: string; email: string; name: string; photos: string[] };
+type Access = {
+  versions: Partial<Record<Pin, string>>;
+  pins: Partial<Record<Pin, string>>;
+  favorites: string[];
+  hidden: string[];
+  albums: Album[];
+  limits: Record<string, number[]>;
+  codes: Record<string, { email: string; hash: string; until: number; attempts: number }>;
+};
+type Session = { id: string; role: Role; version: string; download?: string; email?: string; expires: number };
+type Input = {
+  action: string;
+  pin: string;
+  email: string;
+  code: string;
+  name: string;
+  album: string;
+  ids: string[];
+  add: boolean;
+} & Partial<Record<Pin, string>>;
+const headers = { "Cache-Control": "private, no-store" };
+const reply = (data: unknown, status = 200) => NextResponse.json(data, { status, headers });
+const fail = (error: string, status = 400) => reply({ error }, status);
+const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+function sign(...values: string[]) {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret) throw Error("Missing authentication secret");
+  return createHmac("sha256", secret)
+    .update(JSON.stringify(["pixora-v1", ...values]))
+    .digest("base64url");
+}
+function matches(a: string, b: string) {
+  return a.length === b.length && timingSafeEqual(Buffer.from(a, "utf16le"), Buffer.from(b, "utf16le"));
+}
+export function photoId(p: Photo) {
+  return digest(p.original || p.display || p.thumb);
+}
+const empty = (): Access => ({
+  versions: {},
+  pins: {},
+  favorites: [],
+  hidden: [],
+  albums: [],
+  limits: {},
+  codes: {},
+});
+function limited(state: Access, key: string, max: number, period = 600000) {
+  const now = Date.now();
+  const times = (state.limits[key] = (state.limits[key] ?? []).filter((t) => t > now - period));
+  if (times.length >= max) return true;
+  times.push(now);
+  return false;
+}
+// A Vercel deployment may precede the additive migration. Never interpret a
+// database connection failure as an unconfigured project.
+let migrated = false;
+async function ready() {
+  if (!migrated) {
+    const [row] = await prisma.$queryRaw<
+      { ready: boolean }[]
+    >`SELECT to_regclass('public."GalleryAccess"') IS NOT NULL AS ready`;
+    migrated = row.ready;
+  }
+  return migrated;
+}
+async function read(project: string, media = false) {
+  if (!(await ready())) return empty();
+  const [row] = await (media
+    ? prisma.$queryRaw<
+        { state: Access }[]
+      >`SELECT jsonb_build_object('versions',state->'versions','pins',state->'pins','hidden',state->'hidden') AS state FROM public."GalleryAccess" WHERE project=${project}`
+    : prisma.$queryRaw<{ state: Access }[]>`SELECT state FROM public."GalleryAccess" WHERE project=${project}`);
+  return row?.state ?? empty();
+}
+// Serialize changes per gallery so two devices cannot overwrite each other's selections.
+async function change(project: string, fn: (s: Access) => Response) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`INSERT INTO public."GalleryAccess" VALUES (${project},${JSON.stringify(empty())}::jsonb) ON CONFLICT DO NOTHING`;
+    const [row] = await tx.$queryRaw<
+      { state: Access }[]
+    >`SELECT state FROM public."GalleryAccess" WHERE project=${project} FOR UPDATE`;
+    const result = fn(row.state);
+    await tx.$executeRaw`UPDATE public."GalleryAccess" SET state=${JSON.stringify(row.state)}::jsonb WHERE project=${project}`;
+    return result;
+  });
+}
+function indexGallery(slug: string, item: Awaited<ReturnType<typeof requireGallery>>) {
+  const project = storagePrefix(slug) + (item.metadata["project-id"] || "legacy");
+  const photos = new Map<string, Photo>();
+  const urls = new Map<string, string>();
+  for (const photo of getAllPhotos(item.gallery)) {
+    const id = photoId(photo);
+    photos.set(id, photo);
+    for (const url of [photo.thumb, photo.display, photo.original]) if (url) urls.set(url, id);
+  }
+  // Some older manifests store separate cover files outside the sections.
+  for (const url of [
+    item.gallery.coverImage,
+    ...(item.gallery.albums ?? []).flatMap((a) => [a.thumbnail, a.coverImage]),
+  ]) {
+    if (url && !urls.has(url) && localKey(slug, url)) {
+      const id = digest(url);
+      photos.set(id, { thumb: url, display: url });
+      urls.set(url, id);
+    }
+  }
+  return {
+    project,
+    photos,
+    urls,
+    revision: item.revision,
+    gallery: item.gallery,
+    legacy: item.metadata.access !== "pins" && !item.gallery.passwordProtected,
+  };
+}
+type Index = ReturnType<typeof indexGallery>;
+// Only immutable media lookups use this short cache. Permissions are always read live.
+const cache = new Map<string, { index: Index; until: number }>();
+async function indexFor(slug: string, media: boolean) {
+  const key = storagePrefix(slug);
+  const hit = cache.get(key);
+  if (media && hit && hit.until > Date.now()) return hit.index;
+  const index = indexGallery(slug, await requireGallery(slug));
+  if (cache.size >= 8) cache.delete(cache.keys().next().value!);
+  cache.set(key, { index, until: Date.now() + 15000 });
+  return index;
+}
+function sessionFor(token: string | undefined, project: string, state: Access) {
+  if (!token) return;
+  const [payload, signature] = token.split(".");
+  if (!signature || !matches(sign("session", project, payload), signature)) return;
+  const s = JSON.parse(Buffer.from(payload, "base64url").toString()) as Session;
+  if (s.expires > Date.now() && state.pins[s.role] && s.version === state.versions[s.role]) return s;
+}
+function grant(project: string, session: Session, key: string) {
+  const payload = Buffer.from(JSON.stringify(session)).toString("base64url");
+  const response = reply({ ok: true });
+  response.cookies.set(key, payload + "." + sign("session", project, payload), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/api/galleries/",
+    expires: new Date(session.expires),
+  });
+  return response;
+}
+export function visibleGallery(slug: string, index: Index, state: Access, couple: boolean): Gallery {
+  const hidden = new Set(couple ? [] : state.hidden);
+  const { gallery, urls } = index;
+  const src = (id: string, kind: string) =>
+    "/api/galleries/" + encodeURIComponent(slug) + "?photo=" + id + "&kind=" + kind;
+  const convert = (photos: Photo[]) =>
+    photos.flatMap((p) => {
+      const id = photoId(p);
+      return hidden.has(id)
+        ? []
+        : [
+            {
+              id,
+              name: p.name,
+              date: p.date,
+              width: p.width,
+              height: p.height,
+              originalFilename: p.originalFilename,
+              thumb: src(id, "thumb"),
+              display: src(id, "display"),
+              original: src(id, "original"),
+            },
+          ];
+    });
+  const cover = (url?: string, kind = "display") => {
+    const id = url && urls.get(url);
+    return id && !hidden.has(id) ? src(id, kind) : "";
+  };
+  const albums = (gallery.albums ?? []).map((a) => {
+    const sections = a.sections.map((s) => ({ name: s.name, photos: convert(s.photos) }));
+    const photos = sections.flatMap((s) => s.photos);
+    return {
+      id: a.id,
+      name: a.name,
+      sections,
+      photoCount: photos.length,
+      thumbnail: cover(a.thumbnail, "thumb") || photos[0]?.thumb,
+      coverImage: cover(a.coverImage) || photos[0]?.display,
+    };
+  });
+  const highlights = convert(gallery.highlights ?? []);
+  return {
+    projectName: gallery.projectName,
+    coupleNames: gallery.coupleNames,
+    albums,
+    highlights,
+    coverImage:
+      cover(gallery.coverImage) || albums.find((a) => a.coverImage)?.coverImage || highlights[0]?.display || "",
+  };
+}
+export async function previewAllowed(slug: string, url: string, item: Awaited<ReturnType<typeof requireGallery>>) {
+  const index = indexGallery(slug, item);
+  const id = index.urls.get(url);
+  return !!id && !(await read(index.project, true)).hidden.includes(id);
+}
+function selections(state: Access, index: Index, session?: Session) {
+  const couple = !session || session.role === "couple";
+  const hidden = new Set(state.hidden);
+  const valid = (ids: string[]) => ids.filter((id) => index.photos.has(id) && (couple || !hidden.has(id)));
+  return {
+    configured: !!state.pins.couple,
+    couple,
+    email: session?.email,
+    favorites: couple ? valid(state.favorites) : [],
+    hidden: couple ? valid(state.hidden) : [],
+    albums: state.albums
+      .filter((a) => !session || a.email === session.email)
+      .map((a) => ({ ...a, photos: valid(a.photos) })),
+  };
+}
+function setPins(state: Access, project: string, b: Input) {
+  const pins = { ...state.pins };
+  for (const role of ["guest", "couple", "download"] as const) {
+    const value = b[role];
+    if (!value && pins[role]) continue;
+    if (typeof value !== "string" || !/^\d{4,8}$/.test(value)) return fail("Enter 4–8 digits for each PIN.");
+    pins[role] = sign("pin", project, value);
+  }
+  if (new Set(Object.values(pins)).size !== 3) return fail("Use three different PINs.");
+  for (const role of ["guest", "couple", "download"] as const)
+    if (pins[role] !== state.pins[role]) state.versions[role] = randomUUID();
+  state.pins = pins;
+  state.limits = {};
+  return reply({ ok: true });
+}
+export async function accessRequest(req: Request, raw: string, admin = false) {
+  try {
+    const slug = requireGalleryFolder(raw);
+    if ((admin || req.method !== "GET") && !(await ready()))
+      return fail(
+        admin
+          ? "Apply the GalleryAccess migration in Neon to enable PINs and selections."
+          : "Gallery setup is pending.",
+        503,
+      );
+    const query = new URL(req.url).searchParams;
+    const media = req.method === "GET" && query.has("photo");
+    const index = await indexFor(slug, media || query.has("since"));
+    const { project, photos } = index;
+    const key = "pixora-" + digest(project).slice(0, 24);
+    const token = new NextRequest(req.url, { headers: req.headers }).cookies.get(key)?.value;
+    if (req.method === "GET") {
+      const state = await read(project, media && !admin);
+      if (admin)
+        return reply({
+          ...selections(state, index),
+          legacy: index.legacy && !state.pins.guest && process.env.GALLERY_REQUIRE_PINS !== "true",
+          revision: index.revision,
+          ids: getAllPhotos(index.gallery).map(photoId),
+        });
+      // Previously public projects stay viewable during the staged migration only.
+      const legacy = index.legacy && !state.pins.guest && process.env.GALLERY_REQUIRE_PINS !== "true";
+      const s =
+        sessionFor(token, project, state) ??
+        (legacy ? ({ role: "guest", download: undefined } as Session) : undefined);
+      if (!s)
+        return state.pins.guest
+          ? fail("Enter your couple or guest PIN.", 401)
+          : fail("The photographer hasn’t set up access yet.", 403);
+      if (media) {
+        const id = query.get("photo")!;
+        const photo = photos.get(id);
+        if (!photo || (s.role === "guest" && state.hidden.includes(id))) return fail("Unavailable", 404);
+        const kind = query.get("kind");
+        if (kind === "original" && (!state.pins.download || s.download !== state.versions.download))
+          return fail("Download PIN required.", 403);
+        const url =
+          kind === "original"
+            ? photo.original || photo.display
+            : kind === "thumb"
+              ? photo.thumb || photo.display
+              : kind === "display"
+                ? photo.display || photo.thumb
+                : null;
+        if (kind !== "original" && photo.original && url === photo.original)
+          return fail("Preview unavailable", 404);
+        const Key = localKey(slug, url);
+        if (!Key) return fail("Unavailable", 404);
+        const location = await getSignedUrl(
+          galleryStorage(),
+          new GetObjectCommand({ Bucket: galleryBucket, Key, ResponseCacheControl: "private, no-store" }),
+          { expiresIn: 60 },
+        );
+        return new Response(null, { status: 307, headers: { ...headers, location } });
+      }
+      const revision = digest(
+        JSON.stringify([project, index.revision, s.role, s.role === "guest" ? state.hidden : []]),
+      );
+      return reply({
+        ...selections(state, index, s),
+        legacy,
+        revision,
+        download: !!state.pins.download && s.download === state.versions.download,
+        gallery:
+          query.get("since") === revision ? undefined : visibleGallery(slug, index, state, s.role === "couple"),
+      });
+    }
+    if (
+      !req.headers.get("content-type")?.startsWith("application/json") ||
+      req.headers.get("sec-fetch-site") === "cross-site"
+    )
+      return fail("Invalid request.", 403);
+    const b = (await req.json()) as Input;
+    if (!b || typeof b.action !== "string") return fail("Invalid request.");
+    if (admin) return change(project, (state) => setPins(state, project, b));
+    if (b.action === "logout") {
+      const res = reply({ ok: true });
+      res.cookies.set(key, "", { maxAge: 0, path: "/api/galleries/" });
+      return res;
+    }
+    const code = randomInt(100000, 1000000).toString();
+    const result = await change(project, (state) => {
+      if (!state.pins.guest) return fail("Access not configured.", 403);
+      const s = sessionFor(token, project, state);
+      if (b.action === "login" || b.action === "download") {
+        if (b.action === "download" && !s) return fail("Sign in again.", 401);
+        if (limited(state, b.action, 15)) return fail("Too many attempts. Try again in 10 minutes.", 429);
+        const hash = sign("pin", project, String(b.pin));
+        if (b.action === "login") {
+          const role = matches(state.pins.couple!, hash)
+            ? "couple"
+            : matches(state.pins.guest, hash)
+              ? "guest"
+              : null;
+          if (!role) return fail("Incorrect PIN.");
+          state.limits.login.pop();
+          return grant(
+            project,
+            { id: randomUUID(), role, version: state.versions[role]!, expires: Date.now() + 86400000 },
+            key,
+          );
+        }
+        if (!matches(state.pins.download!, hash)) return fail("Incorrect download PIN.");
+        state.limits.download.pop();
+        return grant(project, { ...s!, download: state.versions.download }, key);
+      }
+      if (!s) return fail("Sign in again.", 401);
+      if (b.action === "send") {
+        if (
+          typeof b.email !== "string" ||
+          b.email.length > 254 ||
+          !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(b.email)
+        )
+          return fail("Enter a valid email.");
+        for (const k in state.limits)
+          if (!state.limits[k].some((t) => t > Date.now() - 600000)) delete state.limits[k];
+        if (limited(state, "mail", 50) || limited(state, "mail-" + s.id, 3))
+          return fail("Please wait before requesting another code.", 429);
+        for (const id in state.codes) if (state.codes[id].until < Date.now()) delete state.codes[id];
+        state.codes[s.id] = {
+          email: b.email.toLowerCase(),
+          hash: sign("otp", s.id, code),
+          until: Date.now() + 600000,
+          attempts: 0,
+        };
+        return reply({ ok: true });
+      }
+      if (b.action === "verify") {
+        const otp = state.codes[s.id];
+        if (
+          !otp ||
+          otp.until < Date.now() ||
+          ++otp.attempts > 5 ||
+          !matches(otp.hash, sign("otp", s.id, String(b.code)))
+        )
+          return fail("Invalid or expired code.");
+        delete state.codes[s.id];
+        return grant(project, { ...s, email: otp.email }, key);
+      }
+      const { ids, action, add } = b;
+      if ((action === "hidden" || action === "favorites") && s.role !== "couple")
+        return fail("Access denied.", 403);
+      if (
+        !Array.isArray(ids) ||
+        ids.length > 5000 ||
+        ids.some((id) => !photos.has(id) || (s.role === "guest" && state.hidden.includes(id)))
+      )
+        return fail("Photo unavailable.");
+      const selected = new Set(ids);
+      const update = (prev: string[]) =>
+        add ? [...new Set([...prev, ...ids])] : prev.filter((id) => !selected.has(id));
+      if ((action === "favorites" || action === "hidden") && s.role === "couple" && typeof add === "boolean")
+        state[action] = update(state[action]);
+      else if (action === "create" && s.email) {
+        const name = typeof b.name === "string" && b.name.trim();
+        if (!name || name.length > 80 || state.albums.filter((a) => a.email === s.email).length >= 50)
+          return fail("Use a name up to 80 characters. Limit 50 albums.");
+        state.albums.push({ id: randomUUID(), name, email: s.email, photos: [...new Set(ids)] });
+      } else if (action === "album" && s.email && typeof add === "boolean") {
+        const album = state.albums.find((a) => a.id === b.album && a.email === s.email);
+        if (!album) return fail("Album unavailable.", 403);
+        album.photos = update(album.photos);
+      } else return fail("Access denied.", 403);
+      return reply(selections(state, index, s));
+    });
+    if (b.action === "send" && result.ok) {
+      const sent = await getResend()?.emails.send({
+        from: sender(),
+        to: b.email,
+        subject: studioSubject("Your private album code"),
+        text: "Enter " + code + " to open your personal albums. This code expires in 10 minutes. Do not share it.",
+      });
+      if (!sent || sent.error) return fail("Unable to send the code. Try again later.", 503);
+    }
+    return result;
+  } catch (error) {
+    if (error instanceof GalleryProjectError) return fail(error.message, error.status);
+    console.error("Gallery access failed", error instanceof Error ? error.name : "unknown");
+    return fail("Unable to open gallery. Please try again.", 503);
+  }
+}

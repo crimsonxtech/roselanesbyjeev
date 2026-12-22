@@ -1,4 +1,5 @@
 "use client";
+import GalleryAccess from "./gallery-access";
 import type { GalleryJobs, Job } from "./gallery-jobs";
 import { addUnique } from "./gallery-jobs";
 import { PhotoPreview } from "./photo-preview";
@@ -189,6 +190,9 @@ function SectionPhotos({ album, section, sectionIndex, disabled, save }: {
             <h3 className="min-w-0 truncate text-sm">{section.photos[preview].name || section.photos[preview].originalFilename || "Photo preview"}</h3>
             <button type="button" className={smallButton} autoFocus aria-label="Close preview" onClick={() => setPreview(null)}><X className="size-5" aria-hidden="true" /></button>
           </div>
+          {album.sections.length > 1 && <select className={galleryInput} disabled={disabled} aria-label="Move photo to tab" value="" onChange={async e => {
+            if (await save({action:"move-photo", album:album.id, section:sectionIndex, index:preview, target:Number(e.target.value)})) setPreview(null);
+          }}><option disabled value="">Move photo to…</option>{album.sections.map((tab,i)=>i!==sectionIndex && <option key={i} value={i}>{tab.name}</option>)}</select>}
           <PhotoPreview src={section.photos[preview].display || section.photos[preview].thumb} alt=""
             className="mx-auto max-h-[76vh] w-full object-contain" />
         </dialog>
@@ -251,7 +255,7 @@ function AlbumUploader({ slug, album, section, disabled, store, revision }: {
       <div className="flex flex-wrap items-end gap-3">
         <GalleryFilePicker label="Add photos" disabled={disabled} onChange={addFiles} />
         {queue.length > 0 && <button type="button" disabled={disabled} className={galleryPrimary} onClick={() => upload()}>
-          Upload and add to album
+          Upload to {album.sections[section]?.name || "album"}
         </button>}
       </div>
       {!queue.length && <button disabled={disabled} className={galleryControl} onClick={() => upload(true)}>Recover uploads</button>}
@@ -323,6 +327,7 @@ export function GalleryProjectEditor({ store, slug, gallery, onChange, onBusy, d
 
   return (
     <section className="space-y-5">
+      <GalleryAccess key={slug} slug={slug} gallery={gallery} />
       {error && <p role="alert" className="rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>}
       {gallery.cleanupPending && (
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-amber-900 p-3 text-sm text-amber-200">
@@ -385,9 +390,23 @@ export function GalleryProjectEditor({ store, slug, gallery, onChange, onBusy, d
             {index >= 0 && gallery.albums.length > 1 && (
               <CoverPicker scope="album" albums={[album]} current={album.coverImage} disabled={busy} save={save} />
             )}
+            {index >= 0 && <div className="flex flex-wrap items-end gap-3 rounded-xl border p-3">
+              <NameForm key={"new:"+album.id+album.sections.length} label="New tab" button="Add tab" disabled={busy} onSubmit={async name=>{
+                const ok=await save({action:"add-tab",album:album.id,section:sectionIndex,name}); if(ok) setActiveSection(album.sections.length); return ok;
+              }}/>
+              {section && <NameForm key={"current:"+album.id+sectionIndex+section.name} initial={section.name} label="Current tab" button="Rename tab" disabled={busy}
+                onSubmit={name=>save({action:"rename-tab",album:album.id,section:sectionIndex,name})}/>}
+              {album.sections.length>1 && <>
+                {[-1,1].map(delta=><button key={delta} className={smallButton} disabled={busy || !album.sections[sectionIndex+delta]} onClick={async ()=>{
+                  const target=sectionIndex+delta;
+                  if(await save({action:"move-tab",album:album.id,section:sectionIndex,target})) setActiveSection(target);
+                }}>{delta<0?"← Earlier":"Later →"}</button>)}
+                <button className={smallButton} disabled={busy || !!section?.photos.length} onClick={()=>save({action:"delete-tab",album:album.id,section:sectionIndex})}>Delete empty tab</button>
+              </>}
+            </div>}
             {album.sections.length > 1 && (
               <label className="flex flex-wrap items-center gap-2 text-sm text-neutral-300">
-                <ImageIcon className="size-4" aria-hidden="true" /> Section
+                <ImageIcon className="size-4" aria-hidden="true" /> Active tab
                 <select className={galleryInput} value={sectionIndex} disabled={busy} onChange={(event) => setActiveSection(Number(event.target.value))}>
                   {album.sections.map((entry, i) => <option key={i} value={i}>{entry.name}</option>)}
                 </select>

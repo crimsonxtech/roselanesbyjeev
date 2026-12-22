@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, Heart, LoaderCircle, Play, Share2 } from "lucide-react";
+import { Eye, EyeOff, FolderPlus } from "lucide-react";
 import { useGallery } from "./GalleryProvider";
 import { usePixoraUI } from "./PixoraRoot";
 import { useBodyScrollLock, useFlash } from "./viewerHooks";
@@ -19,7 +20,7 @@ interface Props {
 // Full-screen photo viewer: arrows / keyboard navigation, click-to-zoom,
 // favorite, share, download, and a hand-off to the slideshow.
 export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: Props) {
-    const { isFavorite, toggleFavorite, ensureAuthorized } = useGallery();
+    const { legacy, couple, choose, update, isHidden, isFavorite, toggleFavorite, ensureAuthorized } = useGallery();
     const { toast } = usePixoraUI();
     const { flashing, flash } = useFlash();
 
@@ -37,7 +38,7 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
             setIndex((i) => (i + dir + photos.length) % photos.length);
             setZoomed(false);
         },
-        [photos.length]
+        [photos.length],
     );
 
     useEffect(() => {
@@ -56,7 +57,6 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
     if (!photo) return null;
 
     const onFavorite = async () => {
-        if (!(await ensureAuthorized())) return;
         flash("favorite");
         toggleFavorite(photo);
     };
@@ -73,7 +73,7 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
 
     const onShare = async () => {
         flash("share");
-        const result = await shareLink(photo.display, photo.id || "Photo");
+        const result = await shareLink(location.href, photo.id || "Photo");
         if (result === "copied") toast("Link copied");
     };
 
@@ -96,11 +96,7 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
                 </div>
 
                 <div className="lb-actions">
-                    <button
-                        className="lb-icon-btn lb-slideshow"
-                        aria-label="Slideshow"
-                        onClick={() => onSlideshow(index)}
-                    >
+                    <button className="lb-icon-btn lb-slideshow" aria-label="Slideshow" onClick={() => onSlideshow(index)}>
                         <Play />
                     </button>
 
@@ -108,21 +104,40 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
                         <Share2 />
                     </button>
 
-                    <button
-                        className={`lb-icon-btn lb-favorite ${isFavorite(photo) ? "active" : ""} ${f("favorite")}`}
-                        aria-label="Favorite"
-                        onClick={onFavorite}
-                    >
-                        <Heart />
-                    </button>
+                    {!legacy && (
+                        <button className="lb-icon-btn" aria-label="Save to album" onClick={() => choose([photo])}>
+                            <FolderPlus size={17} />
+                        </button>
+                    )}
+                    {couple && (
+                        <>
+                            <button
+                                className="lb-icon-btn"
+                                aria-label={isHidden(photo) ? "Show to guests" : "Hide from guests"}
+                                title={isHidden(photo) ? "Show to guests" : "Hide from guests"}
+                                onClick={() => update("hidden", [photo], !isHidden(photo))}
+                            >
+                                {isHidden(photo) ? <EyeOff size={17} /> : <Eye size={17} />}
+                            </button>
+                            <button
+                                className={`lb-icon-btn lb-favorite ${isFavorite(photo) ? "active" : ""} ${f("favorite")}`}
+                                aria-label="Favorite"
+                                onClick={onFavorite}
+                            >
+                                <Heart />
+                            </button>
+                        </>
+                    )}
 
-                    <button
-                        className={`lb-icon-btn lb-download ${downloading ? "loading" : ""}`}
-                        aria-label="Download"
-                        onClick={onDownload}
-                    >
-                        {downloading ? <LoaderCircle /> : <Download />}
-                    </button>
+                    {!legacy && (
+                        <button
+                            className={`lb-icon-btn lb-download ${downloading ? "loading" : ""}`}
+                            aria-label="Download"
+                            onClick={onDownload}
+                        >
+                            {downloading ? <LoaderCircle /> : <Download />}
+                        </button>
+                    )}
                 </div>
             </div>
 

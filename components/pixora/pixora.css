@@ -2589,3 +2589,28 @@ background-position:200px;
     .pixora-root .album-hero .play-btn { top: 64px; }
     .pixora-root .favorites-page { padding: 76px 14px 20px; }
 }
+.pixora-root .favorites-link :is(a,button) {display:inline-flex;align-items:center;gap:5px;color:inherit;text-decoration:none;padding:6px 3px;}
+.pixora-root .favorites-link :is(a,button):hover {color:white;}
+.pixora-root .hidden-label {position:absolute;top:8px;left:8px;padding:5px 9px;background:#330b22db;color:#fff;border-radius:16px;font-size:12px;pointer-events:none;}
+.pixora-root dialog.personal {margin:auto;max-height:85dvh;width:min(390px,94vw);overflow:auto;color:#fff6ea;background:#351020;}
+.pixora-root .personal::backdrop {background:#180610b3;}
+.pixora-root .personal :is(a,input,button:not(.pin-modal-close)) {display:block;width:100%;padding:12px;margin-top:10px;background:#ffffff12;color:inherit;border-radius:10px;overflow-wrap:anywhere;}
+.pixora-root .personal p {font-size:14px;margin:12px 0;overflow-wrap:anywhere;}
+.pixora-root .personal .pin-modal-btn {background:#a73357!important;}
+@media(max-width:768px){
+ .pixora-root .favorites-link span{display:none;}
+ .pixora-root .favorites-link {gap:4px;padding:0 6px;right:6px;font-size:12px;}
+ .pixora-root .hero-logo {top:74px;}
+}
+.pixora-root .photo-actions {gap:clamp(2px, .5vw, 9px);padding-inline:4px;}
+.pixora-root .photo-actions button {min-width:0;aspect-ratio:1;height:auto;}
+.pixora-root .photo-actions button svg {max-width:80%;}
+.pixora-root .photo-actions:focus-within {opacity:1;transform:none;pointer-events:auto;}
+.pixora-root .pinBox {max-width:94vw;}
+@media(max-width:480px){
+ .pixora-root .lb-date{display:none;}
+ .pixora-root .gallery-toolbar.selecting .selection-toolbar{gap:5px;padding-inline:4px;}
+ .pixora-root .gallery-toolbar.selecting .toolbar-btn{width:32px;height:32px;}
+ .pixora-root .selection-count{font-size:11px;}
+ .pixora-root #backBtn{padding:10px 14px;left:6px;}
+}

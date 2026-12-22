@@ -5,7 +5,7 @@ import { useEffect } from "react";
 // Casual deterrents from the original album.js: no right-click menu, no
 // dragging images out, no text selection, and the usual DevTools / view-source /
 // save shortcuts are swallowed. This can't truly stop a determined person
-// (the images are public URLs) — it only discourages casual saving.
+// from copying a rendered preview.
 // Listeners exist only while the component using this hook is mounted, so
 // the rest of the website is unaffected.
 export function useContentProtection() {

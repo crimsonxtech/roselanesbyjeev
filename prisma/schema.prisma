@@ -192,3 +192,8 @@ model Verification {
   @@index([identifier])
   @@map("verification")
 }
+
+model GalleryAccess {
+  project String @id
+  state   Json
+}

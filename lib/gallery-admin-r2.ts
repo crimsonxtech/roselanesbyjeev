@@ -103,7 +103,7 @@ function summary(item: Snapshot): GalleryEdit {
   };
 }
 
-async function requireGallery(slug: string) {
+export async function requireGallery(slug: string) {
   const item = await snapshot(slug);
   if (!item || item.gallery.deleted) throw new GalleryProjectError("Gallery not found.", 404);
   return item;
@@ -127,7 +127,7 @@ async function write(item: Snapshot, gallery: StoredGallery, metadata = item.met
   }
 }
 
-function localKey(slug: string, value: unknown) {
+export function localKey(slug: string, value: unknown) {
   if (typeof value !== "string" || !value) return;
   try {
     const url = new URL(value);
@@ -241,6 +241,29 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
     albums.splice(albumIndex, 1);
     galleryCover(gallery, new Set([album.coverImage, ...photosOf(album).map((photo) => photo.display)].filter((url): url is string => Boolean(url))));
     return [album.coverImage, album.thumbnail, ...photosOf(album).flatMap(photoUrls)];
+  }
+  if (!highlights && (body.action === "add-tab" || body.action === "rename-tab")) {
+    const name = validName(body.name);
+    const current = body.action === "rename-tab" ? validIndex(body.section, album.sections.length) : -1;
+    if (album.sections.some((tab, i) => i !== current && tab.name?.toLowerCase() === name.toLowerCase()))
+      throw bad("Choose a different tab name.");
+    if (current >= 0) album.sections[current].name = name;
+    else album.sections.push({ name, photos: [] });
+    return;
+  }
+  if (!highlights && (body.action === "delete-tab" || body.action === "move-tab" || body.action === "move-photo")) {
+    const from = validIndex(body.section, album.sections.length);
+    const tab = album.sections[from];
+    if (body.action === "delete-tab") {
+      if (tab.photos.length || album.sections.length < 2) throw bad("Keep one tab and move photos before deleting a tab.");
+      album.sections.splice(from, 1);
+    } else {
+      const to = validIndex(body.target, album.sections.length);
+      if (from === to) throw bad();
+      if (body.action === "move-tab") album.sections.splice(to, 0, ...album.sections.splice(from, 1));
+      else album.sections[to].photos.push(...tab.photos.splice(validIndex(body.index, tab.photos.length), 1));
+    }
+    return;
   }
   if (body.action === "add-photos") {
     const [{ photos }] = validateAlbums([{ name: "Photos", photos: body.photos }]);

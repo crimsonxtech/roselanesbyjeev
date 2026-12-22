@@ -1,28 +1,35 @@
 "use client";
 
 import { useState } from "react";
-import type { Gallery } from "./lib/types";
-import { pinMatches } from "./lib/gallery";
-
-// Full-page gate shown when gallery.passwordProtected is true and the
-// visitor hasn't entered the PIN yet.
-export default function PinGate({ gallery, onUnlock }: { gallery: Gallery; onUnlock: () => void }) {
+export default function PinGate({ check, onUnlock }: { check: (pin: string) => Promise<void>; onUnlock: () => void }) {
     const [value, setValue] = useState("");
     const [error, setError] = useState("");
 
-    const submit = () => {
-        if (pinMatches(value, gallery)) onUnlock();
-        else setError("Wrong PIN");
+    const [busy, setBusy] = useState(false);
+    const submit = async () => {
+        if (busy) return;
+        setBusy(true);
+        try {
+            await check(value);
+            onUnlock();
+        } catch (e) {
+            setError((e as Error).message);
+            setValue("");
+        } finally {
+            setBusy(false);
+        }
     };
 
     return (
         <div id="pinOverlay">
             <div className="pinBox">
                 <h2>Private Gallery</h2>
+                <p>Enter your couple or guest PIN</p>
 
                 <input
                     id="pinInput"
-                    maxLength={4}
+                    type="password"
+                    maxLength={8}
                     placeholder="Enter PIN"
                     inputMode="numeric"
                     autoComplete="off"

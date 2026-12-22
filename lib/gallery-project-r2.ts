@@ -368,7 +368,7 @@ export async function publishGallery(body: Record<string, unknown>) {
     await galleryStorage().send(new PutObjectCommand({
       Bucket: galleryBucket, Key: manifestKey(slug), Body: JSON.stringify(gallery),
       ContentType: "application/json", CacheControl: "no-store", IfNoneMatch: "*",
-      Metadata: { "project-id": body.projectId },
+      Metadata: { "project-id": body.projectId, "access": "pins" },
     }));
   } catch (error) {
     if (httpStatus(error) !== 412) throw error;

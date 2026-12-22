@@ -1,15 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Gallery } from "./lib/types";
-import { pinMatches } from "./lib/gallery";
-
-// Small modal asking for the PIN before a gated action (favorite / download).
 export default function PinModal({
-    gallery,
+    check,
     onFinish,
 }: {
-    gallery: Gallery;
+    check: (pin: string) => Promise<void>;
     onFinish: (ok: boolean) => void;
 }) {
     const [value, setValue] = useState("");
@@ -18,13 +14,18 @@ export default function PinModal({
 
     useEffect(() => inputRef.current?.focus(), []);
 
-    const submit = () => {
-        if (pinMatches(value, gallery)) {
+    const [busy, setBusy] = useState(false);
+    const submit = async () => {
+        if (busy) return;
+        setBusy(true);
+        try {
+            await check(value);
             onFinish(true);
-        } else {
-            setError("Wrong PIN");
+        } catch (e) {
+            setError((e as Error).message);
             setValue("");
-            inputRef.current?.focus();
+        } finally {
+            setBusy(false);
         }
     };
 
@@ -37,23 +38,20 @@ export default function PinModal({
     }, [onFinish]);
 
     return (
-        <div
-            className="pin-modal-overlay"
-            onClick={(e) => e.target === e.currentTarget && onFinish(false)}
-        >
+        <div className="pin-modal-overlay" onClick={(e) => e.target === e.currentTarget && onFinish(false)}>
             <div className="pin-modal-box">
                 <button className="pin-modal-close" aria-label="Cancel" onClick={() => onFinish(false)}>
                     ✕
                 </button>
                 <h2>Enter PIN</h2>
-                <p className="pin-modal-hint">This action requires the gallery PIN.</p>
+                <p className="pin-modal-hint">Enter the download PIN to save originals.</p>
                 <input
                     ref={inputRef}
                     className="pin-modal-input"
-                    type="text"
+                    type="password"
                     inputMode="numeric"
                     autoComplete="off"
-                    maxLength={6}
+                    maxLength={8}
                     placeholder="Enter PIN"
                     value={value}
                     onChange={(e) => setValue(e.target.value)}

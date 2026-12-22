@@ -66,6 +66,9 @@ export type GalleryEdit = {
 };
 
 export type GalleryOperation =
+  | { action: "add-tab" | "rename-tab"; album: string; section: number; name: string }
+  | { action: "delete-tab"; album: string; section: number }
+  | { action: "move-tab" | "move-photo"; album: string; section: number; target: number; index?: number }
   | { action: "set-cover"; scope: "gallery" | "album"; album: string; section: number; index: number }
   | { action: "rename"; name: string }
   | { action: "add-album"; name: string }

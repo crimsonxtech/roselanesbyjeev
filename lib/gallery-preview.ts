@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { createHash } from "node:crypto";
-import { loadGallery } from "@/components/pixora/lib/gallery";
+import { withStudio } from "./studio-server";
+import { requireGallery } from "./gallery-admin-r2";
+import { previewAllowed } from "./gallery-access";
 import { safeDecode } from "@/components/pixora/lib/params";
 import { isGallerySegment } from "./gallery-project";
 import { isPetalHost, studioOrigin } from "./studios";
@@ -11,12 +13,13 @@ export async function galleryPreview(petal: boolean, params: Page) {
   const client = safeDecode(params.client);
   const id = params.album && safeDecode(params.album);
   if (!isGallerySegment(client) || (id && !isGallerySegment(id))) return;
-  const gallery = await loadGallery(client, petal, AbortSignal.timeout(4000));
+  const item=await withStudio(petal,()=>requireGallery(client));
+  const {gallery}=item;
   if (gallery.passwordProtected) return;
   const album = gallery.albums?.find(item => item.id === id);
   if (id && id !== "favorites" && !album) return;
   const cover = album?.coverImage || gallery.coverImage || gallery.albums?.[0]?.coverImage;
-  if (!cover) return;
+  if (!cover || !await withStudio(petal,()=>previewAllowed(client,cover,item))) return;
   const name = gallery.coupleNames || gallery.projectName;
   return { client, id, cover, name: album ? album.name + " · " + name : name };
 }

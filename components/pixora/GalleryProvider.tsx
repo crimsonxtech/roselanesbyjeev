@@ -1,58 +1,34 @@
 "use client";
-
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Preloader from "./Preloader";
 import PinGate from "./PinGate";
 import PinModal from "./PinModal";
-import type { Gallery, Photo } from "./lib/types";
-import {
-    authorize,
-    getAllPhotos,
-    isAuthorized,
-    loadGallery,
-    needsPin,
-    photoKey,
-    readFavoriteOverrides,
-    syncFavoriteToServer,
-    writeFavoriteOverrides,
-    type FavoriteOverrides,
-} from "./lib/gallery";
+import { usePixoraUI } from "./PixoraRoot";
+import type { Gallery, Photo, Selections } from "./lib/types";
+import { getAllPhotos, photoKey } from "./lib/gallery";
 
-interface GalleryContextValue {
+type Data = Selections & { revision: string; legacy: boolean; gallery: Gallery; download: boolean };
+type Context = Data & {
     client: string;
-    gallery: Gallery;
     isFavorite: (photo: Photo) => boolean;
-    /** Flips the favorite flag (and remembers / syncs it). */
+    isHidden: (photo: Photo) => boolean;
     toggleFavorite: (photo: Photo) => void;
-    /** Favorites a photo (no-op if it already is one). */
-    addFavorite: (photo: Photo) => void;
-    /** Every currently favorited photo (de-duplicated). */
-    getFavorites: () => Photo[];
-    /** Resolves true if the action may proceed (no PIN needed / PIN entered). */
+    getFavorites: (ids?: string[]) => Photo[];
     ensureAuthorized: () => Promise<boolean>;
-}
-
-const GalleryContext = createContext<GalleryContextValue | null>(null);
-
+    update: (action: "favorites" | "hidden" | "album", photos: Photo[], add: boolean, album?: string) => void;
+    choose: (photos: Photo[]) => void;
+    logout: () => void;
+};
+const GalleryContext = createContext<Context | null>(null);
 export function useGallery() {
     const ctx = useContext(GalleryContext);
-    if (!ctx) throw new Error("useGallery must be used inside <GalleryProvider>");
+    if (!ctx) throw Error("Missing gallery");
     return ctx;
 }
-
-type Status = "loading" | "error" | "locked" | "ready";
-
-// Result of loading one client's gallery.
-type LoadResult =
-    | { client: string; gallery: Gallery; locked: boolean }
-    | { client: string; error: string };
-
-// Loads {R2}/{prefix}/{client}/temp.json, handles the loading screen, errors
-// and the full-page PIN gate, and shares the gallery + favorites with children.
 export default function GalleryProvider({
     client,
     showPreloader = false,
-    errorTitle = "Gallery Not Found",
+    errorTitle = "Gallery unavailable",
     children,
 }: {
     client: string;
@@ -60,135 +36,232 @@ export default function GalleryProvider({
     errorTitle?: string;
     children: React.ReactNode;
 }) {
-    const [result, setResult] = useState<LoadResult | null>(null);
-    const [overrides, setOverrides] = useState<FavoriteOverrides>({});
-    const [pinRequest, setPinRequest] = useState<{ resolve: (ok: boolean) => void } | null>(null);
-
-    useEffect(() => {
-        let cancelled = false;
-
-        loadGallery(client)
-            .then((g) => {
-                if (cancelled) return;
-                setOverrides(readFavoriteOverrides());
-                setResult({ client, gallery: g, locked: !!g.passwordProtected && !isAuthorized(g) });
-            })
-            .catch((err: Error) => {
-                if (cancelled) return;
-                console.error(err);
-                setResult({ client, error: err.message });
-            });
-
-        return () => {
-            cancelled = true;
-        };
-    }, [client]);
-
-    // A result for a different client (we just navigated) counts as "loading".
-    const current = result && result.client === client ? result : null;
-    const gallery = current && "gallery" in current ? current.gallery : null;
-    const errorMsg = current && "error" in current ? current.error : "";
-
-    const status: Status = !current
-        ? "loading"
-        : "error" in current
-          ? "error"
-          : current.locked
-            ? "locked"
-            : "ready";
-
-    const isFavorite = useCallback(
-        (photo: Photo) => {
-            const key = photoKey(photo);
-            return key in overrides ? overrides[key] : !!photo.favorite;
-        },
-        [overrides]
-    );
-
-    const toggleFavorite = useCallback(
-        (photo: Photo) => {
-            if (!gallery) return;
-            const key = photoKey(photo);
-            const next = !isFavorite(photo);
-
-            setOverrides((prev) => ({ ...prev, [key]: next }));
-            // merge into what's already stored so bulk favoriting loses nothing
-            writeFavoriteOverrides({ ...readFavoriteOverrides(), [key]: next });
-
-            syncFavoriteToServer(client, photo, next, gallery.pin).catch((err: Error) =>
-                console.warn("Favorite not synced to server:", err.message)
+    const [data, set] = useState<Data>();
+    const [error, setError] = useState("");
+    const [locked, lock] = useState(false);
+    const [request, ask] = useState<{ resolve: (ok: boolean) => void }>();
+    const [choice, choose] = useState<Photo[]>();
+    const [formError, warn] = useState("");
+    const [sent, send] = useState(false);
+    const [busy, wait] = useState(false);
+    const { toast } = usePixoraUI();
+    const version = useRef(0);
+    const revision = useRef("");
+    const pending = useRef(Promise.resolve());
+    const api = useCallback(
+        async (body?: object) => {
+            const res = await fetch(
+                "/api/galleries/" +
+                    encodeURIComponent(client) +
+                    (!body && revision.current ? "?since=" + revision.current : ""),
+                body
+                    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+                    : { cache: "no-store" },
             );
+            const result = await res.json();
+            if (res.status === 401) {
+                revision.current = "";
+                lock(true);
+                set(undefined);
+                choose(undefined);
+                ask(undefined);
+                send(false);
+                if (body) throw Error("Sign in again.");
+                return;
+            }
+            if (!res.ok) throw Error(result.error);
+            return result;
         },
-        [client, gallery, isFavorite]
+        [client],
     );
-
-    const addFavorite = useCallback(
-        (photo: Photo) => {
-            if (!isFavorite(photo)) toggleFavorite(photo);
+    const refresh = useCallback(async () => {
+        const id = ++version.current;
+        try {
+            const result = await api();
+            if (result && id === version.current) {
+                revision.current = result.revision || "";
+                set((prev) => (result.gallery ? result : { ...prev, ...result }));
+                lock(false);
+                setError("");
+            }
+        } catch (e) {
+            setError((e as Error).message);
+        }
+    }, [api]);
+    useEffect(() => {
+        void refresh();
+        const sync = () => {
+            if (!document.hidden) void pending.current.then(refresh);
+        };
+        window.addEventListener("focus", sync);
+        const timer = setInterval(sync, 60000);
+        return () => {
+            clearInterval(timer);
+            window.removeEventListener("focus", sync);
+        };
+    }, [refresh]);
+    async function save(body: object) {
+        const id = ++version.current;
+        const result = await api(body);
+        if (result && version.current === id) set((prev) => prev && { ...prev, ...result });
+    }
+    const loading = !data && !locked && !error;
+    if (!data)
+        return (
+            <>
+                {showPreloader && <Preloader ready={!loading} />}
+                {locked ? (
+                    <PinGate check={(pin) => api({ action: "login", pin })} onUnlock={refresh} />
+                ) : (
+                    error && (
+                        <div style={{ padding: 80, textAlign: "center" }}>
+                            <h2>{errorTitle}</h2>
+                            {error}
+                        </div>
+                    )
+                )}
+            </>
+        );
+    const favorites = new Set(data.favorites);
+    const hidden = new Set(data.hidden);
+    const isFavorite = (p: Photo) => favorites.has(photoKey(p));
+    const isHidden = (p: Photo) => hidden.has(photoKey(p));
+    const update: Context["update"] = (action, photos, add, album) => {
+        pending.current = pending.current
+            .then(() => save({ action, ids: photos.map(photoKey), add, album }))
+            .catch((e) => toast(e.message));
+    };
+    const value: Context = {
+        ...data,
+        client,
+        isFavorite,
+        isHidden,
+        choose: (photos) => {
+            if (data.legacy) return toast("Ask the photographer to enable private albums.");
+            warn("");
+            choose(photos);
         },
-        [isFavorite, toggleFavorite]
-    );
-
-    const getFavorites = useCallback(() => {
-        if (!gallery) return [];
-        const seen = new Set<string>();
-        return getAllPhotos(gallery).filter((p) => {
-            const key = photoKey(p);
-            if (seen.has(key) || !isFavorite(p)) return false;
-            seen.add(key);
-            return true;
-        });
-    }, [gallery, isFavorite]);
-
-    const ensureAuthorized = useCallback(() => {
-        if (!gallery || !needsPin(gallery)) return Promise.resolve(true);
-        return new Promise<boolean>((resolve) => setPinRequest({ resolve }));
-    }, [gallery]);
-
-    const finishPin = useCallback(
-        (ok: boolean) => {
-            if (ok && gallery) authorize(gallery);
-            pinRequest?.resolve(ok);
-            setPinRequest(null);
+        logout: async () => {
+            await pending.current;
+            await api({ action: "logout" });
+            location.reload();
         },
-        [gallery, pinRequest]
-    );
-
-    const value = useMemo<GalleryContextValue | null>(
-        () =>
-            gallery
-                ? { client, gallery, isFavorite, toggleFavorite, addFavorite, getFavorites, ensureAuthorized }
-                : null,
-        [client, gallery, isFavorite, toggleFavorite, addFavorite, getFavorites, ensureAuthorized]
-    );
-
+        getFavorites: (ids = data.favorites) => {
+            const remaining = new Set(ids);
+            return getAllPhotos(data.gallery).filter((p) => remaining.delete(photoKey(p)));
+        },
+        toggleFavorite: (p) => update("favorites", [p], !isFavorite(p)),
+        update,
+        ensureAuthorized: () =>
+            data.legacy
+                ? (toast("Ask the photographer to set a download PIN."), Promise.resolve(false))
+                : data.download
+                  ? Promise.resolve(true)
+                  : new Promise((resolve) => ask({ resolve })),
+    };
+    async function submit(body: Record<string, unknown>) {
+        if (busy) return;
+        wait(true);
+        warn("");
+        try {
+            if (body.action === "send") {
+                await api(body);
+                send(true);
+            } else if (body.action === "verify") {
+                await api(body);
+                await refresh();
+                send(false);
+            } else {
+                await save({ ...body, ids: choice?.map(photoKey) });
+                choose(undefined);
+                toast("Album saved");
+            }
+        } catch (e) {
+            warn((e as Error).message);
+        } finally {
+            wait(false);
+        }
+    }
     return (
-        <>
-            {showPreloader && <Preloader ready={status !== "loading"} />}
-
-            {status === "error" && (
-                <div style={{ textAlign: "center", marginTop: 120, padding: 24 }}>
-                    <h2>{errorTitle}</h2>
-                    <p>{errorMsg}</p>
-                </div>
-            )}
-
-            {status === "locked" && gallery && (
-                <PinGate
-                    gallery={gallery}
-                    onUnlock={() => {
-                        authorize(gallery);
-                        setResult({ client, gallery, locked: false });
+        <GalleryContext.Provider key={data.revision} value={value}>
+            {children}
+            {request && (
+                <PinModal
+                    check={async (pin) => {
+                        await api({ action: "download", pin });
+                        set((prev) => prev && { ...prev, download: true });
+                    }}
+                    onFinish={(ok) => {
+                        request.resolve(ok);
+                        ask(undefined);
                     }}
                 />
             )}
-
-            {status === "ready" && value && (
-                <GalleryContext.Provider value={value}>
-                    {children}
-                    {pinRequest && <PinModal gallery={value.gallery} onFinish={finishPin} />}
-                </GalleryContext.Provider>
+            {choice && (
+                <dialog
+                    className="pin-modal-box personal"
+                    aria-label="My albums"
+                    ref={(el) => {
+                        if (el && !el.open) el.showModal();
+                    }}
+                    onKeyDown={(event) => event.stopPropagation()}
+                    onCancel={() => choose(undefined)}
+                >
+                    <button className="pin-modal-close" aria-label="Close" onClick={() => choose(undefined)}>
+                        ✕
+                    </button>
+                    <h2>{choice.length ? "Save to album" : "My albums"}</h2>
+                    <p>
+                        {data.email ||
+                            "Verify your email to open your private albums. The photographer can see your selections."}
+                    </p>
+                    {data.email &&
+                        data.albums.map((a) =>
+                            choice.length ? (
+                                <button
+                                    disabled={busy}
+                                    key={a.id}
+                                    onClick={() => submit({ action: "album", album: a.id, add: true })}
+                                >
+                                    + {a.name} ({a.photos.length})
+                                </button>
+                            ) : (
+                                <a key={a.id} href={"/" + encodeURIComponent(client) + "/favorites?collection=" + a.id}>
+                                    {a.name} ({a.photos.length}) →
+                                </a>
+                            ),
+                        )}
+                    <form
+                        key={data.email || String(sent)}
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            void submit({
+                                action: data.email ? "create" : sent ? "verify" : "send",
+                                ...Object.fromEntries(new FormData(e.currentTarget)),
+                            });
+                        }}
+                    >
+                        {data.email ? (
+                            <input required name="name" maxLength={80} placeholder="New album name" />
+                        ) : sent ? (
+                            <input
+                                name="code"
+                                required
+                                placeholder="6-digit email code"
+                                autoComplete="one-time-code"
+                                inputMode="numeric"
+                            />
+                        ) : (
+                            <input required type="email" name="email" placeholder="Email address" />
+                        )}
+                        <button disabled={busy} className="pin-modal-btn">
+                            {busy ? "Please wait…" : data.email ? "Create album" : sent ? "Verify code" : "Email me a code"}
+                        </button>
+                    </form>
+                    {sent && !data.email && <button onClick={() => send(false)}>Change email or resend</button>}
+                    {formError && <p role="alert">{formError}</p>}
+                </dialog>
             )}
-        </>
+        </GalleryContext.Provider>
     );
 }

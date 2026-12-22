@@ -34,3 +34,11 @@ export interface Gallery {
     pin?: string | number | null;
     passwordProtected?: boolean;
 }
+
+export interface Selections {
+  couple:boolean;
+  email?:string;
+  favorites:string[];
+  hidden:string[];
+  albums:{id:string;name:string;email:string;photos:string[]}[];
+}

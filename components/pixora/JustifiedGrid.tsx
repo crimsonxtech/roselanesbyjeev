@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {useGallery} from "./GalleryProvider";
 import PhotoActions from "./PhotoActions";
 import type { Photo } from "./lib/types";
 
@@ -28,6 +29,7 @@ interface Props {
 // Justified (Google-Photos-style) rows: every full row is stretched so the
 // photos exactly fill the container width.
 export default function JustifiedGrid({ photos, selectionMode, selected, onPhotoClick }: Props) {
+    const {isHidden}=useGallery();
     const ref = useRef<HTMLDivElement>(null);
     const [size, setSize] = useState({ width: 0, viewport: 0 });
 
@@ -111,7 +113,7 @@ export default function JustifiedGrid({ photos, selectionMode, selected, onPhoto
                                     alt=""
                                     style={{ width: "100%", height: `${row.height}px`, objectFit: "cover" }}
                                 />
-                                <PhotoActions photo={photo} />
+                                {isHidden(photo)&&<span className="hidden-label">Hidden from guests</span>}<PhotoActions photo={photo} />
                                 <input
                                     type="checkbox"
                                     className="photo-select-box"
