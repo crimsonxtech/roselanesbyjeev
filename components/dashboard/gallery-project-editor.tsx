@@ -10,6 +10,7 @@ import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordi
 import { CSS } from "@dnd-kit/utilities";
 import type { Album, Photo, Section } from "@/components/pixora/lib/types";
 import { HIGHLIGHTS_COLLECTION, type GalleryEdit, type GalleryOperation } from "@/lib/gallery-project";
+import { GalleryFilePicker } from "./gallery-file-picker";
 import { LocalGalleryPreview } from "./local-gallery-preview";
 import {
   errorText, galleryControl, galleryInput, galleryPrimary, photoStatus,
@@ -248,12 +249,7 @@ function AlbumUploader({ slug, album, section, disabled, store, revision }: {
   return (
     <div className="space-y-3 rounded-lg border border-neutral-800 p-3">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="block text-sm font-medium">
-          Add photos
-          <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/tiff,.tif,.tiff"
-            disabled={disabled} onChange={addFiles}
-            className="mt-1 block max-w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-neutral-800 file:px-3 file:py-2 file:text-white" />
-        </label>
+        <GalleryFilePicker label="Add photos" disabled={disabled} onChange={addFiles} />
         {queue.length > 0 && <button type="button" disabled={disabled} className={galleryPrimary} onClick={() => upload()}>
           Upload and add to album
         </button>}

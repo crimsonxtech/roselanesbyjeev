@@ -4,6 +4,7 @@ import { albumSlug, MAX_ALBUMS, MAX_PROJECT_PHOTOS, projectSlug } from "@/lib/ga
 import { galleryControl as control, galleryEndpoint, galleryInput, galleryPrimary, photoStatus, prepareGalleryFiles, request } from "./gallery-upload";
 import { matchOriginals, addUnique, newAlbum, type GalleryJobs, type Job, type UploadAlbum } from "./gallery-jobs";
 import { PhotoPreview } from "./photo-preview";
+import { GalleryFilePicker } from "./gallery-file-picker";
 import { LocalGalleryPreview } from "./local-gallery-preview";
 
 export function GalleryProjectCreator({ store, job, onPublished }: {
@@ -65,10 +66,10 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
                 value={album.name} disabled={album.photos.some(p => p.sourceUploaded)}
                 onChange={e => { album.name = e.target.value; store.update(job); }} className={galleryInput + " mt-1 block w-full"} />
             </label>}
-            <label className="block text-sm">
-              {album.photos.some(p => p.missingSize) ? "Reselect the original files or folder contents to resume" : "Photos"}
-              <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/tiff,.tif,.tiff"
-                className="mt-2 block max-w-full" onChange={e => {
+            <div className="space-y-2">
+              <GalleryFilePicker disabled={running}
+                label={job.recovered || album.photos.some(p => p.missingSize) ? "Select all album photos again" : "Add photos"}
+                onChange={e => {
                   const files = Array.from(e.target.files ?? []);
                   e.target.value = "";
                   void store.run(job, async () => {
@@ -86,7 +87,13 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
                     }
                   });
                 }} />
-            </label>
+              {album.photos.length > 0 && (
+                <p className="text-sm" role="status">
+                  {album.photos.filter(p => p.sourceUploaded).length} in storage · {album.photos.filter(p => !p.sourceUploaded && !p.missingSize).length} to upload
+                  {album.photos.some(p => p.missingSize) && " · Reselect missing files"}
+                </p>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               {album.photos.length > 0 && <button className={galleryPrimary}
                 disabled={!target && album.photos.every(p => p.result)} onClick={() => start(album)}>
