@@ -380,7 +380,7 @@ function setPins(state: Access, project: string, b: Partial<Record<Pin, string>>
   for (const role of ["guest", "client", "download"] as const) {
     const value = b[role];
     if (!value && pins[role]) continue;
-    if (typeof value !== "string" || !/^\d{4,8}$/.test(value)) return fail("Enter 4–8 digits for each PIN.");
+    if (typeof value !== "string" || !/^\d{4}$/.test(value)) return fail("Enter exactly 4 digits for each PIN.");
     pins[role] = sign("pin", project, value);
     encrypted[role] = seal(project, role, value);
   }
@@ -398,7 +398,7 @@ function generatePins(state: Access, project: string) {
   for (const role of ["client", "guest", "download"] as const) {
     let pin: string;
     do {
-      pin = String(randomInt(100000, 1000000));
+      pin = String(randomInt(1000, 10000));
     } while (used.has(sign("pin", project, pin)));
     used.add(sign("pin", project, pin));
     values[role] = pin;
@@ -638,7 +638,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
       if (b.action === "login" || b.action === "download") {
         if (b.action === "download" && !s) return fail("Sign in again.", 401);
         if (limited(state, b.action, 15)) return fail("Too many attempts. Try again in 10 minutes.", 429);
-        const hash = sign("pin", project, String(b.pin));
+        const hash = sign("pin", project, String(b.pin).trim());
         if (b.action === "login") {
           const role = matches(state.pins.client!, hash)
             ? "client"

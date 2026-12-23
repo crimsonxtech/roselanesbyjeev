@@ -91,9 +91,8 @@ function PinField({
           autoComplete="new-password"
           required={!configured}
           inputMode="numeric"
-          pattern="[0-9]{4,8}"
-          maxLength={8}
-          placeholder={saved || (configured ? "********" : "4–8 digits")}
+          pattern="[0-9]{4}"
+          placeholder={saved || (configured ? "****" : "4 digits")}
         />
         <button
           type="button"
@@ -210,8 +209,8 @@ export default function GalleryAccess({
               )}
               <p>
                 {data.configured
-                  ? "Leave a PIN empty to keep it. Changing a PIN revokes that access."
-                  : "Set all three PINs before sharing. Use different 4–8 digit numbers."}
+                  ? "Use 4 digits for new PINs. Leave a PIN empty to keep it. Changing a PIN revokes that access."
+                  : "Set all three PINs before sharing. Use different 4-digit numbers."}
               </p>
               <form
                 className="flex flex-wrap items-end gap-3"

@@ -42,13 +42,12 @@ export default function PinGate({ check, onUnlock }: { check: (pin: string) => P
                     id="pinInput"
                     aria-label="Gallery PIN"
                     type="password"
-                    maxLength={8}
                     placeholder="Enter PIN"
                     inputMode="numeric"
                     autoComplete="off"
                     autoFocus
                     value={value}
-                    onChange={(e) => setValue(e.target.value)}
+                    onChange={(e) => setValue(e.target.value.trim())}
                     onKeyDown={(e) => e.key === "Enter" && submit()}
                 />
 

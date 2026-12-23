@@ -51,10 +51,9 @@ export default function PinModal({
                     type="password"
                     inputMode="numeric"
                     autoComplete="off"
-                    maxLength={8}
                     placeholder="Enter PIN"
                     value={value}
-                    onChange={(e) => setValue(e.target.value)}
+                    onChange={(e) => setValue(e.target.value.trim())}
                     onKeyDown={(e) => e.key === "Enter" && submit()}
                 />
                 <button className="pin-modal-btn" onClick={submit}>

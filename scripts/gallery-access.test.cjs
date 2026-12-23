@@ -131,13 +131,15 @@ test(
           return res.headers.get("set-cookie").split(";")[0];
         };
         const pins = { action: "pins", guest: "1111", client: "2222", download: "3333" };
+        for (const client of ["123", "12345", "123456"]) assert.equal((await call("", {...pins,client}, "", true)).status,400);
         assert.equal((await call()).status, 403);
         assert.equal((await call("", { ...pins, guest: pins.client }, "", true)).status, 400);
         assert.equal((await call("", pins, "", true)).status, 200);
         assert.equal((await call("", { action: "login", pin: "1234" })).status, 400);
         assert.equal((await call()).status, 401);
-        const guest = await grant("", { action: "login", pin: pins.guest });
-        const client = await grant("", { action: "login", pin: pins.client });
+        assert.equal((await call("", { action: "login", pin: "22 22" })).status, 400);
+        const guest = await grant("", { action: "login", pin: "  " + pins.guest });
+        const client = await grant("", { action: "login", pin: pins.client + " " });
         const reveal = { action: "reveal", role: "client" };
         assert.equal((await (await call("", reveal, "", true)).json()).pin, pins.client);
         assert.notEqual((await call(client, reveal)).status, 200);
@@ -164,7 +166,7 @@ test(
         const ids = [first.id];
         const original = "?kind=original&photo=" + first.id;
         assert.equal((await call(guest, null, original)).status, 403);
-        const downloader = await grant(guest, { action: "download", pin: pins.download });
+        const downloader = await grant(guest, { action: "download", pin: " " + pins.download + " " });
         assert.equal((await call(downloader, null, original)).status, 307);
         watermark = {
           enabled: true,
@@ -261,7 +263,7 @@ test(
         assert.equal((await admin({ action: "regenerate-pins" })).status, 200);
         const updated = await readPins();
         assert.equal(new Set(updated).size, 3);
-        assert.ok(updated.every((pin) => /^\d{6}$/.test(pin)));
+        assert.ok(updated.every((pin) => /^\d{4}$/.test(pin)));
         assert.equal((await call(client)).status, 401);
         const logged = await grant("", { action: "login", pin: updated[0] });
         assert.deepEqual((await (await call(logged)).json()).favorites, ids);
@@ -272,7 +274,7 @@ test(
         await initializeGalleryPins(slug, "legacy");
         const generated = await readPins();
         assert.equal(new Set(generated).size, 3);
-        assert.ok(generated.every((pin) => /^\d{6}$/.test(pin)));
+        assert.ok(generated.every((pin) => /^\d{4}$/.test(pin)));
         await initializeGalleryPins(slug, "legacy");
         assert.deepEqual(await readPins(), generated);
       });
