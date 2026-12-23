@@ -1,8 +1,8 @@
 "use client";
 import { PhotoPreview } from "./photo-preview";
 
-import { ArrowLeft, ExternalLink, ImageIcon, Plus } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, ArrowUp, ExternalLink, ImageIcon, Plus } from "lucide-react";
+import { useRef, useEffect, useState, useSyncExternalStore } from "react";
 import { projectSlug } from "@/lib/gallery-project";
 import type { GalleryEdit, GalleryListItem, GalleryOperation } from "@/lib/gallery-project";
 import { GalleryProjectCreator } from "./gallery-project-creator";
@@ -156,8 +156,34 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
 
   const busy = editorBusy || Boolean(label || pendingDelete);
 
+  const editor = useRef<HTMLDivElement>(null);
+  const scrollPanel = useRef<HTMLElement | null>(null);
+  const topButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const panel = editor.current;
+    const button = topButton.current;
+    if (!panel || !button) return;
+    const desktop = matchMedia("(min-width: 64rem)");
+    const update = () => { button.hidden = (scrollPanel.current?.scrollTop ?? 0) < 120; };
+    function connect() {
+      scrollPanel.current?.removeEventListener("scroll", update);
+      const target = desktop.matches ? panel : panel?.closest<HTMLElement>(".gallery-columns");
+      if (!target) return;
+      scrollPanel.current = target;
+      target.scrollTop = 0;
+      target.addEventListener("scroll", update);
+      update();
+    }
+    connect();
+    desktop.addEventListener("change", connect);
+    return () => {
+      desktop.removeEventListener("change", connect);
+      scrollPanel.current?.removeEventListener("scroll", update);
+    };
+  }, [active?.slug, creating]);
+
   return (
-    <section className="space-y-5">
+    <section className="gallery-workspace space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Client galleries</h1>
         <button type="button" disabled={busy} className={`${galleryPrimary} inline-flex items-center gap-2`}
@@ -169,6 +195,7 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
           <Plus className="size-4" aria-hidden="true" /> Create Project
         </button>
       </header>
+      <div className="gallery-notices space-y-3">
       {error && <p role="alert" className="rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>}
 
       {!!interrupted.length && <section className="space-y-3 rounded-xl border border-neutral-700 p-4">
@@ -203,8 +230,9 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
             onClick={() => { if (confirm("Dismiss this draft and its queue? Files already stored will remain in cloud storage.")) store.remove(job); }}>Dismiss</button>
         </div>;
       })}
+      </div>
       {creating ? (
-        <div className="space-y-4">
+        <div className="gallery-create space-y-4">
           <button type="button" className={`${galleryControl} inline-flex items-center gap-2`}
             disabled={busy} onClick={() => setSelected("")}>
             <ArrowLeft className="size-4" aria-hidden="true" /> All galleries
@@ -246,7 +274,8 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
             {listing.cursor && <button type="button" disabled={loading || busy} onClick={() => loadList(listing.cursor)} className={`${galleryControl} mt-3 w-full`}>Load more</button>}
           </aside>
 
-          <div className="min-w-0 space-y-4">
+          <div className="gallery-editor-shell min-w-0">
+          <div ref={editor} className="gallery-editor-scroll space-y-4">
             {label && <p role="status" className="text-sm text-neutral-400">Opening gallery…</p>}
             {active ? (
               <>
@@ -267,6 +296,13 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
                 Select a gallery to view and arrange its albums.
               </div>
             )}
+          </div>
+          <button ref={topButton} hidden type="button" aria-label="Back to top of gallery"
+            className="gallery-up" onClick={() => scrollPanel.current?.scrollTo({
+              top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+            })}>
+            <ArrowUp size={20} />
+          </button>
           </div>
         </div>
       )}

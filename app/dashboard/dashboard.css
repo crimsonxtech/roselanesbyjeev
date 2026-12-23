@@ -1251,20 +1251,46 @@
 @media(prefers-reduced-motion:reduce){.chip-actions,.photo-tools{transition:none;}}
 .organizer-bar[data-dragging=true] .organizer-chip .chip-actions {width:0;opacity:0;transition:none;}
 
-/* Horizontal clipping must not turn the body into the sticky scroll container. */
-body:has(.gallery-columns) { overflow-x: clip; }
-@media (min-width: 80rem) {
-  .gallery-columns > aside {
-    --projects-top: min(11rem, 30dvh);
-    position: sticky;
-    top: var(--projects-top);
-    height: calc(100dvh - var(--projects-top) - 1rem);
-    align-self: start;
+.admin:has(.gallery-workspace) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+}
+.admin:has(.gallery-workspace) > .studio-bar { flex: none; }
+.workspace:has(.gallery-workspace) {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  padding-block: clamp(12px, 3vh, 32px) 16px;
+}
+.gallery-workspace { display:flex; flex-direction:column; height:100%; }
+.gallery-workspace > header { flex:none; }
+.gallery-notices:empty { display:none; }
+.gallery-notices { max-height:22dvh; overflow:auto; flex:none; }
+.gallery-columns, .gallery-create { flex:1; min-height:0; overflow:auto; }
+.gallery-editor-shell { position:relative; }
+.gallery-editor-scroll { padding:3px 8px 64px 3px; }
+.gallery-workspace .organizer-bar { top:0; }
+.organizer-photo .photo-caption { height:32px; }
+.drag-hit:active { cursor:grabbing; }
+.gallery-workspace .gallery-up {
+  position:absolute; right:20px; bottom:16px; z-index:14;
+  border-radius:50%; background:var(--accent); color:var(--paper);
+  padding:12px; box-shadow:var(--shadow); cursor:pointer;
+}
+.gallery-up[hidden] { display:none; }
+@media (min-width: 64rem) {
+  .gallery-columns {
+    grid-template-columns: clamp(13rem, 19vw, 18rem) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);
+    overflow:visible;
   }
-  .gallery-columns > aside > ul {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
+  .gallery-columns > aside, .gallery-editor-shell, .gallery-editor-scroll { height:100%; min-height:0; }
+  .gallery-columns > aside > ul { flex:1; min-height:0; max-height:none; grid-template-columns:1fr; }
+  .gallery-editor-scroll { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+}
+@media (max-width: 63.999rem) {
+  .gallery-workspace .gallery-up { position:fixed; bottom:24px; }
+  .gallery-columns { grid-template-rows:max-content max-content; }
 }

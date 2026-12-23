@@ -173,6 +173,36 @@ function Destination({ album, i }: { album: Album; i: number }) {
     </div>
   );
 }
+// Only register nearby cards with dnd-kit. Keep the source mounted during auto-scroll.
+const visibility = new WeakMap<Element, (visible: boolean) => void>();
+let observer: IntersectionObserver | undefined;
+function PhotoSlot({ active, children, details }: { active: boolean; children: ReactNode; details: boolean }) {
+  const slot = useRef<HTMLDivElement>(null);
+  const [visible, show] = useState(false);
+  useEffect(() => {
+    const node = slot.current!;
+    observer ??= new IntersectionObserver((entries) => {
+      for (const entry of entries) visibility.get(entry.target)?.(entry.isIntersecting);
+    }, { rootMargin: "400px 0px", scrollMargin: "400px 0px" } as IntersectionObserverInit);
+    visibility.set(node, show);
+    observer.observe(node);
+    return () => {
+      observer?.unobserve(node);
+      visibility.delete(node);
+    };
+  }, []);
+  return (
+    <div ref={slot} className="min-w-0">
+      {visible || active ? children : (
+        <div className="organizer-photo" aria-hidden="true">
+          <div className="aspect-square" />
+          <div className="photo-caption" />
+          {details && <small className="block">&nbsp;</small>}
+        </div>
+      )}
+    </div>
+  );
+}
 function Tile({
   entry,
   checked,
@@ -200,7 +230,7 @@ function Tile({
   return (
     <article ref={drop.setNodeRef} className="organizer-photo" data-over={drop.isOver} data-active={checked}>
       <button
-        className="drag-hit w-full"
+        className="drag-hit block w-full"
         disabled={busy}
         {...drag.listeners}
         {...drag.attributes}
@@ -234,7 +264,7 @@ function Tile({
           <Trash2 size={15} />
         </button>
       </div>
-      <div className="flex items-center justify-between gap-1 px-1">
+      <div className="photo-caption flex items-center justify-between gap-1 px-1">
         <span className="min-w-0 truncate text-sm" title={name}>
           {name}
         </span>
@@ -264,8 +294,8 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
   const [metadata, setMeta] = useState<Map<string, Meta>>();
   const [message, notify] = useState("");
   const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 280, tolerance: 7 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 2 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 135, tolerance: 7 } }),
     useSensor(KeyboardSensor),
   );
   const list = useMemo(
@@ -562,8 +592,9 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
       {message && <p>{message}</p>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
         {shown.map((e) => (
+          <PhotoSlot key={e.position} active={dragging?.kind === "photo" && dragging.i === e.position}
+            details={!!metadata?.get(identity(e.photo))?.bytes}>
           <Tile
-            key={e.position}
             entry={e}
             busy={busy}
             checked={selected.includes(e.position)}
@@ -578,6 +609,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
             remove={() => organize("remove", [e])}
             folder={() => openFolder(batch(e))}
           />
+          </PhotoSlot>
         ))}
       </div>
       {!shown.length && <p className="p-5 text-center">No photos here yet.</p>}
