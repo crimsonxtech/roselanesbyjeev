@@ -1,4 +1,5 @@
 "use client";
+import { imageLabel } from "@/lib/gallery-library";
 import { useState, useEffect } from "react";
 import { getAllPhotos } from "@/components/pixora/lib/gallery";
 import { DownloadPhotos } from "./gallery-download";
@@ -230,7 +231,7 @@ function Selection({ name, photos }: { name: string; photos: Photo[] }) {
                     set(e.target.checked ? [...selected, p.display] : selected.filter((id) => id !== p.display))
                   }
                 />{" "}
-                {p.name || p.originalFilename}
+                {imageLabel(p)}
               </label>
               <DownloadPhotos name={name} label="Download original" photos={[p]} icon />
             </div>

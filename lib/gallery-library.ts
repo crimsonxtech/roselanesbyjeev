@@ -39,3 +39,10 @@ export function libraryPhotos(g: Library, album?: string, section?: number): Loc
   if (section !== undefined) return items;
   return ordered(items, album === undefined ? g.allOrder : list[0]?.allOrder, (l) => identity(l.photo));
 }
+
+export function imageLabel(photo: Photo) {
+  const filename = photo.originalFilename || identity(photo)?.split("?")[0].split("/").pop() || "";
+  const id = photo.id || filename.replace(/\.[^.]+$/, "");
+  const title = photo.name?.trim();
+  return title && title.toLowerCase() !== "photo" && title !== id ? id + " · " + title : id;
+}

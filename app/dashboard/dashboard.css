@@ -1250,3 +1250,21 @@
 }
 @media(prefers-reduced-motion:reduce){.chip-actions,.photo-tools{transition:none;}}
 .organizer-bar[data-dragging=true] .organizer-chip .chip-actions {width:0;opacity:0;transition:none;}
+
+/* Horizontal clipping must not turn the body into the sticky scroll container. */
+body:has(.gallery-columns) { overflow-x: clip; }
+@media (min-width: 80rem) {
+  .gallery-columns > aside {
+    --projects-top: min(11rem, 30dvh);
+    position: sticky;
+    top: var(--projects-top);
+    height: calc(100dvh - var(--projects-top) - 1rem);
+    align-self: start;
+  }
+  .gallery-columns > aside > ul {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

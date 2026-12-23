@@ -25,6 +25,7 @@ import {
   type GalleryOperation,
 } from "@/lib/gallery-project";
 import { libraryPhotos, identity, groups, type Location } from "@/lib/gallery-library";
+import { imageLabel } from "@/lib/gallery-library";
 import { PhotoPreview } from "./photo-preview";
 import { DownloadPhotos } from "./gallery-download";
 import { request, galleryEndpoint, galleryControl, galleryPrimary, galleryInput, errorText } from "./gallery-upload";
@@ -194,7 +195,7 @@ function Tile({
   meta?: Meta;
 }) {
   const { photo: p, position: i } = entry;
-  const name = p.name || p.originalFilename || "Photo";
+  const name = imageLabel(p);
   const { drag, drop } = useTile({ kind: "photo", i, name, photo: p }, busy);
   return (
     <article ref={drop.setNodeRef} className="organizer-photo" data-over={drop.isOver} data-active={checked}>
@@ -239,7 +240,7 @@ function Tile({
         </span>
         <DownloadPhotos icon label="Download original" photos={[p]} name={name} />
       </div>
-      {meta && (
+      {meta && meta.bytes > 0 && (
         <small>
           {(meta.bytes / 1048576).toFixed(1)} MB {meta.date && " · " + new Date(meta.date).toLocaleDateString()}
         </small>
@@ -273,10 +274,13 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
   );
   const total = useMemo(() => libraryPhotos(gallery).length, [gallery]);
   useEffect(() => {
-    let active = true;
     select([]);
     openFolder([]);
     notify("");
+  }, [gallery]);
+  useEffect(() => {
+    if (sort === "custom" || sort === "name") return;
+    let active = true;
     const all = [...gallery.highlights, ...gallery.albums.flatMap((a) => a.sections.flatMap((s) => s.photos))];
     if (metadata && all.every((p) => metadata.has(identity(p)))) return;
     request<{ files: (Meta | null)[]; revision: string }>(
@@ -286,7 +290,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         if (!active || res.revision !== gallery.revision) return;
         const map = new Map<string, Meta>();
         res.files.forEach((file, i) => {
-          if (file && all[i]) map.set(identity(all[i]), file);
+          if (all[i]) map.set(identity(all[i]), file ?? { bytes: 0 });
         });
         setMeta(map);
       })
@@ -296,7 +300,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     return () => {
       active = false;
     };
-  }, [gallery, slug]);
+  }, [gallery, slug, sort, metadata]);
   function switchTo(id?: string, section?: number) {
     setSource(id);
     setTab(section);
@@ -632,7 +636,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
           <button className="float-right" onClick={() => preview(undefined)}>
             <X />
           </button>
-          <h3>{view.name}</h3>
+          <h3>{imageLabel(view)}</h3>
           <p>{view.originalFilename}</p>
           <PhotoPreview
             src={view.display || view.thumb}

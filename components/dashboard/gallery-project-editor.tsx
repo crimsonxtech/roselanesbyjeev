@@ -1,4 +1,5 @@
 "use client";
+import { imageLabel } from "@/lib/gallery-library";
 import GalleryAccess from "./gallery-access";
 import type { GalleryJobs, Job } from "./gallery-jobs";
 import { addUnique } from "./gallery-jobs";
@@ -40,6 +41,8 @@ function CoverPicker({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<string>();
+  const [limit, setLimit] = useState(30);
   const [failed, setFailed] = useState(false);
   const label = `Change ${scope} cover`;
   const available = albums.some((album) => album.sections.some((section) => section.photos.length));
@@ -54,6 +57,8 @@ function CoverPicker({
         disabled={disabled || !available}
         onClick={() => {
           setFailed(false);
+          setSelected(undefined);
+          setLimit(30);
           setOpen(true);
           dialog.current?.showModal();
         }}
@@ -78,48 +83,77 @@ function CoverPicker({
           </p>
         )}
         {open &&
-          albums.map((album) =>
-            album.sections.map(
-              (section, sectionIndex) =>
-                section.photos.length > 0 && (
-                  <div key={album.id + ":" + sectionIndex} className="p-4">
-                    <h4 className="mb-2">
-                      {album.name}
-                      {album.sections.length > 1 && " · " + section.name}
-                    </h4>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                      {section.photos.map((photo, index) => (
+          albums.map((album) => {
+            const count = album.sections.reduce((n, s) => n + s.photos.length, 0);
+            const active = selected === album.id;
+            const entries = active
+              ? album.sections.flatMap((section, sectionIndex) =>
+                  section.photos.map((photo, index) => ({ photo, index, sectionIndex })),
+                )
+              : [];
+            return (
+              <div key={album.id} className="px-4 pb-3">
+                <button
+                  type="button"
+                  disabled={!count}
+                  aria-expanded={active}
+                  className={galleryControl + " flex w-full items-center justify-between gap-2 text-left"}
+                  onClick={() => {
+                    setSelected(active ? undefined : album.id);
+                    setLimit(30);
+                    setFailed(false);
+                  }}
+                >
+                  <span>
+                    {active ? "▾" : "▸"} {album.name}
+                  </span>
+                  <span>{count} images</span>
+                </button>
+                {active && (
+                  <>
+                    <div className="grid grid-cols-2 gap-2 py-3 sm:grid-cols-5">
+                      {entries.slice(0, limit).map(({ photo, index, sectionIndex }) => (
                         <button
                           type="button"
-                          key={index}
+                          key={sectionIndex + ":" + index}
                           disabled={disabled}
+                          title={imageLabel(photo)}
                           aria-pressed={current === photo.display}
-                          className="aspect-square overflow-hidden rounded-lg border-2 border-transparent hover:border-white aria-pressed:border-amber-400"
+                          className="min-w-0 overflow-hidden rounded-lg border-2 border-transparent hover:border-white aria-pressed:border-amber-400"
                           onClick={async () => {
-                            const ok = await save({
-                              action: "set-cover",
-                              scope,
-                              album: album.id,
-                              section: sectionIndex,
-                              index,
-                            });
-                            if (ok) dialog.current?.close();
+                            if (
+                              await save({
+                                action: "set-cover",
+                                scope,
+                                album: album.id,
+                                section: sectionIndex,
+                                index,
+                              })
+                            )
+                              dialog.current?.close();
                             else setFailed(true);
                           }}
                         >
                           <PhotoPreview
                             src={photo.thumb || photo.display}
                             loading="lazy"
-                            className="size-full object-cover"
-                            alt={photo.name || photo.originalFilename || `Photo ${index + 1}`}
+                            className="aspect-square w-full object-cover"
+                            alt=""
                           />
+                          <span className="block truncate p-1 text-xs">{imageLabel(photo)}</span>
                         </button>
                       ))}
                     </div>
-                  </div>
-                ),
-            ),
-          )}
+                    {count > limit && (
+                      <button type="button" className={galleryControl} onClick={() => setLimit((n) => n + 30)}>
+                        Show more ({count - limit} remaining)
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })}
       </dialog>
     </div>
   );

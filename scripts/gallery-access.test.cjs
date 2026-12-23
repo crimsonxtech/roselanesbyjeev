@@ -54,12 +54,24 @@ test(
     const { prisma } = load("@/lib/prisma.ts");
     const slug = "test-" + require("crypto").randomUUID();
     let code;
+    const pages = new Map();
     t.mock.method(global, "fetch", async (url, options) => {
       assert.match(String(url), /api.resend.com/);
       code = JSON.parse(options.body).text.match(/\d{6}/)[0];
       return Response.json({ id: "mock" });
     });
     t.mock.method(galleryStorage(), "send", async (cmd) => {
+      if (cmd.constructor.name === "ListObjectsV2Command") {
+        const prefix = storagePrefix(slug);
+        pages.set(prefix, (pages.get(prefix) || 0) + 1);
+        const file = (name, date) => ({ Key: prefix + name, Size: 123, LastModified: new Date(date) });
+        return cmd.input.ContinuationToken
+          ? { Contents: [file("2.jpg", "2021-01-01")] }
+          : {
+              Contents: [file("1.jpg", "2022-01-01"), file("1t.webp", "2019-01-01"), file("other.jpg", "2018-01-01")],
+              NextContinuationToken: "second",
+            };
+      }
       assert.equal(cmd.constructor.name, "GetObjectCommand");
       const base = "https://cdn.roselanesbyjeev.in/" + storagePrefix(slug);
       const photos = [1, 2].map((i) => ({
@@ -112,6 +124,9 @@ test(
         const data = await (await call(guest)).json();
         assert.ok(!JSON.stringify(data).includes("cdn.roselanes"));
         assert.equal(data.gallery.pin, undefined);
+        assert.equal(data.createdAt, "2021-01-01T00:00:00.000Z");
+        assert.equal((await (await call("", null, "", true)).json()).createdAt, data.createdAt);
+        assert.equal(pages.get(storagePrefix(slug)), 2);
         assert.equal((await (await call(guest, null, "?since=" + data.revision)).json()).gallery, undefined);
         assert.equal((await call(guest, { action: "create", name: "No verification", ids: [] })).status, 403);
         const [first, second] = data.gallery.albums[0].sections[0].photos;
@@ -161,6 +176,8 @@ test(
         await admin({ action: "expiry", expiresAt: "2099-01-01T00:00:00Z" });
         const renewed = await (await call(couple)).json();
         assert.ok(renewed.renewedAt);
+        assert.equal(renewed.createdAt, data.createdAt);
+        assert.equal(pages.get(storagePrefix(slug)), 2);
         assert.deepEqual(renewed.favorites, ids);
         assert.deepEqual(renewed.hidden, ids);
         await admin({ action: "expiry", expiresAt: null });

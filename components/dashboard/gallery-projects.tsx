@@ -212,8 +212,8 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
           <GalleryProjectCreator key={creating.id} store={store} job={creating} onPublished={finishCreate} />
         </div>
       ) : (
-        <div className="grid items-start gap-5 xl:grid-cols-[18rem_minmax(0,1fr)]">
-          <aside aria-label="Published galleries" className="xl:sticky xl:top-24 xl:h-[calc(100dvh-8rem)] flex flex-col min-w-0 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3">
+        <div className="gallery-columns grid items-start gap-5 xl:grid-cols-[18rem_minmax(0,1fr)]">
+          <aside aria-label="Published galleries" className="flex flex-col min-w-0 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3">
             <div className="mb-3 flex items-center justify-between px-1">
               <h2 className="text-sm font-semibold">Published projects</h2>
               <button type="button" onClick={() => loadList()} disabled={loading || busy} className="rounded px-2 py-1 text-xs text-neutral-300 hover:bg-neutral-800 disabled:opacity-50">Refresh</button>

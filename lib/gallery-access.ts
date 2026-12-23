@@ -20,6 +20,8 @@ type Role = "guest" | "couple";
 type Pin = Role | "download";
 type Album = { id: string; email: string; name: string; photos: string[] };
 type Access = {
+  estimatedCreatedAt?: string;
+  checkedRevision?: string;
   expiresAt?: string;
   renewedAt?: string;
   versions: Partial<Record<Pin, string>>;
@@ -148,6 +150,45 @@ async function indexFor(slug: string, media: boolean) {
   if (cache.size >= 8) cache.delete(cache.keys().next().value!);
   cache.set(key, { index, until: Date.now() + 15000 });
   return index;
+}
+// Scan once on the first authorized gallery read. Never hold a database
+// transaction open during R2 pagination or on a thumbnail request.
+const dating = new Map<string, Promise<string | undefined>>();
+async function creationDate(slug: string, index: Index, state: Access) {
+  if (index.gallery.createdAt || state.estimatedCreatedAt) return index.gallery.createdAt || state.estimatedCreatedAt;
+  if (state.checkedRevision === index.revision || !(await ready())) return;
+  const { project } = index;
+  const pending = dating.get(project);
+  if (pending) return pending;
+  const lookup = (async () => {
+    const originals = new Set(
+      getAllPhotos(index.gallery)
+        .map((p) => localKey(slug, p.original))
+        .filter(Boolean),
+    );
+    if (!originals.size) return;
+    const metadata = new Map<string, { bytes: number; date?: string }>();
+    await uploadedKeys(slug, undefined, undefined, metadata);
+    let first: string | undefined;
+    for (const [key, file] of metadata) {
+      if (originals.has(key) && file.date && (!first || file.date < first)) first = file.date;
+    }
+    let saved: string | undefined;
+    await change(project, (current) => {
+      if (!current.estimatedCreatedAt && first) current.estimatedCreatedAt = first;
+      current.checkedRevision = index.revision;
+      saved = current.estimatedCreatedAt;
+      return reply({ ok: true });
+    });
+    return saved;
+  })()
+    .catch(() => {
+      console.warn("Gallery date lookup failed. Will retry on a later visit.");
+      return undefined;
+    })
+    .finally(() => dating.delete(project));
+  dating.set(project, lookup);
+  return lookup;
 }
 function sessionFor(token: string | undefined, project: string, state: Access) {
   if (!token) return;
@@ -311,6 +352,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
           files: getAllPhotos(index.gallery).map((p) => metadata.get(localKey(slug, p.original || p.display) ?? "")),
         });
       }
+      if (admin) dates.createdAt = await creationDate(slug, index, state);
       if (admin && query.has("preview")) {
         const couple = query.get("preview") === "couple";
         return reply({
@@ -369,6 +411,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
         );
         return new Response(null, { status: 307, headers: { ...headers, location } });
       }
+      dates.createdAt = await creationDate(slug, index, state);
       const revision = digest(
         JSON.stringify([project, index.revision, s.role, s.role === "guest" ? state.hidden : []]),
       );
