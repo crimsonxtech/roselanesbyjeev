@@ -1,7 +1,10 @@
 "use client";
 
+import { usePetal } from "@/components/studio-context";
+import { ArrowRight, LockKeyhole } from "lucide-react";
 import { useState } from "react";
 export default function PinGate({ check, onUnlock }: { check: (pin: string) => Promise<void>; onUnlock: () => void }) {
+    const petal = usePetal();
     const [value, setValue] = useState("");
     const [error, setError] = useState("");
 
@@ -23,11 +26,21 @@ export default function PinGate({ check, onUnlock }: { check: (pin: string) => P
     return (
         <div id="pinOverlay">
             <div className="pinBox">
-                <h2>Private Gallery</h2>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                    className="gate-brand"
+                    src={petal ? "/petalstories/logo-pink.svg" : "/brand/logo.svg"}
+                    alt={petal ? "Petal Stories" : "Roselanes by Jeev"}
+                />
+                <div className="gate-rule">
+                    <LockKeyhole size={16} />
+                </div>
+                <h2>Private gallery</h2>
                 <p>Enter your couple or guest PIN</p>
 
                 <input
                     id="pinInput"
+                    aria-label="Gallery PIN"
                     type="password"
                     maxLength={8}
                     placeholder="Enter PIN"
@@ -39,11 +52,13 @@ export default function PinGate({ check, onUnlock }: { check: (pin: string) => P
                     onKeyDown={(e) => e.key === "Enter" && submit()}
                 />
 
-                <button id="pinBtn" onClick={submit}>
-                    Continue
+                <button id="pinBtn" disabled={busy || !value} onClick={submit}>
+                    {busy ? "Opening…" : "Open gallery"} <ArrowRight size={17} />
                 </button>
 
-                <p id="pinError">{error}</p>
+                <p id="pinError" role="alert">
+                    {error}
+                </p>
             </div>
         </div>
     );

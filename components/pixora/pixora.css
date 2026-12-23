@@ -1,2643 +1,1091 @@
-/* ─────────────────────────────────────────────────────────────────────
-   Pixora gallery styles — AUTO-SCOPED.
-   Every rule lives under .pixora-root (or html.pixora-active for the
-   page scrollbar), and keyframes are prefixed "px-", so nothing here can
-   affect the rest of roselanesbyjeev.in.
-   Generated from the original style.css + loader.css + cursor.css.
-   ───────────────────────────────────────────────────────────────────── */
-
-/* ===== style.css ===== */
-.pixora-root{
-
---primary-darkest:#2b0510;
---primary-darker:#3f0a18;
---primary:#831132;
-
---secondary:#d2b885;
---secondary-light:#eeddb8;
-
---cream:#f7ede0;
-
---glass-bg:
-linear-gradient(
-135deg,
-rgba(255,255,255,.16),
-rgba(255,255,255,.04)
-);
-
-/* All borders across cards / buttons / inputs share this token so the
-   whole site reads as one family of "glass" surfaces. */
---border:1px solid rgba(210,184,133,.35);
---border-strong:1px solid rgba(238,221,184,.55);
-
-/* Soft, faded box-shadow used everywhere instead of a hard-edged one. */
---shadow-soft:
-    0 30px 70px -12px rgba(20,3,9,.55),
-    0 8px 24px -8px rgba(20,3,9,.4),
-    inset 0 1px 0 rgba(255,255,255,.14);
-
+@font-face {
+  font-family: Folio;
+  src: url("/fonts/fraunces.woff2") format("woff2");
+  font-display: swap;
 }
 @font-face {
-    font-family: "PixoraFont";
-    src: url("/pixora/fonts/LuveeRegular.ttf") format("truetype");
-    font-weight: normal;
-    font-style: normal;
-    
+  font-family: GallerySans;
+  src: url("/fonts/dm-sans.woff2") format("woff2");
+  font-display: swap;
 }
-
-
-/* Firefox */
-html.pixora-active{
-    scrollbar-width: thin;
-    scrollbar-color: var(--secondary) var(--primary-darker);
+html.pixora-active,
+html.pixora-active body {
+  touch-action: auto;
+  background: #faf7f1;
+  overflow-x: clip;
 }
-
-/* Chrome, Edge, Safari */
-html.pixora-active::-webkit-scrollbar{
-    width: 10px;
+html.pixora-active {
+  scrollbar-gutter: stable;
+  scrollbar-color: #aa8b77 #faf7f1;
 }
-
-html.pixora-active::-webkit-scrollbar-track{
-    background: var(--primary-darker);
-    border-radius: 999px;
+html.pixora-active body {
+  overflow-y: visible;
 }
-
-html.pixora-active::-webkit-scrollbar-thumb{
-    background: linear-gradient(
-        180deg,
-        var(--secondary-light),
-        var(--secondary),
-        var(--secondary-dark)
-    );
-    border-radius: 999px;
-    border: 2px solid var(--primary-darker);
+html.gallery-viewing,
+html.gallery-viewing body,
+html.pixora-active:has(.pin-modal-overlay, dialog[open]) {
+  overflow: hidden !important;
+  overscroll-behavior: none;
 }
-
-html.pixora-active::-webkit-scrollbar-thumb:hover{
-    background: linear-gradient(
-        180deg,
-        #f4e6c5,
-        var(--secondary-light),
-        var(--secondary)
-    );
+.pixora-root {
+  --paper: #faf7f1;
+  --ink: #341d23;
+  --wine: #63172e;
+  --accent: #8f5836;
+  --muted: #755f5a;
+  --line: #44201f26;
+  --nav: #36101e;
+  --nav-text: #f4ddba;
+  --wash: #efe6da;
+  --serif: Folio, Georgia, serif;
+  --edge: clamp(18px, 4.6vw, 90px);
+  --bar: calc(74px + env(safe-area-inset-top));
+  color: var(--ink);
+  background: var(--paper);
+  min-height: 100dvh;
+  font:
+    400 15px/1.5 GallerySans,
+    sans-serif;
 }
-
-html.pixora-active::-webkit-scrollbar-corner{
-    background: var(--primary-darker);
+html[data-studio="petalstories"] .pixora-root {
+  --paper: #fff7f0;
+  --ink: #48252e;
+  --wine: #a62c50;
+  --accent: #ab3954;
+  --muted: #80585a;
+  --nav: #fbe5da;
+  --nav-text: #76243c;
+  --wash: #f9dfd9;
 }
-
-
-
-html.pixora-active{
-    scroll-behavior:smooth;
-}
-
-
-
-.pixora-root{
-    font-family: "PixoraFont";
-
-}
-
-.pixora-root,.pixora-root *{
-margin:0;
-padding:0;
-box-sizing:border-box;
-}
-
-html.pixora-active,.pixora-root,.pixora-root *{
-    cursor: none !important;
-}
-
-/* Browsers give buttons/inputs/selects their own default font in the
-   UA stylesheet instead of inheriting the page font — without this,
-   every <button> on the site (hero CTA, pin button, section tabs,
-   toolbar icons, etc.) silently falls back to the system font. */
-.pixora-root button,
-.pixora-root input,
-.pixora-root select,
-.pixora-root textarea{
-    font-family:inherit;
-}
-
-.pixora-root{
-
-background:
-
-radial-gradient(circle at 15% 90%,rgba(163,22,63,.18),transparent 45%),
-radial-gradient(circle at 85% 85%,rgba(210,184,133,.08),transparent 30%),
-radial-gradient(circle at 20% 15%,rgba(163,22,63,.12),transparent 40%),
-linear-gradient(
-340deg,
-var(--primary-darkest),
-var(--primary-darker),
-var(--primary-darkest)
-);
-
-color:var(--cream);
-
-overflow-x:clip;
-
-}
-
-.pixora-root img{
-
-display:block;
-
-width:100%;
-
-}
-
-.pixora-root #pinOverlay{
-position:fixed;
-inset:0;
-background:#000d;
-display:flex;
-justify-content:center;
-align-items:center;
-z-index:99999;
-}
-
-.pixora-root .hidden{
-display:none!important;
-}
-
-.pixora-root .pinBox{
-width:340px;
-background:rgba(20,4,9,.7);
-backdrop-filter:blur(24px);
--webkit-backdrop-filter:blur(24px);
-border:var(--border);
-padding:35px;
-border-radius:18px;
-text-align:center;
-box-shadow:var(--shadow-soft);
-}
-
-.pixora-root .pinBox input{
-width:100%;
-padding:15px;
-margin:20px 0;
-font-size:22px;
-text-align:center;
-letter-spacing:8px;
-border-radius:10px;
-border:var(--border);
-background:rgba(255,255,255,.06);
-color:var(--cream);
-}
-
-.pixora-root #pinBtn{
-    width:100%;
-    padding:14px;
-    border-radius:999px;
-    border:none;
-    background:var(--secondary);
-    color:var(--primary-darkest);
-    font-weight:600;
-    cursor:pointer;
-    letter-spacing:.06em;
-    text-transform:uppercase;
-}
-
-.pixora-root #pinError{
-    color:#ff8f8f;
-    margin-top:12px;
-    font-size:.85rem;
-}
-
-/* ── Action-level PIN modal ──────────────────────────────────────────
-   Built on the fly by requestPinAuthorization() in utils.js whenever a
-   gated action (favorite / unfavorite / download) needs the PIN and the
-   visitor hasn't unlocked it yet. Same look as #pinOverlay/.pinBox but
-   class-based (not ID-based) so it can be created/destroyed freely
-   without colliding with the full-page gate markup already in the DOM. */
-
-.pixora-root .pin-modal-overlay{
-    position:fixed;
-    inset:0;
-    background:#000d;
-    display:flex;
-    justify-content:center;
-    align-items:center;
-    z-index:100000;
-    padding:20px;
-}
-
-.pixora-root .pin-modal-box{
-    position:relative;
-    width:340px;
-    max-width:100%;
-    background:rgba(20,4,9,.85);
-    backdrop-filter:blur(24px);
-    -webkit-backdrop-filter:blur(24px);
-    border:var(--border);
-    padding:35px;
-    border-radius:18px;
-    text-align:center;
-    box-shadow:var(--shadow-soft);
-}
-
-.pixora-root .pin-modal-close{
-    position:absolute;
-    top:14px;
-    right:14px;
-    width:28px;
-    height:28px;
-    border:none;
-    border-radius:50%;
-    background:rgba(255,255,255,.08);
-    color:var(--cream);
-    cursor:pointer;
-    font-size:.85rem;
-    line-height:1;
-}
-
-.pixora-root .pin-modal-box h2{
-    color:var(--cream);
-    margin:0 0 6px;
-}
-
-.pixora-root .pin-modal-hint{
-    color:rgba(247,237,224,.7);
-    font-size:.85rem;
-    margin:0;
-}
-
-.pixora-root .pin-modal-input{
-    width:100%;
-    padding:15px;
-    margin:20px 0;
-    font-size:22px;
-    text-align:center;
-    letter-spacing:8px;
-    border-radius:10px;
-    border:var(--border);
-    background:rgba(255,255,255,.06);
-    color:var(--cream);
-}
-
-.pixora-root .pin-modal-btn{
-    width:100%;
-    padding:14px;
-    border-radius:999px;
-    border:none;
-    background:var(--secondary);
-    color:var(--primary-darkest);
-    font-weight:600;
-    cursor:pointer;
-    letter-spacing:.06em;
-    text-transform:uppercase;
-}
-
-.pixora-root .pin-modal-error{
-    color:#ff8f8f;
-    margin-top:12px;
-    font-size:.85rem;
-    min-height:1em;
-}
-
-
-
-
-@keyframes px-spin{
-
-100%{
-
-transform:rotate(360deg);
-
-}
-
-}
-
-/* NOTE: a second, functionally-identical "@keyframes spin" (using "to"
-   instead of "100%") used to be declared again near the bottom of this
-   file for .toolbar-btn.loading svg. Removed as a duplicate — this one
-   keyframes definition now serves both .spinner and .toolbar-btn.loading. */
-
-/* ── Cover / hero ─────────────────────────────────────────────────
-   Equal padding on every side comes from .hero-wrapper's uniform
-   `padding: 40px`. #hero clips its child #heroBg, which is the layer
-   that actually carries the slow ambient zoom loop. */
-
-.pixora-root .hero-wrapper,
-.pixora-root main,
-.pixora-root footer{
-    max-width:1800px;
-    margin:0 auto;
-}
-
-.pixora-root .hero-wrapper{
-    padding:40px;
-}
-
-
-.pixora-root main{
-    padding:24px;
-}
-
-.pixora-root #hero{
-    position:relative;
-
-    min-height:calc(100vh - 80px);
-
-    display:flex;
-    align-items:flex-end;
-
-    border-radius:28px;
-    overflow:hidden;
-
-    border:var(--border);
-    box-shadow:var(--shadow-soft);
-}
-.pixora-root .hero-logo{
-    position:absolute;
-    top:clamp(16px, 3.5vw, 28px);
-    left:clamp(16px, 3.5vw, 28px);
-    z-index:20;
-    display:inline-block;
-    cursor:pointer;
-}
-
-.pixora-root .hero-logo img{
-    height:clamp(84px, 16vw, 196px);
-    width:auto;
-    display:block;
-}
-.pixora-root .hero-bg{
-    position:absolute;
-    inset:-25px; /* extra bleed so the zoom never reveals an edge */
-    z-index:0;
-
-    background-size:cover;
-    background-position:center;
-
-    animation:px-coverZoom 22s ease-in-out infinite alternate;
-}
-
-@keyframes px-coverZoom{
-    from{ transform:scale(1); }
-    to{ transform:scale(1.1); }
-}
-
-@media (prefers-reduced-motion:reduce){
-    .pixora-root .hero-bg{ animation:none; }
-}
-
-.pixora-root #hero::before{
-    content:"";
-    position:absolute;
-    inset:0;
-    z-index:1;
-
-    background:linear-gradient(
-        to top,
-        rgba(0,0,0,.95) 0%,
-        rgba(0,0,0,.75) 18%,
-        rgba(0,0,0,.35) 35%,
-        transparent 60%
-    );
-}
-
-.pixora-root .overlay{
-    position:absolute;
-    inset:0;
-    z-index:1;
-}
-
-.pixora-root .hero-content{
-    position:relative;
-    z-index:2;
-
-    width:100%;
-    padding:56px;
-
-    display:flex;
-    flex-direction:column;
-    align-items:flex-start;
-    gap:24px;
-}
-
-/* On the album page the hero-content needs to span the *whole* hero
-   so the top bar can sit at the very top while the title/CTA sit at
-   the very bottom, on the same cover image. */
-.pixora-root .album-hero .hero-content{
-    position:absolute;
-    inset:0;
-
-    display:flex;
-    flex-direction:column;
-
-    height:100%;
-
-    justify-content:flex-end;
-
-    padding:56px;
-
-    z-index:2;
-}
-
-.pixora-root .hero-bottom{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    width:100%;
-    gap:24px;
-}
-
-.pixora-root .hero-content h1,
-.pixora-root #coupleName,
-.pixora-root #albumTitle{
-
-    margin:0;
-
-
-    font-size:clamp(3rem,6vw,5.5rem);
-
-    color:var(--secondary-light);
-
-    line-height:1.05;
-
-    text-shadow:0 4px 18px rgba(0,0,0,.45);
-
-}
-
-.pixora-root #galleryDate{
-    color:var(--secondary);
-    letter-spacing:.12em;
-    text-transform:uppercase;
-    font-size:.9rem;
-    opacity:.85;
-}
-
-.pixora-root .hero-btn{
-
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-
-    padding:16px 38px;
-
-    border-radius:999px;
-
-    text-decoration:none;
-    border:none;
-    cursor:pointer;
-
-    font-weight:800;
-    letter-spacing:.08em;
-    text-transform:uppercase;
-    font-size:.9rem;
-
-    color:var(--primary-darkest);
-
-    background:var(--secondary);
-
+.pixora-root {
+  & :is(button, a) {
+    color: inherit;
+    cursor: pointer;
+    text-decoration: none;
     transition:
-        transform .3s,
-        background .3s,
-        box-shadow .3s;
-
-    box-shadow:
-        0 16px 40px -10px rgba(43,5,16,.55);
-
-}
-
-.pixora-root .hero-btn:hover{
-
-    transform:translateY(-3px);
-
-    background:var(--secondary-light);
-
-}
-
-/* Bottom-right play button on an album cover — opens the fullscreen
-   slideshow. Liquid-glass circular button. */
-.pixora-root .play-btn{
-    position:absolute;
-    right:56px;
-    top:56px;
-    z-index:10;
-    bottom:auto;
-    left:auto;
-
-    width:64px;
-    height:64px;
-    border-radius:50%;
-
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-size:1.3rem;
-
-    color:var(--secondary-light);
-    background:var(--glass-bg);
-    border:var(--border-strong);
-    backdrop-filter:blur(18px);
-    -webkit-backdrop-filter:blur(18px);
-
-    cursor:pointer;
-    box-shadow:var(--shadow-soft);
-    transition:transform .3s, border-color .3s;
-}
-
-.pixora-root .play-btn:hover{
-    transform:scale(1.08);
-    border-color:var(--secondary-light);
-}
-
-.pixora-root section{
-    width:100%;
-    margin:0;
-    padding:44px 0;
-}
-.pixora-root section h2{
- 
-
-color:var(--secondary);
-
-font-size:42px;
-
-margin:0;
-
-}
-
-.pixora-root .gallery-container{
-
-    max-width:1800px;
-
-    margin:0 auto;
-
-    padding:40px 40px 24px;
-
-}
-
-.pixora-root .section-header{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    gap:16px;
-    margin-bottom:18px; /* was 35px — Albums title sat far from the cards */
-    flex-wrap:wrap;
-}
-
-.pixora-root .section-header span{
-    color:var(--secondary);
-    opacity:.8;
-    letter-spacing:.08em;
-    text-transform:uppercase;
-    font-size:.9rem;
-}
-
-/* ── Horizontal card row (Albums + Favorites share this) ─────────── */
-
-.pixora-root .card-row{
-    display:flex;
-    gap:20px;
-
-    overflow-x:auto;
-    overflow-y:hidden;
-
-    scrollbar-width:none;
-    -ms-overflow-style:none;
-
-    padding-bottom:8px;
-
-    cursor:grab;
-    user-select:none;
-
-    padding:16px;
-}
-
-.pixora-root .card-row::-webkit-scrollbar{
-    display:none;
-}
-
-.pixora-root .card-row.dragging{
-    cursor:grabbing;
-}
-
-.pixora-root .card-row.dragging .album-card{
-    pointer-events:none; /* avoid triggering hover/click mid-drag */
-}
-
-/* ── Album card: glass frame, thumbnail as full background, name on
-   a fade at the bottom (no photo count). ────────────────────────── */
-
-.pixora-root .album-card{
-
-    position:relative;
-
-    flex:0 0 300px;
-    height:380px;
-
-    border-radius:20px;
-    overflow:hidden;
-
-    border:1px solid rgba(255,255,255,.08);
-
-    cursor:pointer;
-
-    transition:transform .35s, border-color .35s, box-shadow .35s;
-
-}
-
-.pixora-root .album-card img{
-    position:absolute;
-    inset:0;
-    width:100%;
-    height:100%;
-    object-fit:cover;
-    transition:transform .5s ease;
-}
-
-.pixora-root .album-card-fade{
-    position:absolute;
-    left:0;
-    right:0;
-    bottom:0;
-    height:30%;
-
-    background:linear-gradient(
-        to top,
-        var(--secondary-light) 0%,
-        var(--secondary-light) 60%,
-        rgba(255,255,255,0) 100%
-    );
-
-    opacity:.92;
-    pointer-events:none;
-    z-index:1; /* merged in — .album-card-fade was declared a second time later in the file with only "z-index:1" */
-}
-
-/* Frosted glass strip behind the fade for a true "liquid glass" look
-   at the base of the card, independent of the photo itself. */
-.pixora-root .album-card::after{
-    content:"";
-    position:absolute;
-    left:0; right:0; bottom:0;
-    backdrop-filter:blur(6px);
-    -webkit-backdrop-filter:blur(6px);
-}
-
-.pixora-root .album-card-name{
-    position:absolute;
-    left:0; right:0; bottom:0;
-    z-index:2;
-
-    padding:22px;
- 
-    font-size:26px;
-    color:var(--primary-darkest);
-    text-shadow:0 1px 0 rgba(255,255,255,.25);
-}
-
-.pixora-root .album-card:hover{
-    transform:translateY(-8px);
-    border-color:rgba(255,255,255,.08); 
-    
-}
-
-.pixora-root .album-card:hover img{
-    transform:scale(1.06);
-}
-
-.pixora-root .album-card-title{
-    color:var(--primary-darkest);
-}
-
-
-.pixora-root .heart-card{
-    height:100%;
-    display:flex;
-    justify-content:center;
-    align-items:center;
-    font-size:70px;
-    background:#1b1b1b;
-}
-
-/* Favorite cards (photos, not albums) reuse .album-card but drop the
-   name label — the hover actions (like/share/download) take its place. */
-.pixora-root .favorite-card .album-card-name{
-    display:none;
-}
-
-/* ── Photo hover actions (like / share / download) ──────────────────
-   Shown on hover, before the photo is clicked into the lightbox. */
-
-.pixora-root .photo,
-.pixora-root .favorite-card{
-    position:relative;
-}
-
-.pixora-root .photo-actions{
-    position:absolute;
-    left:0; right:0; bottom:0;
-    z-index:3;
-
-    display:flex;
-    justify-content:center;
-    gap:10px;
-
-    padding:14px 10px 12px;
-
-    background:linear-gradient(to top, rgba(0,0,0,.72), transparent);
-
-    opacity:0;
-    transform:translateY(6px);
-    transition:opacity .25s ease, transform .25s ease;
-    pointer-events:none;
-}
-
-.pixora-root .photo:hover .photo-actions,
-.pixora-root .favorite-card:hover .photo-actions{
-    opacity:1;
-    transform:translateY(0);
-    pointer-events:auto;
-}
-
-.pixora-root .photo-action-btn{
-    width:38px;
-    height:38px;
-    border-radius:50%;
-
-    display:flex;
-    align-items:center;
-    justify-content:center;
-
-    background:var(--glass-bg);
-    border:var(--border);
-    backdrop-filter:blur(10px);
-    -webkit-backdrop-filter:blur(10px);
-
-    color:var(--cream);
-    cursor:pointer;
-    font-size:1rem;
-    transition:transform .2s, border-color .2s;
-}
-
-.pixora-root .photo-action-btn:hover{
-    transform:translateY(-2px);
-    border-color:var(--secondary-light);
-}
-
-.pixora-root .photo-action-btn.active{
-    color:var(--secondary-light);
-}
-
-/* ── Bulk selection / zip download ─────────────────────────────────── */
-
-.pixora-root .photos-heading{
-    position:relative;
-    scroll-margin-top:20px;
-}
-
-/* .selection-toolbar was declared twice in the original file:
-   once here with layout props, once again lower down (Album top bar
-   section) with just "justify-self:start". Merged into one rule. */
-.pixora-root .selection-toolbar{
-    display:flex;
-    gap:12px;
-    align-items:center;
-    justify-self:start; /* merged in from the duplicate declaration in the "Album top bar" section */
-
-    overflow:hidden;
-    transition:width .38s cubic-bezier(.4,0,.2,1);
-}
-
-/* Each button/label fades and settles in with a slight stagger so the
-   expansion from "Select" into the full toolbar feels sequential
-   rather than everything popping in at once. */
-.pixora-root .selection-toolbar > *{
-    animation:px-toolbarItemIn .32s cubic-bezier(.2,.8,.2,1) both;
-}
-
-.pixora-root .selection-toolbar > *:nth-child(1){ animation-delay:.02s; }
-.pixora-root .selection-toolbar > *:nth-child(2){ animation-delay:.08s; }
-.pixora-root .selection-toolbar > *:nth-child(3){ animation-delay:.14s; }
-.pixora-root .selection-toolbar > *:nth-child(4){ animation-delay:.2s; }
-
-@keyframes px-toolbarItemIn{
-    from{
-        opacity:0;
-        transform:translateY(6px) scale(.85);
-    }
-    to{
-        opacity:1;
-        transform:translateY(0) scale(1);
-    }
-}
-
-.pixora-root .gallery-toolbar{
-    display:grid;
-    grid-template-columns:1fr auto 1fr;
-    align-items:center;
-    gap:24px;
-}
-
-.pixora-root .select-toggle-btn,
-.pixora-root .zip-download-btn{
-    padding:10px 20px;
-    border-radius:999px;
-    background:rgba(131,17,50,.22);
-    border:var(--border);
-    color:var(--secondary);
-    cursor:pointer;
-    font-size:.85rem;
-    letter-spacing:.06em;
-    text-transform:uppercase;
-    backdrop-filter:blur(14px);
-    -webkit-backdrop-filter:blur(14px);
-    transition:.3s;
-}
-
-.pixora-root .select-toggle-btn:hover,
-.pixora-root .zip-download-btn:hover{
-    border-color:var(--secondary-light);
-    color:var(--secondary-light);
-}
-
-.pixora-root .zip-download-btn{
-    background:var(--secondary);
-    color:var(--primary-darkest);
-    border-color:var(--secondary);
-}
-
-.pixora-root .photo-select-box{
-    position:absolute;
-    top:10px;
-    left:10px;
-    z-index:4;
-    width:22px;
-    height:22px;
-    accent-color:var(--secondary);
-    display:none;
-}
-
-.pixora-root #photoGrid.selecting .photo-select-box{
-    display:block;
-}
-
-.pixora-root #photoGrid.selecting .photo{
-    cursor:pointer;
-}
-
-.pixora-root .photo.selected{
-    outline:3px solid var(--secondary);
-    outline-offset:-3px;
-}
-
-.pixora-root .cancel-selection-btn,
-.pixora-root .toolbar-btn{
-
-    width:42px;
-    height:42px;
-
-    display:flex;
-    align-items:center;
-    justify-content:center;
-
-    border-radius:999px;
-
-    border:var(--border);
-
-    background:rgba(131,17,50,.22);
-
-    color:var(--secondary);
-
-    cursor:pointer;
-
-    backdrop-filter:blur(14px);
-    -webkit-backdrop-filter:blur(14px);
-
-}
-
-.pixora-root .cancel-selection-btn:hover,
-.pixora-root .toolbar-btn:hover{
-
-    border-color:var(--secondary-light);
-
-    color:var(--secondary-light);
-
-}
-
-.pixora-root .selection-count{
-
-    min-width:110px;
-
-    color:var(--secondary);
-
-    font-weight:600;
-
-    letter-spacing:.05em;
-
-}
-
-/* ── Album top bar: back (left) / tabs (center) / count (right), all
-   aligned on one row. ───────────────────────────────────────────── */
-
-.pixora-root .album-top{
-
-    width:100%;
-
-    display:grid;
-
-    grid-template-columns:auto 1fr auto;
-
-    align-items:center;
-
-    gap:24px;
-
-}
-.pixora-root #backBtn{
-
-    position:fixed;
-
-    top:36px;
-    left:28px;
-
-    z-index:1000;
-
-    display:inline-flex;
-    align-items:center;
-
-    padding:12px 24px;
-
-    border-radius:999px;
-
-    text-decoration:none;
-
-    color:var(--cream);
-
-    background:rgba(20,4,9,.55);
-
-    border:var(--border);
-
-    backdrop-filter:blur(20px);
-    -webkit-backdrop-filter:blur(20px);
-
-    box-shadow:var(--shadow-soft);
-
-    transition:
-        background .3s,
-        transform .3s,
-        border-color .3s;
-}
-
-.pixora-root #backBtn:hover{
-
-    transform:translateY(-2px);
-
-    background:rgba(20,4,9,.75);
-
-    border-color:var(--secondary-light);
-
-}
-.pixora-root #albumCount{
-    justify-self:end;
-    margin:0;
-
-    color:var(--secondary);
-
-    font-size:.95rem;
-    font-weight:600;
-    letter-spacing:.08em;
-    text-transform:uppercase;
-
-    white-space:nowrap;
-}
-
-/* NOTE: duplicate ".selection-toolbar{ justify-self:start; }" rule
-   that used to live here has been merged into the single
-   .selection-toolbar rule above (in the "Bulk selection" section). */
-
-.pixora-root .right-toolbar{
-    justify-self:end;
-}
-
-.pixora-root #sectionTabs{
-    justify-self:center;
-
-    display:flex;
-    justify-content:center;
-    gap:12px;
-    flex-wrap:wrap;
-}
-
-.pixora-root #sectionTabs button{
-    font-weight:600;
-
-    padding:12px 26px;
-
-    border-radius:999px;
-
-    background:rgba(131,17,50,.22);
-
-    border:var(--border-strong);
-
-    color:var(--secondary);
-
-    cursor:pointer;
-
-    backdrop-filter:blur(18px);
-    -webkit-backdrop-filter:blur(18px);
-
-    transition:
-        background .35s ease,
-        color .35s ease,
-        border-color .35s ease,
-        box-shadow .35s ease,
-        transform .35s ease;
-
-    font-size:.9rem;
-
-    letter-spacing:.08em;
-
-    text-transform:uppercase;
-
-}
-
-.pixora-root #sectionTabs button.active{
-
-    background:var(--secondary);
-
-    color:var(--primary-darkest);
-
-    border-color:var(--secondary);
-
-    box-shadow:
-        0 10px 24px rgba(38,7,17,.28),
-        0 0 20px rgba(210,184,133,.35);
-
-}
-
-.pixora-root #sectionTabs button:hover{
-
-    transform:translateY(-2px);
-
-    border-color:var(--secondary-light);
-
-    color:var(--secondary-light);
-
-    background:rgba(131,17,50,.35);
-
-}
-.pixora-root #sectionTabs button.active:hover{
-
-    background:var(--secondary-light);
-
-    border-color:var(--secondary-light);
-
-    color:var(--primary-darkest);
-
-}
-
-/* ── Justified photo grid ───────────────────────────────────────── */
-
-.pixora-root #photoGrid{
-
-display:flex;
-
-flex-direction:column;
-
-gap:12px;
-
-}
-
-.pixora-root .row{
-    display:flex;
-    gap:12px;
-}
-
-.pixora-root .row .photo{
-    flex:none;
-}
-
-/* Glass treatment lives on the *card frame*, never on the photo
-   pixels themselves (a blurred photo looks broken, not elegant). */
-.pixora-root .photo{
-
-position:relative;
-
-cursor:pointer;
-
-overflow:hidden;
-
-border-radius:18px;
-
-border:var(--border);
-
-box-shadow:var(--shadow-soft);
-
-transition:
-    transform .45s ease,
-    box-shadow .45s ease,
-    border-color .35s ease;
-
-}
-
-.pixora-root .photo img{
-
-width:100%;
-
-display:block;
-
-transition:
-
-transform .8s ease,
-
-filter .4s ease;
-
-}
-
-.pixora-root .photo:hover{
-
-    border-color:var(--secondary-light);
-
-    transform:translateY(-6px);
-
-}
-
-.pixora-root .photo:hover img{
-
-transform:scale(1.07);
-
-}
-
-.pixora-root .expiry{
-
-padding:12px;
-background:var(--secondary);
-
-color:var(--primary-darkest);
-
-text-align:center;
-
-}
-
-.pixora-root .skeleton{
-
-height:250px;
-
-background:linear-gradient(
-90deg,
-rgba(131,17,50,.35),
-rgba(210,184,133,.12),
-rgba(131,17,50,.35)
-);
-
-animation:px-loading 1.2s infinite;
-
-}
-
-.pixora-root .footer-content{
-    max-width:1800px;
-    margin:0 auto;
-    padding:24px;
-}
-
-@keyframes px-loading{
-
-0%{
-
-background-position:-200px;
-
-}
-
-100%{
-
-background-position:200px;
-
-}
-
-}
-
-/* ── Floating "scroll to top" button ───────────────────────────────── */
-
-.pixora-root .scroll-top-btn{
-    position:fixed;
-    right:28px;
-    bottom:28px;
-    z-index:500;
-
-    width:52px;
-    height:52px;
-    border-radius:50%;
-
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-size:1.2rem;
-
-    color:var(--secondary-light);
-    background:var(--glass-bg);
-    border:var(--border-strong);
-    backdrop-filter:blur(18px);
-    -webkit-backdrop-filter:blur(18px);
-
-    cursor:pointer;
-    box-shadow:var(--shadow-soft);
-
-    opacity:0;
-    transform:translateY(12px);
-    pointer-events:none;
-    transition:opacity .3s, transform .3s;
-}
-
-.pixora-root .scroll-top-btn.visible{
-    opacity:1;
-    transform:translateY(0);
-    pointer-events:auto;
-}
-
-.pixora-root .scroll-top-btn:hover{
-    border-color:var(--secondary-light);
-    transform:translateY(-3px);
-}
-
-/* ── Toast (used by the lightbox share menu) ───────────────────────── */
-.pixora-root .lb-favorite svg{
-    transition:.2s;
-}
-
-.pixora-root .lb-favorite.active svg{
-    color:#ff5a7d;
-    fill:currentColor;
-}
-.pixora-root .lb-toast{
-    position:fixed;
-    left:50%;
-    bottom:40px;
-    transform:translate(-50%,10px);
-    z-index:100000;
-
-    padding:12px 22px;
-    border-radius:999px;
-
-    background:var(--glass-bg);
-    border:var(--border-strong);
-    backdrop-filter:blur(18px);
-    -webkit-backdrop-filter:blur(18px);
-    color:var(--cream);
-    font-size:.9rem;
-
-    opacity:0;
-    transition:opacity .3s, transform .3s;
-}
-
-.pixora-root .lb-toast.visible{
-    opacity:1;
-    transform:translate(-50%,0);
-}
-
-/* ── Lightbox ─────────────────────────────────────────────────────── */
-
-.pixora-root .lb-overlay{
-    position:fixed;
-    inset:0;
-    z-index:99998;
-
-    background:rgba(10,2,5,.92);
-    backdrop-filter:blur(6px);
-    -webkit-backdrop-filter:blur(6px);
-
-    display:flex;
-    flex-direction:column;
-}
-
-.pixora-root .lb-topbar{
-    display:flex; 
-    justify-content:space-between;
-    align-items:center;
-    padding:22px 28px;
-    z-index:2;
-}
-.pixora-root .lb-left{
-    display:flex;
-    align-items:center;
-    gap:12px;
-}
-
-.pixora-root .lb-actions{
-    display:flex;
-    align-items:center;
-    gap:12px;
-}
-
-/* .lb-icon-btn used to be declared twice: once here at 44px, and
-   again lower down (Fullscreen slideshow section) grouped with
-   .ss-icon-btn at 52px — the later rule would have silently won and
-   overridden the 44px below. Merged into one rule at 52px (the value
-   that was actually taking effect), with display/align-items/
-   justify-content/border-radius consolidated here instead of being
-   repeated in the .ss-icon-btn grouping further down. */
-.pixora-root .lb-icon-btn{
-    width:52px; /* was 44px here — overridden by the duplicate rule further down, now merged */
-    height:52px; /* was 44px here — overridden by the duplicate rule further down, now merged */
-    border-radius:50%;
-
-    display:flex;
-    align-items:center;
-    justify-content:center;
-
-    background:var(--glass-bg);
-    border:var(--border-strong);
-    backdrop-filter:blur(16px);
-    -webkit-backdrop-filter:blur(16px);
-
-    color:var(--cream);
-    font-size:1.05rem;
-    cursor:pointer;
-    transition:transform .2s, border-color .2s;
-}
-
-.pixora-root .lb-icon-btn:hover{
-    transform:translateY(-2px);
-    border-color:var(--secondary-light);
-}
-
-.pixora-root .lb-icon-btn.active{
-    color:var(--secondary-light);
-    border-color:var(--secondary-light);
-}
-
-/* Image sits inside a padded stage, never flush to the screen edges. */
-.pixora-root .lb-stage{
-    flex:1;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    gap:18px;
-    padding:0 40px 10px;
-    min-height:0;
-}
-
-.pixora-root .lb-frame{
-    max-width:calc(100% - 120px);
-    max-height:100%;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-}
-
-.pixora-root .lb-image{
-    cursor:zoom-in;
-    max-width:100%;
-    max-height:78vh;
-    width:auto;
-    height:auto;
-    object-fit:contain;
-    border-radius:14px;
-    box-shadow:var(--shadow-soft);
-    transition:transform .3s ease;
-}
-
-.pixora-root .lb-image.zoomed{
-    cursor:zoom-out;
-    transform:scale(2.2);
-}
-
-.pixora-root .lb-nav{
-    width:52px;
-    height:52px;
-    border-radius:50%;
-    flex:0 0 auto;
-
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-size:1.6rem;
-
-    background:var(--glass-bg);
-    border:var(--border-strong);
-    backdrop-filter:blur(16px);
-    -webkit-backdrop-filter:blur(16px);
-
-    color:var(--cream);
-    cursor:pointer;
-    transition:transform .2s, border-color .2s;
-}
-
-.pixora-root .lb-nav:hover{
-    transform:scale(1.08);
-    border-color:var(--secondary-light);
-}
-
-.pixora-root .lb-date{
-    flex:1;
-    margin:0px;
-    justify-self:center;
-
-    color:var(--secondary-light);
-    font-size:.95rem;
-    letter-spacing:.06em;
-}
-
-.pixora-root .lb-caption{
-    position:absolute;
-    left:50%;
-    bottom:28px;
-    transform:translateX(-50%);
-
-    z-index:2;
-    text-align:center;
-}
-
-.pixora-root .lb-title{
-    margin:0;
-    color:var(--cream);
-    font-size:1rem;
-    letter-spacing:.05em;
-}
-
-.pixora-root .lb-subtitle{
-    color:var(--secondary);
-    letter-spacing:.06em;
-    font-size:.9rem;
-}
-
-.pixora-root .lb-share-menu{
-    position:absolute;
-    top:52px;
-    right:0;
-
-    display:flex;
-    flex-direction:column;
-    gap:6px;
-
-    padding:10px;
-    border-radius:14px;
-
-    background:var(--glass-bg);
-    border:var(--border-strong);
-    backdrop-filter:blur(20px);
-    -webkit-backdrop-filter:blur(20px);
-    box-shadow:var(--shadow-soft);
-
-    min-width:180px;
-}
-
-.pixora-root .lb-share-menu button{
-    padding:10px 14px;
-    border-radius:8px;
-    border:none;
-    background:transparent;
-    color:var(--cream);
-    text-align:left;
-    cursor:pointer;
-    font-size:.9rem;
-}
-
-.pixora-root .lb-share-menu button:hover{
-    background:rgba(255,255,255,.08);
-}
-
-@media(max-width:768px){
-    .pixora-root .lb-stage{ padding:0 12px; gap:8px; }
-    .pixora-root .lb-frame{ max-width:calc(100% - 60px); }
-    .pixora-root .lb-nav{ width:40px; height:40px; font-size:1.2rem; }
-}
-
-
-/* ── Fullscreen slideshow ───────────────────────────────────────────── */
-/* NOTE: the duplicate ".lb-icon-btn, .ss-icon-btn { width:52px; height:52px;
-   display:flex; align-items:center; justify-content:center; border-radius:50%; }"
-   rule that used to be here has been merged into the single .lb-icon-btn
-   rule in the Lightbox section above. .ss-icon-btn keeps its own sizing
-   below (42px), which is the value that was actually winning the cascade. */
-
-.pixora-root .lb-icon-btn svg,
-.pixora-root .ss-icon-btn svg{
-    width:22px;
-    height:22px;
-    stroke-width:2;
-}
-.pixora-root .lb-nav svg{
-    width:30px;
-    height:30px;
-    stroke-width:2;
-}
-
-.pixora-root .ss-overlay{
-    position:fixed;
-    inset:0;
-    z-index:99999;
-    background:#000;
-
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    overflow:hidden;
-}
-
-.pixora-root .ss-image{
-    max-width:90%;
-    max-height:88%;
-    object-fit:contain; 
-    border-radius:10px;
-    opacity:1;
-    transition:opacity .4s ease;
-}
-
-.pixora-root .ss-image.ss-fade-out{ 
-    opacity:0;
-}
-.pixora-root .ss-image.ss-fade-in{
-    opacity:1;
-}
-
-@keyframes px-ssFadeIn{
-    from{ opacity:0; transform:scale(1.02); }
-    to{ opacity:1; transform:scale(1); }
-}
-
-.pixora-root .ss-topbar{
-    position:absolute;
-    top:0; left:0; right:0;
-    z-index:2;
-
-    display:flex;
-    align-items:center;
-    gap:18px;
-    padding:24px 28px;
-
-    background:linear-gradient(to bottom, rgba(0,0,0,.55), transparent);
-
-    transition:opacity .35s ease, transform .35s ease;
-}
-
-/* Tapping empty space in the slideshow toggles this class on .ss-overlay
-   to hide the topbar/controls for a clean, uninterrupted view; tapping
-   again brings them back. Buttons themselves stop click propagation so
-   they don't trigger this. */
-.pixora-root .ss-overlay.ss-controls-hidden .ss-topbar{
-    opacity:0;
-    transform:translateY(-12px);
-    pointer-events:none;
-}
-
-.pixora-root .ss-overlay.ss-controls-hidden .ss-controls{
-    opacity:0;
-    transform:translate(-50%, 12px);
-    pointer-events:none;
-}
-
-.pixora-root .ss-caption{
-    color:var(--secondary-light);
-    letter-spacing:.06em;
-    font-size:.95rem;
-}
-
-.pixora-root .ss-controls{
-
-    position:absolute;
-    left:50%;
-    bottom:28px;
-    transform:translateX(-50%);
-
-    display:flex;
-    align-items:center;
-    gap:16px;
-
-    padding:16px 22px;
-
-    border-radius:999px;
-
-    background:var(--glass-bg);
-
-    border:var(--border-strong);
-
-    backdrop-filter:blur(22px);
-    -webkit-backdrop-filter:blur(22px);
-
-    box-shadow:
-        0 18px 50px rgba(0,0,0,.45),
-        inset 0 1px 0 rgba(255,255,255,.08);
-
-    transition:opacity .35s ease, transform .35s ease;
-
-    max-width:94vw;
-    overflow-x:auto;
-    scrollbar-width:none;
-    -ms-overflow-style:none;
-}
-
-.pixora-root .ss-controls::-webkit-scrollbar{
-    display:none;
-}
-
-.pixora-root .ss-icon-btn{
-    width:42px;
-    height:42px;
-    border-radius:50%;
-
-    display:flex;
-    align-items:center;
-    justify-content:center;
-
-    background:rgba(255,255,255,.06);
-    border:1px solid rgba(210,184,133,.3);
-
-    color:var(--cream);
-    font-size:1rem;
-    cursor:pointer;
-    transition:transform .2s, border-color .2s, color .2s;
-}
-
-.pixora-root .ss-icon-btn:hover{
-    transform:translateY(-2px);
-    border-color:var(--secondary-light);
-    background:rgba(210,184,133,.12);
-}
-
-.pixora-root .ss-icon-btn.active{
-    background:var(--secondary);
-    color:var(--primary-darkest);
-    border-color:var(--secondary);
-
-    box-shadow:
-        0 0 18px rgba(210,184,133,.35),
-        inset 0 0 8px rgba(255,255,255,.12);
-}
-.pixora-root .ss-speed{
-    position:relative;
-}
-
-.pixora-root .ss-speed-btn{
-
-    display:flex;
-    align-items:center;
-    gap:10px;
-
-    height:42px;
-
-    padding:0 16px;
-
-    border-radius:999px;
-
-    border:var(--border);
-
-    background:rgba(255,255,255,.06);
-
-    color:var(--cream);
-
-    cursor:pointer;
-
-    backdrop-filter:blur(18px);
-
-    transition:.25s;
-}
-
-.pixora-root .ss-speed-btn:hover{
-
-    border-color:var(--secondary-light);
-
-}
-
-.pixora-root .ss-speed-btn.open{
-
-    background:var(--secondary);
-
-    color:var(--primary-darkest);
-
-    border-color:var(--secondary);
-
-}
-
-.pixora-root .ss-speed-menu{
-
-    position:fixed;
-
-    min-width:180px;
-
-    padding:8px;
-
-    border-radius:16px;
-
-    background:var(--glass-bg);
-
-    border:var(--border-strong);
-
-    backdrop-filter:blur(20px);
-
-    box-shadow:var(--shadow-soft);
-
-    opacity:0;
-
-    visibility:hidden;
-
-    transform:translateY(10px);
-
-    transition:
-        opacity .2s,
-        transform .2s,
-        visibility .2s;
-}
-
-.pixora-root .ss-speed-menu.open{
-
-    opacity:1;
-
-    visibility:visible;
-
-    transform:translateY(0);
-
-}
-
-.pixora-root .ss-speed-menu button{
-
-    width:100%;
-
-    padding:12px 14px;
-
-    border:none;
-
-    border-radius:12px;
-
-    background:none;
-
-    color:var(--cream);
-
-    text-align:left;
-
-    cursor:pointer;
-
-    transition:.2s;
-}
-
-.pixora-root .ss-speed-menu button:hover{
-
-    background:rgba(255,255,255,.08);
-
-}
-
-.pixora-root .ss-speed-menu button.active{
-
-    background:var(--secondary);
-
-    color:var(--primary-darkest);
-
-}
-
-.pixora-root .lb-icon-btn.flash,
-.pixora-root .ss-icon-btn.flash{
-    background:var(--secondary);
-    color:var(--primary-darkest);
-    border-color:var(--secondary);
-    transform:scale(.94);
-    box-shadow:
-        0 0 18px rgba(210,184,133,.45),
-        inset 0 0 10px rgba(255,255,255,.15);
-
-    transition:
-        background .15s,
-        color .15s,
-        border-color .15s,
-        transform .15s,
-        box-shadow .15s;
-}
-
-@media (max-width:1024px){
-
-    .pixora-root .hero-wrapper{
-        padding:24px;
-    }
-
-    .pixora-root #hero{
-        min-height:75vh;
-    }
-
-    .pixora-root .hero-content{
-        padding:40px;
-    }
-
-    .pixora-root .hero-bottom{
-        display:flex;
-        justify-content:space-between;
-        align-items:flex-end;
-        gap:24px;
-    }
-
-    .pixora-root #albumTitle{
-        font-size:clamp(2.8rem,5vw,4.2rem);
-    }
-
-    .pixora-root .play-btn{
-        top:40px;
-        right:40px;
-    }
-
-    .pixora-root .gallery-toolbar{
-        grid-template-columns:auto 1fr auto;
-        gap:16px;
-    }
-
-    .pixora-root #sectionTabs{
-        justify-content:center;
-        flex-wrap:wrap;
-    }
-}
-
-
-@media(max-width:768px) {
-    .pixora-root .ss-controls {
-        gap: 8px;
-        padding: 10px 14px;
-        flex-wrap: nowrap;
-        justify-content: flex-start;
-        width: auto;
-        max-width: 92vw;
-    }
-
-    .pixora-root .ss-icon-btn{
-        width: 40px;
-        height: 40px;
-        flex: 0 0 auto;
-    }
-
-    .pixora-root .ss-icon-btn svg{
-        width: 18px;
-        height: 18px;
-    }
-
-    .pixora-root .ss-speed-btn{
-        height: 40px;
-        padding: 0 12px;
-        gap: 6px;
-        font-size: .82rem;
-        flex: 0 0 auto;
-        white-space: nowrap;
-    }
-
-    .pixora-root .ss-speed-menu{
-        min-width: 150px;
-    }
-
-    .pixora-root .ss-topbar{
-        padding: 18px 18px;
-        gap: 12px;
-    }
-
-    .pixora-root .ss-caption{
-        font-size: .82rem;
-    }
-}
-
-@media(max-width:420px){
-    .pixora-root .ss-controls{
-        gap: 6px;
-        padding: 8px 10px;
-    }
-
-    .pixora-root .ss-icon-btn{
-        width: 36px;
-        height: 36px;
-    }
-
-    .pixora-root .ss-speed-btn span{
-        display: none; /* keep just the chevron to save space on very small screens */
-    }
-
-    .pixora-root .ss-speed-btn{
-        padding: 0 10px;
-    }
-}
-@media (max-width:768px){
-
-    .pixora-root .hero-wrapper{
-        padding:16px;
-    }
-
-    .pixora-root #hero{
-        min-height:70vh;
-        border-radius:22px;
-    }
-
-    .pixora-root .hero-content{
-        position:absolute;
-        inset:0;
-
-        display:flex;
-        flex-direction:column;
-        justify-content:flex-end;
-        align-items:center;
-
-        padding:24px;
-    }
-
-    .pixora-root .hero-bottom{
-        display:flex;
-        flex-direction:column;
-        align-items:center;
-        text-align:center;
-        gap:18px;
-        width:100%;
-    }
-
-    .pixora-root .hero-content h1,
-    .pixora-root #coupleName,
-    .pixora-root #albumTitle{
-        text-align:center;
-    }
-
-    .pixora-root .hero-btn{
-        width:auto;
-        max-width:100%;
-        padding:15px 34px;
-    }
-
-    .pixora-root #albumTitle{
-        font-size:2.6rem;
-        line-height:1.05;
-    }
-
-    .pixora-root .play-btn{
-        top:24px;
-        right:24px;
-
-        width:52px;
-        height:52px;
-    }
-
-    .pixora-root #backBtn{
-        top:16px;
-        left:16px;
-        padding:10px 18px;
-        font-size:.85rem;
-    }
-
-    .pixora-root .gallery-toolbar{
-        display:grid;
-        grid-template-columns:1fr auto;
-        grid-template-areas:
-            "select count"
-            "sections sections";
-        row-gap:14px;
-        column-gap:12px;
-        align-items:center;
-        margin:28px 0;
-    }
-
-    /* While picking photos for zip/favorite, the count isn't useful —
-       hide it and let the selection toolbar (cancel / count / favorite
-       / download) use the full row width instead. */
-    .pixora-root .gallery-toolbar.selecting{
-        grid-template-areas:
-            "select select"
-            "sections sections";
-    }
-
-    .pixora-root .gallery-toolbar.selecting #albumCount{
-        display:none;
-    }
-
-    .pixora-root .selection-toolbar{
-        grid-area:select;
-        justify-self:start;
-        width:auto;
-        flex-wrap:wrap;
-    }
-
-    .pixora-root .gallery-toolbar.selecting .selection-toolbar{
-        justify-self:stretch;
-        width:100%;
-        justify-content:space-between;
-    }
-
-    /* Tabs share the available row width equally and shrink (with an
-       ellipsis on overflowing text) rather than scrolling or wrapping
-       — every tab stays visible and the row always fits the screen. */
-    .pixora-root #sectionTabs{
-        grid-area:sections;
-        width:100%;
-        display:flex;
-        flex-wrap:nowrap;
-        gap:8px;
-    }
-
-    .pixora-root #sectionTabs button{
-        flex:1 1 0;
-        min-width:0;
-        padding:10px 10px;
-        font-size:.76rem;
-        white-space:nowrap;
-        overflow:hidden;
-        text-overflow:ellipsis;
-        text-align:center;
-    }
-
-    .pixora-root #albumCount{
-        grid-area:count;
-        justify-self:end;
-        text-align:right;
-        white-space:nowrap;
-    }
-}
-
-@media(max-width:380px){
-    .pixora-root #backBtn{
-        top:12px;
-        left:12px;
-        padding:8px 14px;
-        font-size:.8rem;
-    }
-
-    .pixora-root .play-btn{
-        top:16px;
-        right:16px;
-        width:46px;
-        height:46px;
-    }
-}
-
-
-.pixora-root .lb-icon-btn.loading {
-    pointer-events: none;
-    opacity: .8;
-}
-
-.pixora-root .lb-icon-btn.loading i {
-    animation: px-lb-spin .8s linear infinite;
-}
-
-@keyframes px-lb-spin {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
-}
-
-.pixora-root .toolbar-btn.loading {
-    pointer-events: none;
-    opacity: .8;
-}
-
-.pixora-root .toolbar-btn.loading svg {
-    animation: px-spin .8s linear infinite; /* reuses the single @keyframes spin declared near the top of the file */
-}
-
-/* NOTE: a duplicate "@keyframes spin { to { transform: rotate(360deg); } }"
-   used to be declared again here — removed. It was functionally identical
-   to the @keyframes spin defined near the top of this file (used by
-   .spinner), so .toolbar-btn.loading svg now just reuses that one. */
-.pixora-root .favorites-grid{
-    column-count:4;
-    column-gap:16px;
-}
-
-.pixora-root .favorite-card{
-    display:inline-block;
-    width:100%;
-    margin:0 0 16px;
-    break-inside:avoid;
-}
-
- 
-.pixora-root .favorites-grid .favorite-card{
-    flex:none;
-    height:auto;
-}
-
-.pixora-root #favoriteSelectedBtn.active{
-    color: var(--secondary-light);
-    border-color: var(--secondary-light);
-    background: rgba(210,184,133,.18);
-}
-
-.pixora-root #favoriteSelectedBtn.active svg{
-    fill: currentColor;
-}
-
-
-/* Mobile tweaks */
-@media (max-width: 768px) {
-
-    /* Lightbox top bar */
-    .pixora-root .lb-topbar{
-        padding:14px 16px;
-    }
-
-    .pixora-root .lb-actions{
-        gap:8px;
-    }
-
-    .pixora-root .lb-icon-btn{
-        width:38px;
-        height:38px;
-    }
-
-    .pixora-root .lb-icon-btn svg{
-        width:18px;
-        height:18px;
-    }
-
-    .pixora-root .lb-date{
-        font-size:.8rem;
-    }
-
-    /* Smaller sections */
-    .pixora-root section{
-        padding:28px 0;
-    }
-
-    .pixora-root .gallery-container{
-        padding:12px 8px 8px;
-    }
-
-    .pixora-root .section-header{
-        margin-bottom:4px;
-    }
-
-    .pixora-root section h2{
-        font-size:24px;
-    }
-}
-
-@media (max-width: 480px) {
-
-    .pixora-root .lb-icon-btn{
-        width:34px;
-        height:34px;
-    }
-
-    .pixora-root .lb-icon-btn svg{
-        width:16px;
-        height:16px;
-    }
-
-    .pixora-root .lb-topbar{
-        padding:12px;
-    }
-
-    .pixora-root .lb-actions{
-        gap:6px;
-    }
-
-    .pixora-root section{
-        padding:20px 0;
-    }
-
-    .pixora-root .gallery-container{
-        padding:20px 12px 12px;
-    }
-
-    .pixora-root section h2{
-        font-size:28px;
-    }
-}
-
-@media (max-width:768px){
-    .pixora-root .gallery-toolbar.selecting .selection-toolbar{
-        justify-self:start;
-        width:auto;
-        justify-content:flex-start;
-        flex-wrap:wrap;
-    }
-}
-@media (max-width:768px){
-
-    .pixora-root .favorites-grid{
-        display:block;
-        column-count:2;
-        column-gap:12px;
-    }
-
-    .pixora-root .favorites-grid .favorite-card{
-        display:inline-block;
-        width:100%;
-        margin:0 0 12px;
-        break-inside:avoid;
-        aspect-ratio:auto;
-        height:auto;
-    }
-
-    /* IMPORTANT */
-    .pixora-root .favorites-grid .favorite-card img{
-        position:static;
-        inset:auto;
-        width:100%;
-        height:auto;
-        display:block;
-        object-fit:contain;
-    }
-}
-
-/* Favorites should look like gallery photos */
-.pixora-root .favorite-card{
-    /* position:relative; — removed here, already set above via the
-       shared ".photo, .favorite-card { position:relative; }" rule */
-    overflow:hidden;
-    border-radius:18px;
-    border:var(--border);
-    box-shadow:var(--shadow-soft);
-    transition:
-        transform .45s ease,
-        box-shadow .45s ease,
-        border-color .35s ease;
-
-    height:auto;
-}
-
-.pixora-root .favorite-card img{
-    position:static;
-    width:100%;
-    height:auto;
-    display:block;
-    object-fit:cover;
-    transition:transform .8s ease;
-}
-
-.pixora-root .favorite-card:hover{
-    transform:translateY(-6px);
-    border-color:var(--secondary-light);
-}
-
-.pixora-root .favorite-card:hover img{
-    transform:scale(1.07);
-}
-
-/* ===== loader.css ===== */
-.pixora-root #preloader {
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-
+      background 0.2s,
+      color 0.2s,
+      transform 0.2s;
+  }
+  & button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font: inherit;
+  }
+  & button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  & button:active {
+    transform: scale(0.96);
+  }
+  & :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+  & svg {
+    flex: none;
+    stroke-width: 1.65;
+  }
+  & :is(h1, h2, h3) {
+    font: 350 clamp(32px, 4vw, 62px)/1.08 var(--serif);
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  & img {
+    display: block;
+    max-width: 100%;
+    -webkit-touch-callout: default;
+  }
+  & .favorites-link {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: var(--bar);
+    padding: env(safe-area-inset-top) var(--edge) 0;
     display: flex;
     align-items: center;
-    justify-content: center; 
-    visibility: visible;
- 
-
+    gap: 6px;
+    background: var(--nav);
+    color: var(--nav-text);
+    font-size: 14px;
+  }
+  & .favorites-link :is(button, a) {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px;
+    min-height: 44px;
+    border-radius: 30px;
+    font-variant-numeric: tabular-nums;
+  }
+  & .favorites-link :is(button, a):hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  & .favorites-link > :first-child {
+    margin-right: auto;
+    padding-left: 0;
+  }
+  & .gallery-brand img {
+    width: 140px;
+    height: 48px;
+    object-fit: contain;
+  }
+  & #hero {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 22px;
+    min-height: clamp(440px, 72svh, 950px);
+    padding: var(--edge);
+    background: var(--nav);
+    color: white;
+    overflow: hidden;
+  }
+  & #hero.album-hero {
+    min-height: clamp(310px, 48svh, 620px);
+  }
+  & #heroBg,
+  & #hero::before {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 38%;
+    z-index: -2;
+    animation: folio-cover 1s ease-out;
+  }
+  & #hero::before {
+    content: "";
+    z-index: -1;
     background:
-        radial-gradient(circle at 15% 90%, rgba(163,22,63,.18) 0%, transparent 45%),
-        radial-gradient(circle at 85% 85%, rgba(210,184,133,.10) 0%, transparent 30%),
-        radial-gradient(circle at 20% 15%, rgba(163,22,63,.14) 0%, transparent 40%),
-        radial-gradient(circle at 90% 10%, rgba(131,17,50,.20) 0%, transparent 45%),
-        linear-gradient(
-            340deg,
-            var(--primary-darkest),
-            var(--primary-darker),
-            var(--primary-darkest)
-        );
-
-    transition:
-        opacity .8s ease,
-        visibility .8s ease;
-}
-
-
-.pixora-root #preloader.hide {
-    opacity: 0;
+      linear-gradient(0deg, #11060bd9, transparent 68%), linear-gradient(40deg, #28081261, transparent 60%);
+    animation: none;
+  }
+  & .cover-type {
+    min-width: 0;
+    animation: folio-rise 0.62s ease-out;
+  }
+  & .folio-label {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+  & .folio-label::before,
+  & .gate-rule::before,
+  & .gate-rule::after {
+    content: "";
+    width: 44px;
+    height: 1px;
+    background: currentColor;
+    opacity: 0.75;
+  }
+  & #hero h1 {
+    font-size: clamp(46px, 6.4vw, 122px);
+    line-height: 1.03;
+    margin-top: 16px;
+    text-shadow: 0 2px 22px #13070938;
+  }
+  & .cover-actions {
+    display: flex;
+    gap: 10px;
+    flex: none;
+    align-items: center;
+    animation: folio-rise 0.76s ease-out;
+  }
+  & .hero-btn,
+  & .play-btn {
+    border-radius: 40px;
+    height: 50px;
+    background: var(--paper);
+    color: var(--wine);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 0 23px;
+    gap: 16px;
+  }
+  & .play-btn {
+    width: 50px;
+    padding: 0;
+    border: 1px solid #ffffff99;
+    background: #160c1038;
+    color: white;
+  }
+  & .cover-actions button:hover {
+    transform: translateY(-3px);
+    background: white;
+    color: var(--wine);
+  }
+  & :is(#albumsSection, #photosHeading) {
+    scroll-margin-top: var(--bar);
+    padding-bottom: 90px;
+  }
+  & #albumsSection {
+    padding-inline: var(--edge);
+    padding-top: clamp(32px, 4vw, 74px);
+  }
+  & .section-header {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 28px;
+  }
+  & .section-header:after {
+    content: "";
+    height: 1px;
+    background: var(--line);
+    flex: 1;
+    margin-left: 10px;
+  }
+  & .section-header span {
+    font-size: 13px;
+    color: var(--accent);
+    align-self: flex-start;
+    padding-top: 6px;
+  }
+  & #albums {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(26px, 3vw, 60px) clamp(14px, 2vw, 36px);
+  }
+  & #albums:has(> :nth-child(2):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  & .card-frame {
+    position: relative;
+    aspect-ratio: 1.32;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--wash);
+  }
+  & .card-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.25, 1);
+  }
+  & .card-frame span {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: #16091399;
+    color: white;
+    letter-spacing: 0.12em;
+    font-size: 12px;
+  }
+  & .album-card:hover img {
+    transform: scale(1.045);
+  }
+  & .card-details {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 17px 0;
+  }
+  & .card-details h3 {
+    font-size: clamp(23px, 2vw, 38px);
+  }
+  & .card-details p,
+  & #albumCount {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  & .card-details svg {
+    border: 1px solid var(--line);
+    padding: 10px;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    transition: 0.25s;
+  }
+  & .album-card:hover svg {
+    background: var(--wine);
+    color: white;
+  }
+  & .gallery-container {
+    padding: 0 clamp(6px, 1.2vw, 24px);
+  }
+  & .gallery-toolbar,
+  & .favorites-filters,
+  & .selection-toolbar,
+  & #sectionTabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+  }
+  & .gallery-toolbar {
+    position: sticky;
+    top: var(--bar);
+    background: var(--paper);
+    z-index: 10;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px 0;
+  }
+  & #sectionTabs,
+  & .favorites-filters {
+    overflow: auto;
+    scrollbar-width: thin;
+    order: -1;
+    flex: 1 1 35%;
+  }
+  & #albumCount {
+    margin: 0 8px;
+    white-space: nowrap;
+  }
+  & :is(#sectionTabs, .favorites-filters, .selection-toolbar) button,
+  & .select-toggle-btn {
+    border-radius: 24px;
+    min-height: 42px;
+    padding: 0 17px;
+    font-size: 14px;
+    white-space: nowrap;
+    flex: none;
+  }
+  & :is(#sectionTabs, .favorites-filters, .selection-toolbar) button:hover {
+    background: var(--wash);
+  }
+  & #sectionTabs button.active,
+  & .favorites-filters button[aria-pressed="true"],
+  & .select-toggle-btn {
+    background: var(--wine);
+    color: white;
+  }
+  & .selection-toolbar .select-toggle-btn:hover {
+    color: var(--wine);
+  }
+  & .selection-toolbar {
+    transition: width 0.24s;
+    overflow-x: auto;
+    scrollbar-width: none;
+    flex: none;
+  }
+  & .selecting .selection-toolbar {
+    border-radius: 24px;
+    background: var(--wash);
+    gap: 0;
+  }
+  & .selecting .selection-toolbar button {
+    padding: 0;
+    width: 42px;
+  }
+  & .selection-toolbar svg {
+    width: 18px;
+    height: 18px;
+  }
+  & .selection-count {
+    white-space: nowrap;
+    font-size: 13px;
+    padding-right: 8px;
+  }
+  & .photos-heading {
+    display: none;
+  }
+  & #photoGrid {
+    display: grid;
+    gap: 6px;
+  }
+  & .row {
+    display: flex;
+    content-visibility: auto;
+  }
+  & .photo {
+    position: relative;
+    overflow: hidden;
+    background: var(--wash);
+    border-radius: 5px;
+  }
+  & .open-photo,
+  & .open-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  & .open-photo img {
+    transition: transform 0.5s ease;
+  }
+  & .photo:hover img {
+    transform: scale(1.025);
+  }
+  & .photo-actions {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    padding: 18px 3px 6px;
+    background: linear-gradient(transparent, #110711b8);
+    animation: folio-rise 0.18s ease-out;
+  }
+  & .photo:not(:hover, :focus-within) .photo-actions {
+    display: none;
+  }
+  & .photo-action-btn {
+    height: 40px;
+    width: 42px;
+    color: white;
+    min-width: 0;
+    border-radius: 50%;
+  }
+  & .photo-action-btn:hover {
+    background: #fff3;
+  }
+  & .photo-action-btn.active,
+  & .lb-favorite.active {
+    color: #ff8da7;
+  }
+  & .hidden-label,
+  & .check-photo,
+  & .saved-mark {
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    padding: 4px 8px;
+    background: #1c0c18c9;
+    color: white;
+    border-radius: 18px;
+    font-size: 11px;
+  }
+  & .saved-mark {
+    left: auto;
+    right: 7px;
+    color: #ff96ae;
+    font-size: 15px;
+  }
+  & .check-photo {
+    width: 26px;
+    height: 26px;
+    top: auto;
+    bottom: 8px;
+    border: 1px solid white;
+    padding: 1px;
+    font-size: 15px;
+  }
+  & .selected {
+    outline: 3px solid var(--wine);
+    outline-offset: -3px;
+  }
+  & .selected .check-photo {
+    background: var(--wine);
+  }
+  & .favorites-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 40px 0;
+  }
+  & .favorites-heading p {
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  & .favorites-empty {
+    padding: 60px 12px;
+    text-align: center;
+  }
+  & .favorites-empty a {
+    color: var(--wine);
+    text-decoration: underline;
+  }
+  & .scroll-top-btn {
+    position: fixed;
+    z-index: 11;
+    bottom: 22px;
+    right: 18px;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--wine);
+    color: white;
+    box-shadow: 0 4px 22px #21081730;
     visibility: hidden;
+  }
+  & .scroll-top-btn.visible {
+    visibility: visible;
+  }
 }
 
-.pixora-root .loader-glass {
-    width: 248px;
-    aspect-ratio: 1;
+/* Full-bleed viewing. Controls get their own space above and below the photograph. */
+.pixora-root {
+  & :is(.lb-overlay, .ss-overlay) {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: #110e10;
+    color: #fff;
+    overscroll-behavior: none;
+    overflow: hidden;
+    animation: folio-in 0.18s ease-out;
+  }
+  & .lb-overlay {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  & :is(.lb-topbar, .lb-caption, .ss-topbar) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 5px max(14px, env(safe-area-inset-right)) 5px max(14px, env(safe-area-inset-left));
+    font-size: 13px;
+    color: #f6ede6;
+  }
+  & :is(.lb-actions, .lb-left, .ss-controls) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & :is(.lb-icon-btn, .ss-icon-btn, .lb-nav) {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    flex: none;
+  }
+  & :is(.lb-icon-btn, .ss-icon-btn) svg {
+    width: 20px;
+    height: 20px;
+  }
+  & :is(.lb-icon-btn, .ss-icon-btn, .lb-nav):hover,
+  & .ss-icon-btn.active {
+    background: #fff2;
+  }
+  & .lb-favorite.active svg {
+    fill: currentColor;
+  }
+  & .lb-stage {
+    position: relative;
+    overflow: hidden;
+  }
+  & .lb-frame,
+  & .lb-slide,
+  & .lb-canvas img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  & .lb-frame {
+    touch-action: pinch-zoom;
+  }
+  & .lb-frame:has(.zoomed) {
+    touch-action: auto;
+  }
+  & .lb-slide {
+    transition: transform 0.32s cubic-bezier(0.22, 0.7, 0.27, 1);
+    overflow: hidden;
+  }
+  & .lb-slide[aria-hidden="true"] {
+    pointer-events: none;
+  }
+  & .lb-canvas {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    cursor: zoom-in;
+  }
+  & .lb-canvas img,
+  & .ss-image {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    max-height: none;
+    user-select: none;
+  }
+  & .lb-slide.zoomed {
+    overflow: auto;
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+  }
+  & .zoomed .lb-canvas {
+    width: 200%;
+    height: 200%;
+    cursor: zoom-out;
+  }
+  & .lb-nav {
+    position: absolute;
+    top: calc(50% - 23px);
+    width: 46px;
+    height: 46px;
+    z-index: 1;
+    border: 1px solid #fff4;
+    background: #140e14a6;
+  }
+  & .lb-nav:hover {
+    background: #24191c;
+  }
+  & .lb-prev {
+    left: max(14px, env(safe-area-inset-left));
+  }
+  & .lb-next {
+    right: max(14px, env(safe-area-inset-right));
+  }
+  & .lb-caption {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  & .lb-caption span {
+    padding-left: 10px;
+  }
+  & :is(.lb-title, .ss-caption) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #d5c8bf;
+  }
+  & .ss-topbar {
+    position: absolute;
+    inset: 0 0 auto;
+    background: linear-gradient(#000b, transparent);
+    padding-top: max(10px, env(safe-area-inset-top));
+  }
+  & .ss-controls {
+    position: absolute;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    background: #170f15df;
+    border: 1px solid #fff3;
+    padding: 6px;
+    border-radius: 50px;
+    max-width: 98%;
+    gap: 2px;
+  }
+  & .ss-controls,
+  & .ss-topbar {
+    transition: opacity 0.22s;
+  }
+  & .ss-controls-hidden :is(.ss-controls, .ss-topbar) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  & .ss-speed-btn {
+    font-size: 13px;
+    padding: 8px;
+  }
+  & .ss-speed-btn svg {
+    width: 16px;
+  }
+  & .ss-speed-menu {
+    position: fixed;
+    background: #231a20;
+    color: white;
+    border-radius: 16px;
+    padding: 8px;
+    visibility: hidden;
+    width: 164px;
+  }
+  & .ss-speed-menu.open {
+    visibility: visible;
+  }
+  & .ss-speed-menu button {
+    display: flex;
+    width: 100%;
+    padding: 10px;
+    font-size: 14px;
+    border-radius: 9px;
+  }
+  & .ss-speed-menu :is(button:hover, .active) {
+    background: #fff2;
+  }
+  & .ss-image {
+    transition: opacity 0.16s;
+  }
+  & .ss-fade-out {
+    opacity: 0;
+  }
+  & .loading svg {
+    animation: folio-spin 0.85s linear infinite;
+  }
+  & .lb-toast {
+    position: fixed;
+    bottom: 14%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 12px 20px;
+    color: white;
+    background: #25191df2;
+    border-radius: 25px;
+    pointer-events: none;
+    z-index: 300;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  & .lb-toast.visible {
+    opacity: 1;
+  }
+}
 
+/* Invitations, access and private selections */
+.pixora-root {
+  & :is(#pinOverlay, #preloader, .expired-gallery) {
+    min-height: 100dvh;
+    padding: 24px 14px;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 16px;
+    text-align: center;
+    background: radial-gradient(ellipse at 20% 0%, var(--paper), var(--wash));
+  }
+  & #preloader span {
+    font: 350 36px var(--serif);
+  }
+  & #preloader small {
+    color: var(--muted);
+  }
+  & :is(.pinBox, .pin-modal-box) {
+    position: relative;
+    width: min(440px, 100%);
+    padding: clamp(26px, 5vw, 48px);
+    margin: auto;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    color: var(--ink);
+    background: var(--paper);
+    box-shadow: 0 24px 72px #38182716;
+    animation: folio-rise 0.35s ease-out;
+    overflow-wrap: anywhere;
+  }
+  & .pinBox {
+    margin: 0;
+  }
+  & .gate-brand,
+  & .expired-gallery img {
+    width: 174px;
+    max-height: 64px;
+    object-fit: contain;
+    margin: auto;
+  }
+  & .gate-rule {
     display: flex;
     align-items: center;
     justify-content: center;
-
-    border-radius: 50%;
-
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255,255,255,.12),
-            rgba(255,255,255,.03)
-        );
-
-    border: 1px solid rgba(255,255,255,.10);
-
-    backdrop-filter: blur(26px);
-    -webkit-backdrop-filter: blur(26px);
-
-    box-shadow:
-        0 20px 50px rgba(0,0,0,.35),
-        inset 0 1px 1px rgba(255,255,255,.28);
-
-    animation: px-pulse 2s ease-in-out infinite;
-}
-
-.pixora-root .loader-glass img {
-    width: 236px;
-    z-index:2;
-    animation:
-        px-logoFloat 2s ease-in-out infinite,
-        px-logoFade 1.5s ease-in-out infinite alternate;
-}
-
-@keyframes px-logoFade {
-    from {
-        opacity: .75;
-    }
-    to {
-        opacity: 1;
-    }
-}
-
-@keyframes px-pulse {
-    0%,100%{
-        transform:scale(1);
-    }
-    50%{
-        transform:scale(1.04);
-    }
-}
-
-@keyframes px-logoFloat {
-    0%,100%{
-        transform:translateY(0);
-    }
-    50%{
-        transform:translateY(-6px);
-    }
-}
-
-
-.pixora-root .loader-ring{
-    position:absolute;
-    width:236px;
-    height:236px;
-    transform:rotate(180deg);
-}
-
-.pixora-root .track{
-    fill:none;
-    stroke:rgba(255,255,255,.08);
-    stroke-width:1;
-}
-
-.pixora-root .arc{
-    fill:none;
-    stroke:var(--secondary);
-    stroke-width:2;
-    stroke-linecap:round;
-
-    stroke-dasharray:163.4;
-}
-
-.pixora-root .arc-left{
-    animation:px-leftArc 1.5s ease forwards;
-}
-
-.pixora-root .arc-right{
-    animation:px-rightArc 1.5s ease forwards;
-}
-
-@keyframes px-leftArc{
-
-    from{
-        stroke-dashoffset:163.4;
-    }
-
-    to{
-        stroke-dashoffset:81.7;
-    }
-
-}
-
-@keyframes px-rightArc{
-
-    from{
-        stroke-dashoffset:-163.4;
-    }
-
-    to{
-        stroke-dashoffset:-81.7;
-    }
-
-}
-
-/* ===== cursor.css ===== */
-.pixora-root .cursor {
+    color: var(--accent);
+    gap: 14px;
+    margin: 25px auto;
+  }
+  & .pin-modal-overlay {
+    display: grid;
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 40px;
-    aspect-ratio: 1;
-    border: 1.5px solid var(--secondary);
-    border-radius: 50%;
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-    transition:
-        transform .08s linear,
-        width .2s ease,
-        height .2s ease,
-        border-color .2s ease,
-        opacity .2s ease;
-    will-change: transform;
-    z-index: 999999;
-    mix-blend-mode: normal;
-}
-
-.pixora-root .cursor-dot {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 8px;
-    aspect-ratio: 1;
-    background: var(--secondary);
-    border-radius: 50%;
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-    transition: transform .15s ease;
-    will-change: transform;
-    z-index: 1000000;
-}
-
-.pixora-root .cursor-dot.active {
-    transform: translate(-50%, -50%) scale(2.5);
-}
-
-.pixora-root .cursor.hover {
-    width: 56px;
-    height: 56px;
-}
-
-.pixora-root .cursor.hidden,
-.pixora-root .cursor-dot.hidden {
-    opacity: 0;
-}
- 
-
-@media (hover: none),
-(pointer: coarse) {
-
-    .pixora-root .cursor,
-    .pixora-root .cursor-dot {
-        display: none;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-
-    .pixora-root .cursor,
-    .pixora-root .cursor-dot {
-        transition: none;
-    }
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .pixora-root {
-        cursor: none;
-    }
-
-    .pixora-root input,
-    .pixora-root textarea,
-    .pixora-root [contenteditable="true"] {
-        cursor: text;
-    }
-}
-
-/* ── Additions made during the Next.js port ───────────────────────────── */
-
-/* body{} used to provide the wrapper's footprint + missing token */
-.pixora-root{
-    min-height:100vh;
-    --secondary-dark:#a88f5c; /* was referenced but never defined */
-}
-
-/* lucide-react renders <svg>, not <i>, so spin the svg directly */
-.pixora-root .lb-icon-btn.loading svg{
-    animation:px-lb-spin .8s linear infinite;
-}
-
-/* Project-wide favourites share the studio palette. */
-.pixora-root .favorites-link {
-    position: fixed;
-    z-index: 1000;
-    top: max(36px, env(safe-area-inset-top));
-    right: 28px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 18px;
-    min-height: 44px;
-    border-radius: 999px;
-    border: var(--border-strong);
-    background: var(--primary-darkest);
-    color: var(--secondary-light);
-    box-shadow: 0 4px 20px #18000a33;
-    text-decoration: none;
-    font-size: 15px;
-    transition: background .2s;
-}
-.pixora-root .favorites-link:hover { background: var(--primary); }
-.pixora-root .album-hero .play-btn { top: 90px; }
-.pixora-root .favorites-album { background: var(--primary-darker); }
-.pixora-root .favorites-album img { opacity: .65; }
-.pixora-root .favorites-emblem {
-    position: absolute;
-    top: 44%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 52px;
-    height: 52px;
-    color: var(--secondary-light);
-    fill: var(--primary);
-    stroke-width: 1.3;
-}
-.pixora-root .favorites-page { padding-top: 120px; }
-.pixora-root .favorites-heading,
-.pixora-root .favorites-page .gallery-toolbar {
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    margin: 20px 0;
-}
-.pixora-root .favorites-heading h1 {
-    font-size: clamp(36px, 5vw, 72px);
-    color: var(--secondary-light);
-    line-height: 1.2;
-}
-.pixora-root .favorites-heading p { color: var(--secondary); }
-.pixora-root .favorites-filters { display: flex; flex-wrap: wrap; gap: 8px; }
-.pixora-root .favorites-filters button {
-    min-height: 44px;
-    padding: 8px 18px;
-    border-radius: 999px;
-    border: var(--border-strong);
-    background: var(--primary-darker);
-    color: var(--secondary-light);
-    transition: background .2s, color .2s;
-}
-.pixora-root .favorites-filters button:hover { background: var(--primary); }
-.pixora-root .favorites-filters button[aria-pressed=true] {
-    background: var(--secondary-light);
-    color: var(--primary-darkest);
-}
-.pixora-root .favorites-empty {
-    padding: 64px 12px;
+    inset: 0;
+    z-index: 200;
+    padding: 16px;
+    overflow: auto;
     text-align: center;
-    color: var(--cream);
-}
-.pixora-root .favorites-empty a { display: inline-block; margin-top: 16px; color: var(--secondary); }
-@media (max-width: 768px) {
-    .pixora-root .favorites-link {
-        top: max(16px, env(safe-area-inset-top));
-        right: 14px;
-        font-size: 13px;
-        padding: 0 12px;
-    }
-    .pixora-root .hero-logo img { max-width: 40vw; height: auto; max-height: 84px; }
-    .pixora-root .album-hero .play-btn { top: 64px; }
-    .pixora-root .favorites-page { padding: 76px 14px 20px; }
-}
-.pixora-root .favorites-link :is(a,button) {display:inline-flex;align-items:center;gap:5px;color:inherit;text-decoration:none;padding:6px 3px;}
-.pixora-root .favorites-link :is(a,button):hover {color:white;}
-.pixora-root .hidden-label {position:absolute;top:8px;left:8px;padding:5px 9px;background:#330b22db;color:#fff;border-radius:16px;font-size:12px;pointer-events:none;}
-.pixora-root dialog.personal {margin:auto;max-height:85dvh;width:min(390px,94vw);overflow:auto;color:#fff6ea;background:#351020;}
-.pixora-root .personal::backdrop {background:#180610b3;}
-.pixora-root .personal :is(a,input,button:not(.pin-modal-close)) {display:block;width:100%;padding:12px;margin-top:10px;background:#ffffff12;color:inherit;border-radius:10px;overflow-wrap:anywhere;}
-.pixora-root .personal p {font-size:14px;margin:12px 0;overflow-wrap:anywhere;}
-.pixora-root .personal .pin-modal-btn {background:#a73357!important;}
-@media(max-width:768px){
- .pixora-root .favorites-link span{display:none;}
- .pixora-root .favorites-link {gap:4px;padding:0 6px;right:6px;font-size:12px;}
- .pixora-root .hero-logo {top:74px;}
-}
-.pixora-root .photo-actions {gap:clamp(2px, .5vw, 9px);padding-inline:4px;}
-.pixora-root .photo-actions button {min-width:0;aspect-ratio:1;height:auto;}
-.pixora-root .photo-actions button svg {max-width:80%;}
-.pixora-root .photo-actions:focus-within {opacity:1;transform:none;pointer-events:auto;}
-.pixora-root .pinBox {max-width:94vw;}
-@media(max-width:480px){
- .pixora-root .lb-date{display:none;}
- .pixora-root .gallery-toolbar.selecting .selection-toolbar{gap:5px;padding-inline:4px;}
- .pixora-root .gallery-toolbar.selecting .toolbar-btn{width:32px;height:32px;}
- .pixora-root .selection-count{font-size:11px;}
- .pixora-root #backBtn{padding:10px 14px;left:6px;}
+  }
+  & .pin-modal-overlay,
+  & .personal::backdrop {
+    background: #160b11b8;
+  }
+  & dialog.personal {
+    position: fixed;
+    inset: 0;
+    max-width: 92vw;
+    max-height: 88dvh;
+    overflow: auto;
+  }
+  & :is(.pinBox, .pin-modal-box) h2 {
+    font-size: clamp(30px, 4vw, 40px);
+  }
+  & :is(.pinBox, .pin-modal-box) p {
+    font-size: 14px;
+    color: var(--muted);
+    margin: 12px auto;
+  }
+  & :is(.pinBox, .pin-modal-box) input,
+  & .personal :is(a, button:not(.pin-modal-close)) {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    margin-top: 14px;
+    padding: 14px;
+    color: var(--ink);
+    background: white;
+    font-size: 16px;
+  }
+  & :is(.pinBox, .pin-modal-box) input[type="password"] {
+    text-align: center;
+    letter-spacing: 0.2em;
+    margin-top: 26px;
+  }
+  & :is(.pinBox, .pin-modal-box) input::placeholder {
+    letter-spacing: 0;
+    color: #877577;
+  }
+  & .pin-modal-close {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    width: 40px;
+    height: 40px;
+  }
+  & #pinBtn,
+  & .pin-modal-box button.pin-modal-btn,
+  & .expired-gallery a,
+  & .preview-switch {
+    background: var(--wine);
+    color: white;
+    border-radius: 12px;
+    margin-top: 12px;
+    padding: 14px 20px;
+    width: 100%;
+  }
+  & .expired-gallery a,
+  & .preview-switch {
+    width: fit-content;
+  }
+  & .preview-switch {
+    position: fixed;
+    z-index: 30;
+    bottom: 12px;
+    left: 12px;
+    font-size: 13px;
+  }
+  & :is(#pinError, .pin-modal-error, [role="alert"]) {
+    color: #a31031;
+  }
+  & p:empty {
+    display: none;
+  }
 }
 
-/* Native modal dialogs sit above the gallery cursor, including its dot. */
-@media (hover: hover) and (pointer: fine) {
-    .pixora-root:has(dialog.personal[open]) > :is(.cursor, .cursor-dot) {
-        display: none;
-    }
-
-    .pixora-root dialog.personal,
-    .pixora-root dialog.personal::backdrop {
-        cursor: default !important;
-    }
-
-    .pixora-root dialog.personal :is(button, a) {
-        cursor: pointer !important;
-    }
-
-    .pixora-root dialog.personal input {
-        cursor: text !important;
-    }
+@keyframes folio-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }
-.pixora-root .expired-gallery {min-height:100dvh;display:grid;justify-items:center;align-content:center;gap:22px;padding:32px;text-align:center;background:var(--primary-darkest);color:var(--cream);}
-.pixora-root .expired-gallery img {width:min(50vw,220px);}
-.pixora-root .expired-gallery h1 {font:clamp(32px,5vw,68px)/1.1 Georgia,serif;}
-.pixora-root .expired-gallery a,.pixora-root .preview-switch {border-radius:50px;background:var(--secondary-light);color:var(--primary-darkest);padding:12px 20px;}
-.pixora-root .preview-switch {position:fixed;bottom:12px;left:12px;z-index:1050;font-size:13px;}
-.pixora-root #sectionTabs {overflow-x:auto;max-width:100%;justify-content:safe center;}
-.pixora-root #sectionTabs button {flex-shrink:0;}
+@keyframes folio-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes folio-cover {
+  from {
+    transform: scale(1.025);
+  }
+}
+@keyframes folio-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 960px) {
+  .pixora-root #albums {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pixora-root #hero {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+  }
+  .pixora-root .favorites-link :is(a, button) {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 760px) {
+  .pixora-root {
+    --bar: calc(62px + env(safe-area-inset-top));
+    & .favorites-link {
+      gap: 0;
+      padding-inline: 10px;
+      font-size: 12px;
+    }
+    & .favorites-link span,
+    & .lb-date {
+      display: none;
+    }
+    & .favorites-link :is(a, button) {
+      padding-inline: 6px;
+      min-width: 38px;
+      gap: 4px;
+    }
+    & .gallery-brand {
+      flex: 1;
+      min-width: 0;
+      justify-content: flex-start;
+    }
+    & .gallery-brand img {
+      max-width: 100%;
+      width: 105px;
+    }
+    & #hero {
+      min-height: 70svh;
+      padding: 28px var(--edge);
+    }
+    & #hero.album-hero {
+      min-height: 46svh;
+    }
+    & #hero h1 {
+      font-size: clamp(39px, 10vw, 65px);
+    }
+    & .folio-label {
+      font-size: 10px;
+    }
+    & .section-header {
+      margin-bottom: 19px;
+    }
+    & .gallery-toolbar {
+      gap: 6px;
+      padding: 9px 0;
+    }
+    & .gallery-toolbar.selecting .selection-toolbar {
+      order: -2;
+      width: 100%;
+      justify-content: safe center;
+    }
+    & .gallery-toolbar.selecting #albumCount {
+      display: none;
+    }
+    & :is(#sectionTabs, .favorites-filters, .selection-toolbar) button {
+      padding-inline: 12px;
+      font-size: 13px;
+    }
+    & .selecting .selection-toolbar button {
+      padding: 0;
+      width: 36px;
+    }
+    & #albumCount {
+      font-size: 11px;
+      margin: 0 4px;
+    }
+    & .lb-topbar,
+    & .lb-caption {
+      padding: 2px 5px;
+      min-height: 48px;
+      gap: 4px;
+    }
+    & .lb-actions {
+      gap: 0;
+    }
+    & .lb-icon-btn {
+      width: clamp(38px, 12vw, 44px);
+    }
+    & .lb-nav {
+      top: auto;
+      bottom: 6px;
+      width: 40px;
+      height: 40px;
+    }
+    & .lb-prev {
+      left: 8px;
+    }
+    & .lb-next {
+      right: 8px;
+    }
+    & .ss-icon-btn {
+      width: 40px;
+    }
+    & .ss-speed-btn {
+      gap: 2px;
+    }
+    & .hidden-label {
+      font-size: 10px;
+      max-width: 80%;
+    }
+  }
+}
+@media (max-width: 540px) {
+  .pixora-root #albums,
+  .pixora-root #albums:has(> :nth-child(2):last-child) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+  .pixora-root .card-details {
+    padding-top: 12px;
+  }
+  .pixora-root .card-frame {
+    aspect-ratio: 1.48;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .pixora-root {
+    --bar: 48px;
+  }
+  .pixora-root #hero {
+    min-height: 88svh;
+  }
+  .pixora-root .lb-overlay {
+    display: block;
+  }
+  .pixora-root .lb-stage {
+    height: 100%;
+  }
+  .pixora-root .lb-topbar,
+  .pixora-root .lb-caption {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 3;
+    min-height: 40px;
+    background: linear-gradient(#000b, transparent);
+  }
+  .pixora-root .lb-caption {
+    bottom: 0;
+    background: linear-gradient(transparent, #000b);
+  }
+  .pixora-root .lb-nav {
+    bottom: auto;
+    top: calc(50% - 20px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.pixora-active {
+    scroll-behavior: auto;
+  }
+  .pixora-root * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.pixora-root .preview-error {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  background: #191419e0;
+  color: white;
+  padding: 8px 16px;
+  border-radius: 24px;
+  font-size: 13px;
+}
+.pixora-root .photo-action-btn svg {
+  max-width: 100%;
+}
+.pixora-root .photo-action-btn {
+  padding: 2px;
+}
+.pixora-root .open-photo:focus-visible {
+  outline-color: white;
+}
+.pixora-root .gate-brand[src*="/brand/"] {
+  filter: brightness(0.54);
+}
+@media (hover: none) {
+  .pixora-root .photo-actions {
+    display: none;
+  }
+}

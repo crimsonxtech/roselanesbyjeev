@@ -2,7 +2,6 @@
 
 import "./pixora.css";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import Cursor from "./Cursor";
 
 // Wraps every Pixora page. Everything the gallery renders (including the
 // lightbox, slideshow and modals) lives INSIDE this div, which is what the
@@ -46,13 +45,8 @@ export default function PixoraRoot({ children }: { children: React.ReactNode }) 
     return (
         <UIContext.Provider value={value}>
             <div className="pixora-root">
-                <Cursor />
                 {children}
-                {toastState && (
-                    <div className={`lb-toast ${toastState.visible ? "visible" : ""}`}>
-                        {toastState.text}
-                    </div>
-                )}
+                {toastState && <div className={`lb-toast ${toastState.visible ? "visible" : ""}`}>{toastState.text}</div>}
             </div>
         </UIContext.Provider>
     );

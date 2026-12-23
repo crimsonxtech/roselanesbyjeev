@@ -7,12 +7,12 @@ import { useBodyScrollLock, useFlash } from "./viewerHooks";
 import { formatDate } from "./lib/gallery";
 import type { Photo } from "./lib/types";
 
-const FADE_MS = 400; // must match the CSS transition on .ss-image
+const FADE_MS = 160; // Match the opacity transition on .ss-image.
 
 const SPEEDS = [
-    { value: 2, label: "Fast", text: "⚡ Fast" },
-    { value: 4, label: "Normal", text: "✓ Normal" },
-    { value: 7, label: "Slow", text: "🐢 Slow" },
+    { value: 2, label: "Fast", text: "Fast · 2s" },
+    { value: 4, label: "Normal", text: "Normal · 4s" },
+    { value: 7, label: "Slow", text: "Slow · 7s" },
 ];
 
 // Fisher–Yates shuffle (returns a new array).
@@ -61,7 +61,7 @@ export default function Slideshow({ photos, startIndex = 0, onClose }: Props) {
             if (!order.length) return;
             setCurrent((c) => (c + dir + order.length) % order.length);
         },
-        [order.length]
+        [order.length],
     );
 
     // Preload + decode the next image, fade the old one out, swap, fade in.
@@ -69,6 +69,8 @@ export default function Slideshow({ photos, startIndex = 0, onClose }: Props) {
         const photo = photos[order[current]];
         if (!photo) return;
 
+        const next = photos[order[(current + 1) % order.length]];
+        if (next) new Image().src = next.display;
         let cancelled = false;
         let timer: number | undefined;
 
@@ -174,10 +176,14 @@ export default function Slideshow({ photos, startIndex = 0, onClose }: Props) {
             <img className={`ss-image ${fadingOut ? "ss-fade-out" : ""}`} alt="" src={shown?.display} />
 
             <div className="ss-topbar">
-                <button className={`ss-icon-btn ss-back ${f("back")}`} aria-label="Back" onClick={(e) => {
+                <button
+                    className={`ss-icon-btn ss-back ${f("back")}`}
+                    aria-label="Back"
+                    onClick={(e) => {
                         e.stopPropagation();
                         onClose();
-                    }}>
+                    }}
+                >
                     <ArrowLeft />
                 </button>
                 <div className="ss-caption">{caption}</div>

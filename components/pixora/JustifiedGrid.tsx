@@ -1,16 +1,16 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import {useGallery} from "./GalleryProvider";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useGallery } from "./GalleryProvider";
 import PhotoActions from "./PhotoActions";
 import type { Photo } from "./lib/types";
 
-const ROW_GAP = 15;
+const ROW_GAP = 6;
 
 // Row height used for the last, incomplete row so one leftover photo isn't
 // stretched edge to edge.
-const targetRowHeight = (vw: number) => (vw < 600 ? 180 : vw < 1000 ? 240 : 320);
+const targetRowHeight = (vw: number) => (vw < 600 ? 170 : vw < 1000 ? 225 : 300);
 const maxPerRow = (vw: number) => (vw < 768 ? 2 : vw < 1024 ? 3 : 4);
 
 interface Item {
@@ -28,8 +28,7 @@ interface Props {
 
 // Justified (Google-Photos-style) rows: every full row is stretched so the
 // photos exactly fill the container width.
-export default function JustifiedGrid({ photos, selectionMode, selected, onPhotoClick }: Props) {
-    const {isHidden}=useGallery();
+function JustifiedGrid({ photos, selectionMode, selected, onPhotoClick }: Props) {
     const ref = useRef<HTMLDivElement>(null);
     const [size, setSize] = useState({ width: 0, viewport: 0 });
 
@@ -45,24 +44,16 @@ export default function JustifiedGrid({ photos, selectionMode, selected, onPhoto
 
         measure();
 
-        let timer: number | undefined;
-        const onResize = () => {
-            window.clearTimeout(timer);
-            timer = window.setTimeout(measure, 200);
-        };
-        window.addEventListener("resize", onResize);
-
-        return () => {
-            window.removeEventListener("resize", onResize);
-            window.clearTimeout(timer);
-        };
+        const observer = new ResizeObserver(measure);
+        observer.observe(el);
+        return () => observer.disconnect();
     }, []);
 
     const rows = useMemo(() => {
         if (!size.width) return [];
 
         const max = maxPerRow(size.viewport);
-        const out: { items: Item[]; height: number; fill: boolean }[] = [];
+        const out: { items: Item[]; height: number }[] = [];
         let row: Item[] = [];
         let aspectSum = 0;
 
@@ -70,8 +61,7 @@ export default function JustifiedGrid({ photos, selectionMode, selected, onPhoto
             const gaps = (row.length - 1) * ROW_GAP;
             out.push({
                 items: row,
-                fill,
-                height: fill ? (size.width - gaps) / aspectSum : targetRowHeight(size.viewport),
+                height: Math.min((size.width - gaps) / aspectSum, fill ? Infinity : targetRowHeight(size.viewport)),
             });
             row = [];
             aspectSum = 0;
@@ -81,7 +71,7 @@ export default function JustifiedGrid({ photos, selectionMode, selected, onPhoto
             const aspect = (photo.width || 1600) / (photo.height || 1067);
             row.push({ photo, index, aspect });
             aspectSum += aspect;
-            if (row.length >= max) flush(true);
+            if (row.length >= max || aspectSum * targetRowHeight(size.viewport) >= size.width) flush(true);
         });
 
         if (row.length) flush(false);
@@ -93,39 +83,73 @@ export default function JustifiedGrid({ photos, selectionMode, selected, onPhoto
             {!photos.length && <h2>No Photos</h2>}
 
             {rows.map((row, r) => (
-                <div className="row" key={r}>
-                    {row.items.map(({ photo, index, aspect }) => {
-                        const isSelected = selected.has(index);
-                        return (
-                            <div
-                                key={index}
-                                className={`photo ${isSelected ? "selected" : ""}`}
-                                style={{
-                                    width: `${row.height * aspect}px`,
-                                    flex: row.fill ? undefined : "0 0 auto",
-                                }}
-                                onClick={() => onPhotoClick(index)}
-                            >
-                                <img
-                                    loading="lazy"
-                                    decoding="async"
-                                    src={photo.thumb}
-                                    alt=""
-                                    style={{ width: "100%", height: `${row.height}px`, objectFit: "cover" }}
-                                />
-                                {isHidden(photo)&&<span className="hidden-label">Hidden from guests</span>}<PhotoActions photo={photo} />
-                                <input
-                                    type="checkbox"
-                                    className="photo-select-box"
-                                    checked={isSelected}
-                                    readOnly
-                                    tabIndex={-1}
-                                />
-                            </div>
-                        );
-                    })}
+                <div className="row" key={r} style={{ height: row.height, gap: ROW_GAP }}>
+                    {row.items.map(({ photo, index, aspect }) => (
+                        <Thumbnail
+                            key={index}
+                            photo={photo}
+                            index={index}
+                            width={row.height * aspect}
+                            selectionMode={selectionMode}
+                            isSelected={selected.has(index)}
+                            onPhotoClick={onPhotoClick}
+                        />
+                    ))}
                 </div>
             ))}
         </div>
     );
 }
+
+// Hovering a photo should never re-render the rest of a large album.
+function Thumbnail({
+    photo,
+    index,
+    width,
+    selectionMode,
+    isSelected,
+    onPhotoClick,
+}: {
+    photo: Photo;
+    index: number;
+    width: number;
+    selectionMode: boolean;
+    isSelected: boolean;
+    onPhotoClick: (index: number) => void;
+}) {
+    const { isHidden, isFavorite } = useGallery();
+    const [active, setActive] = useState(false);
+    return (
+        <div
+            className={`photo ${isSelected ? "selected" : ""}`}
+            style={{ width }}
+            onMouseEnter={() => setActive(true)}
+            onMouseLeave={(e) => {
+                if (!e.currentTarget.contains(document.activeElement)) setActive(false);
+            }}
+            onFocus={() => setActive(true)}
+            onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) setActive(false);
+            }}
+        >
+            <button
+                className="open-photo"
+                onClick={() => onPhotoClick(index)}
+                aria-pressed={selectionMode ? isSelected : undefined}
+                aria-label={`${selectionMode ? "Select" : "Open"} photo ${index + 1}`}
+            >
+                <img loading="lazy" decoding="async" src={photo.thumb || photo.display} alt={photo.name || ""} />
+                {isHidden(photo) && <span className="hidden-label">Hidden from guests</span>}
+                {isFavorite(photo) && (
+                    <span className="saved-mark" aria-label="Favourite">
+                        ♥
+                    </span>
+                )}
+                {selectionMode && <span className="check-photo">{isSelected && "✓"}</span>}
+            </button>
+            {!selectionMode && active && <PhotoActions photo={photo} />}
+        </div>
+    );
+}
+
+export default memo(JustifiedGrid);

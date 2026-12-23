@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { useState } from "react";
-import { LogOut, EyeOff, Heart, FolderHeart, Info } from "lucide-react";
+import { ArrowLeft, LogOut, EyeOff, Heart, FolderHeart, Info } from "lucide-react";
 import { usePetal } from "@/components/studio-context";
 import { useGallery } from "./GalleryProvider";
 import { getAllPhotos, photoKey } from "./lib/gallery";
@@ -11,10 +11,24 @@ export default function FavoritesLink({ home, from }: { home?: boolean; from?: s
     const [info, setInfo] = useState(false);
     const filter: Record<string, string> = from ? { from } : {};
     const date = (value: string) => new Date(value).toLocaleString();
-    if (legacy && !home) return null;
+
     return (
         <>
             <nav className="favorites-link" aria-label="Gallery selections">
+                {home ? (
+                    <Link className="gallery-brand" href="/">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src={petal ? "/petalstories/logo-pink.svg" : "/brand/logo.svg"}
+                            alt={petal ? "Petal Stories" : "Roselanes by Jeev"}
+                        />
+                    </Link>
+                ) : (
+                    <Link id="backBtn" href={path()} aria-label="Back to gallery">
+                        <ArrowLeft size={19} />
+                        <span>Gallery</span>
+                    </Link>
+                )}
                 {couple && (
                     <>
                         <Link href={path("favorites", filter)} aria-label="Favourites">
@@ -29,7 +43,7 @@ export default function FavoritesLink({ home, from }: { home?: boolean; from?: s
                 )}
                 {!legacy && (
                     <button onClick={() => choose([])} aria-label="My albums">
-                        <FolderHeart size={18} /> My albums
+                        <FolderHeart size={18} /> <span>My albums</span>
                     </button>
                 )}
                 {home && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff, FolderPlus } from "lucide-react";
+import { Download, Share2, Heart, Eye, EyeOff, FolderPlus } from "lucide-react";
 import { useGallery } from "./GalleryProvider";
 import { usePixoraUI } from "./PixoraRoot";
 import { downloadOriginal, shareLink } from "./lib/gallery";
@@ -39,7 +39,7 @@ export default function PhotoActions({ photo }: { photo: Photo }) {
                             toggleFavorite(photo);
                         }}
                     >
-                        {fav ? "♥" : "♡"}
+                        <Heart size={17} fill={fav ? "currentColor" : "none"} />
                     </button>
                 </>
             )}
@@ -53,7 +53,7 @@ export default function PhotoActions({ photo }: { photo: Photo }) {
                     if (result === "copied") toast("Link copied");
                 }}
             >
-                ⤴
+                <Share2 size={17} />
             </button>
 
             {!legacy && (
@@ -66,7 +66,7 @@ export default function PhotoActions({ photo }: { photo: Photo }) {
                         downloadOriginal(photo);
                     }}
                 >
-                    ⬇
+                    <Download size={17} />
                 </button>
             )}
         </div>

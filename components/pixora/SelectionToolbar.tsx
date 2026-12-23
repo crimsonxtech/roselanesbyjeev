@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { FolderPlus, Eye, EyeOff, FolderMinus, Download, Heart, LoaderCircle, X } from "lucide-react";
+import { CheckCheck, FolderPlus, Eye, EyeOff, FolderMinus, Download, Heart, LoaderCircle, X } from "lucide-react";
 
 interface Props {
     couple: boolean;
@@ -62,7 +62,7 @@ export default function SelectionToolbar({
         <div className="selection-toolbar" ref={ref}>
             {!selectionMode ? (
                 <button className="select-toggle-btn" onClick={onStart}>
-                    Select
+                    <CheckCheck size={17} /> Select
                 </button>
             ) : (
                 <>

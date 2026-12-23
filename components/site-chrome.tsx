@@ -7,7 +7,7 @@ import { DisableInteractions } from "@/components/disable-interactions";
 /** Website-only behaviour (custom cursor, right-click/copy blocking). Off for the admin screens. */
 export function SiteChrome() {
   const pathname = usePathname();
-  if (pathname === "/admin" || pathname?.startsWith("/dashboard") || pathname?.startsWith("/login")) return null;
+  if (pathname !== "/") return null;
 
   return (
     <>

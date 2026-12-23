@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUp } from "lucide-react";
 import { useEffect, useState } from "react";
 
 // Floating "back to top" button, fades in after scrolling past `threshold`.
@@ -17,9 +18,9 @@ export default function ScrollTopButton({ threshold = 480 }: { threshold?: numbe
         <button
             className={`scroll-top-btn ${visible ? "visible" : ""}`}
             aria-label="Scroll to top"
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            onClick={() => window.scrollTo({ top: 0, behavior: "auto" })}
         >
-            ↑
+            <ArrowUp size={19} />
         </button>
     );
 }

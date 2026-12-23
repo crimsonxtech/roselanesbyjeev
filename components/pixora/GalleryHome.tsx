@@ -1,9 +1,9 @@
 "use client";
-import { usePetal } from "@/components/studio-context";
+import GalleryCover from "./GalleryCover";
+import { ArrowUpRight } from "lucide-react";
 
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 import { useGallery } from "./GalleryProvider";
 import AlbumView from "./AlbumView";
@@ -19,77 +19,48 @@ export default function GalleryHome() {
 }
 
 function AlbumList() {
-    const petal = usePetal();
-    const { gallery, path } = useGallery();
-    const router = useRouter();
+    const { gallery, path, legacy } = useGallery();
 
     const albums = gallery.albums ?? [];
-
-    const openAlbum = (id: string) => router.push(path(id));
 
     return (
         <>
             <FavoritesLink home />
-            <div className="hero-wrapper">
-                <header id="hero">
-                    <div id="heroBg" className="hero-bg" style={{ backgroundImage: `url(${gallery.coverImage})` }} />
-                    <div className="overlay" />
-
-                    <Link href="/" className="hero-logo" aria-label={petal ? "Petal Stories" : "Rose Lanes by Jeev"}>
-                        <img
-                            src={petal ? "/petalstories/logo.svg" : "/pixora/assets/logo.png"}
-                            alt={petal ? "Petal Stories" : "Rose Lanes by Jeev"}
-                        />
-                    </Link>
-
-                    <div className="hero-content">
-                        <div className="hero-bottom">
-                            <h1 id="coupleName">{gallery.coupleNames || gallery.projectName}</h1>
-
-                            <button
-                                id="viewGalleryBtn"
-                                className="hero-btn"
-                                onClick={() =>
-                                    document
-                                        .getElementById("albumsSection")
-                                        ?.scrollIntoView({ behavior: "smooth", block: "start" })
-                                }
-                            >
-                                View Gallery
-                            </button>
-                        </div>
-                    </div>
-                </header>
-            </div>
-
-            <main>
-                <section id="albumsSection">
-                    <div className="section-header">
-                        <h2>Albums</h2>
-                        <span id="albumsCount">{albums.length} Albums</span>
-                    </div>
-
-                    <div id="albums" className="card-row">
-                        {albums.map((album) => (
-                            <div
-                                key={album.id}
-                                className="album-card"
-                                role="link"
-                                tabIndex={0}
-                                onClick={() => openAlbum(album.id)}
-                                onKeyDown={(e) => e.key === "Enter" && openAlbum(album.id)}
-                            >
-                                {(album.thumbnail || album.coverImage) && (
-                                    <img loading="lazy" src={album.thumbnail || album.coverImage || ""} alt="" />
-                                )}
-                                <div className="album-card-fade" />
-                                <div className="album-card-name">{album.name}</div>
-                            </div>
-                        ))}
-                    </div>
-                </section>
+            <GalleryCover
+                title={gallery.coupleNames || gallery.projectName}
+                image={gallery.coverImage || albums[0]?.coverImage}
+                count={legacy ? "Photo collection" : "Private collection"}
+                onView={() => document.getElementById("albumsSection")?.scrollIntoView()}
+            />
+            <main id="albumsSection">
+                <div className="section-header">
+                    <h2>Albums</h2>
+                    <span>{String(albums.length).padStart(2, "0")}</span>
+                </div>
+                <div id="albums">
+                    {albums.map((album, i) => {
+                        const image = album.coverImage || album.thumbnail || album.sections[0]?.photos[0]?.thumb;
+                        const count = album.photoCount ?? album.sections.reduce((n, s) => n + s.photos.length, 0);
+                        return (
+                            <Link key={album.id} href={path(album.id)} className="album-card" prefetch={false}>
+                                <div className="card-frame">
+                                    {image && <img loading="lazy" src={image} alt="" />}
+                                    <span>{String(i + 1).padStart(2, "0")}</span>
+                                </div>
+                                <div className="card-details">
+                                    <div>
+                                        <h3>{album.name}</h3>
+                                        <p>
+                                            {count.toLocaleString()} {count === 1 ? "photo" : "photos"}
+                                        </p>
+                                    </div>
+                                    <ArrowUpRight />
+                                </div>
+                            </Link>
+                        );
+                    })}
+                </div>
             </main>
-
             <ScrollTopButton />
         </>
     );

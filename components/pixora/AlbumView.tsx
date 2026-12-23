@@ -1,23 +1,22 @@
 "use client";
 
-import { usePetal } from "@/components/studio-context";
+import GalleryCover from "./GalleryCover";
+import { Play } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { ordered } from "@/lib/gallery-library";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGallery } from "./GalleryProvider";
 import FavoritesLink from "./FavoritesLink";
 import JustifiedGrid from "./JustifiedGrid";
 import PhotoViewer, { useViewer } from "./PhotoViewer";
 import ScrollTopButton from "./ScrollTopButton";
 import SelectionToolbar from "./SelectionToolbar";
-import { useContentProtection } from "./useContentProtection";
 import { downloadOriginal, downloadZip, photoKey } from "./lib/gallery";
 
 // Album page (/{client}/{albumId}) — also serves /{client}/favorites.
 // Must be rendered inside <PixoraRoot> and <GalleryProvider>.
 export default function AlbumView({ albumId, projectHome = false }: { albumId: string; projectHome?: boolean }) {
-    const petal = usePetal();
     const {
         path,
         gallery,
@@ -33,8 +32,6 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
         ensureAuthorized,
     } = useGallery();
     const viewer = useViewer();
-
-    useContentProtection();
 
     const isFavoritesView = albumId === "favorites";
     const album = isFavoritesView ? undefined : (gallery.albums ?? []).find((a) => a.id === albumId);
@@ -80,7 +77,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
         () => (isFavoritesView ? currentPhotos : (sections[0]?.photos ?? [])),
         [isFavoritesView, currentPhotos, sections],
     );
-    const count = isFavoritesView ? currentPhotos.length : (album?.photoCount ?? allAlbumPhotos.length);
+    const count = isFavoritesView || sectionIndex > 0 ? currentPhotos.length : (album?.photoCount ?? allAlbumPhotos.length);
     const countLabel = `${count} ${count === 1 ? "Photo" : "Photos"}`;
 
     // Bulk-select state
@@ -122,8 +119,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
         return () => document.removeEventListener("keydown", onKey);
     }, [selectionMode, viewer.view.kind]);
 
-    const scrollToPhotos = () =>
-        document.getElementById("photosHeading")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const scrollToPhotos = () => document.getElementById("photosHeading")?.scrollIntoView({ block: "start" });
 
     // Switching tabs: swap the grid first, THEN scroll, so the page has
     // already settled to its final height (avoids a mid-scroll jump on mobile).
@@ -142,17 +138,21 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
         setSectionIndex(i);
     };
 
-    const onPhotoClick = (index: number) => {
-        if (!selectionMode) return viewer.openLightbox(currentPhotos, index);
+    const { openLightbox } = viewer;
+    const onPhotoClick = useCallback(
+        (index: number) => {
+            if (!selectionMode) return openLightbox(currentPhotos, index);
 
-        setSelected((prev) => {
-            const next = new Set(prev);
-            const key = photoKey(currentPhotos[index]);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
-            return next;
-        });
-    };
+            setSelected((prev) => {
+                const next = new Set(prev);
+                const key = photoKey(currentPhotos[index]);
+                if (next.has(key)) next.delete(key);
+                else next.add(key);
+                return next;
+            });
+        },
+        [selectionMode, currentPhotos, openLightbox],
+    );
 
     const removing = isFavoritesView && !collection;
     const favoriteSelection = () => {
@@ -194,55 +194,15 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                 home={projectHome}
                 from={projectHome ? undefined : isFavoritesView ? (source ?? undefined) : albumId}
             />
-            {!projectHome && (
-                <Link id="backBtn" href={path()}>
-                    ←
-                </Link>
-            )}
-
             {!isFavoritesView && (
-                <div className="hero-wrapper">
-                    <header id="hero" className="album-hero">
-                        <div
-                            id="heroBg"
-                            className="hero-bg"
-                            style={coverImage ? { backgroundImage: `url("${coverImage}")` } : undefined}
-                        />
-                        <div className="overlay" />
-                        {projectHome && (
-                            <Link href="/" className="hero-logo">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                    src={petal ? "/petalstories/logo.svg" : "/pixora/assets/logo.png"}
-                                    alt={petal ? "Petal Stories" : "Roselanes by Jeev"}
-                                />
-                            </Link>
-                        )}
-
-                        <div className="hero-content">
-                            {/* Top-right slideshow button */}
-                            <button
-                                id="playBtn"
-                                className="play-btn"
-                                aria-label="Play slideshow"
-                                onClick={() => allAlbumPhotos.length && viewer.openSlideshow(allAlbumPhotos)}
-                            >
-                                ▶
-                            </button>
-
-                            {/* Bottom content */}
-                            <div className="hero-bottom">
-                                <h1 id="albumTitle">
-                                    {projectHome ? gallery.coupleNames || gallery.projectName : albumName}
-                                </h1>
-
-                                <button id="viewPhotosBtn" className="hero-btn" onClick={scrollToPhotos}>
-                                    View Photos
-                                </button>
-                            </div>
-                        </div>
-                    </header>
-                </div>
+                <GalleryCover
+                    title={projectHome ? gallery.coupleNames || gallery.projectName : albumName}
+                    count={projectHome ? countLabel : gallery.coupleNames || gallery.projectName}
+                    image={coverImage || album?.thumbnail || allAlbumPhotos[0]?.display}
+                    album={!projectHome}
+                    onPlay={() => allAlbumPhotos.length && viewer.openSlideshow(allAlbumPhotos)}
+                    onView={scrollToPhotos}
+                />
             )}
 
             <div className={`gallery-container${isFavoritesView ? " favorites-page" : ""}`} id="photosHeading">
@@ -255,7 +215,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                             </div>
                             {!!currentPhotos.length && (
                                 <button className="select-toggle-btn" onClick={() => viewer.openSlideshow(currentPhotos)}>
-                                    ▶ Slideshow
+                                    <Play size={15} /> Slideshow
                                 </button>
                             )}
                         </div>

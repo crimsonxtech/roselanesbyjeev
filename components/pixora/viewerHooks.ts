@@ -1,14 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 // Locks page scroll while an overlay (lightbox / slideshow) is open.
 export function useBodyScrollLock() {
-    useEffect(() => {
-        const previous = document.body.style.overflow;
-        document.body.style.overflow = "hidden";
+    useLayoutEffect(() => {
+        const html = document.documentElement;
+        html.classList.add("gallery-viewing");
+        const siblings = document.querySelectorAll<HTMLElement>(
+            ".pixora-root > :is(nav, header, .gallery-container, .scroll-top-btn, .preview-switch)"
+        );
+        siblings.forEach(el => { el.inert = true; });
         return () => {
-            document.body.style.overflow = previous;
+            html.classList.remove("gallery-viewing");
+            siblings.forEach(el => { el.inert = false; });
         };
     }, []);
 }

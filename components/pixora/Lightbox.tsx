@@ -1,8 +1,8 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
-import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, Heart, LoaderCircle, Play, Share2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { X, ZoomIn, ZoomOut, ChevronLeft, ChevronRight, Download, Heart, LoaderCircle, Play, Share2 } from "lucide-react";
 import { Eye, EyeOff, FolderPlus } from "lucide-react";
 import { useGallery } from "./GalleryProvider";
 import { usePixoraUI } from "./PixoraRoot";
@@ -24,7 +24,19 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
     const { toast } = usePixoraUI();
     const { flashing, flash } = useFlash();
 
-    const [index, setIndex] = useState(startIndex);
+    // Keep adjacent display images mounted and decoded across circular navigation.
+    const [position, move] = useState(startIndex);
+    const wrap = (n: number) => ((n % photos.length) + photos.length) % photos.length;
+    const index = wrap(position);
+    const touch = useRef<{ x: number; y: number } | null>(null);
+    const close = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        const previous = document.activeElement;
+        close.current?.focus({ preventScroll: true });
+        return () => {
+            if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+        };
+    }, []);
     const [zoomed, setZoomed] = useState(false);
     const [downloading, setDownloading] = useState(false);
 
@@ -35,7 +47,7 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
 
     const step = useCallback(
         (dir: number) => {
-            setIndex((i) => (i + dir + photos.length) % photos.length);
+            move((i) => i + dir);
             setZoomed(false);
         },
         [photos.length],
@@ -43,6 +55,7 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
+            if (document.querySelector(".pin-modal-overlay, dialog[open]")) return;
             if (e.key === "Escape") {
                 if (zoomed) setZoomed(false);
                 else onClose();
@@ -82,6 +95,9 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
     return (
         <div
             className="lb-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Photo viewer"
             onClick={(e) => {
                 const target = e.target as HTMLElement;
                 if (e.target === e.currentTarget || target.classList.contains("lb-stage")) onClose();
@@ -89,10 +105,10 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
         >
             <div className="lb-topbar">
                 <div className="lb-left">
-                    <button className="lb-icon-btn lb-back" aria-label="Back (Esc)" onClick={onClose}>
-                        <ArrowLeft />
+                    <button ref={close} className="lb-icon-btn lb-back" aria-label="Back (Esc)" onClick={onClose}>
+                        <X />
                     </button>
-                    <div className="lb-date">{photo.date ? formatDate(photo.date) : ""}</div>
+                    <div className="lb-date">{formatDate(photo.date)}</div>
                 </div>
 
                 <div className="lb-actions">
@@ -148,14 +164,30 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
                     </button>
                 )}
 
-                <div className="lb-frame">
-                    <img
-                        className={`lb-image ${zoomed ? "zoomed" : ""}`}
-                        src={photo.display}
-                        alt={photo.name || ""}
-                        style={{ transformOrigin: "center" }}
-                        onClick={() => setZoomed((z) => !z)}
-                    />
+                <div
+                    className="lb-frame"
+                    onTouchStart={(e) => {
+                        const point = e.touches[0];
+                        touch.current = !zoomed && e.touches.length === 1 ? { x: point.clientX, y: point.clientY } : null;
+                    }}
+                    onTouchEnd={(e) => {
+                        const start = touch.current;
+                        touch.current = null;
+                        if (!start || !showNav || (window.visualViewport?.scale ?? 1) > 1) return;
+                        const dx = e.changedTouches[0].clientX - start.x;
+                        const dy = e.changedTouches[0].clientY - start.y;
+                        if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.4) step(dx < 0 ? 1 : -1);
+                    }}
+                >
+                    {(showNav ? [-1, 0, 1] : [0]).map((offset) => (
+                        <Slide
+                            key={position + offset}
+                            photo={photos[wrap(position + offset)]}
+                            offset={offset}
+                            zoomed={!offset && zoomed}
+                            toggle={() => setZoomed((z) => !z)}
+                        />
+                    ))}
                 </div>
 
                 {showNav && (
@@ -166,7 +198,50 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
             </div>
 
             <div className="lb-caption">
-                <p className="lb-title">{photo.name || photo.id || ""}</p>
+                <span aria-live="polite">
+                    {index + 1} / {photos.length}
+                </span>
+                <p className="lb-title">{photo.name || photo.originalFilename || photo.id}</p>
+                <button
+                    className="lb-icon-btn"
+                    aria-label={zoomed ? "Fit photo" : "Zoom in"}
+                    onClick={() => setZoomed((z) => !z)}
+                >
+                    {zoomed ? <ZoomOut /> : <ZoomIn />}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+function Slide({ photo, offset, zoomed, toggle }: { photo: Photo; offset: number; zoomed: boolean; toggle: () => void }) {
+    const [loaded, setLoaded] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const frame = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const el = frame.current;
+        if (el && zoomed) el.scrollTo(el.clientWidth / 2, el.clientHeight / 2);
+    }, [zoomed]);
+    return (
+        <div
+            ref={frame}
+            className={zoomed ? "lb-slide zoomed" : "lb-slide"}
+            aria-hidden={offset !== 0}
+            style={{ transform: `translate3d(${offset * 100}%,0,0)` }}
+        >
+            <div className="lb-canvas" onClick={toggle}>
+                {!loaded && photo.thumb && <img className="lb-preview" alt="" src={photo.thumb} />}
+                {failed && !offset && <span className="preview-error">Full preview unavailable</span>}
+                <img
+                    className="lb-image"
+                    alt={photo.name || "Gallery photo"}
+                    src={photo.display || photo.thumb}
+                    fetchPriority={offset ? "low" : "high"}
+                    decoding="async"
+                    style={{ opacity: loaded ? 1 : 0 }}
+                    onLoad={() => setLoaded(true)}
+                    onError={() => setFailed(true)}
+                />
             </div>
         </div>
     );
