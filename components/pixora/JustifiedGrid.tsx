@@ -30,6 +30,9 @@ interface Props {
 // Justified (Google-Photos-style) rows: every full row is stretched so the
 // photos exactly fill the container width.
 function JustifiedGrid({ photos, selectionMode, selected, onPhotoClick }: Props) {
+    const {gallery:{design}}=useGallery();
+    const gap=design?.gap??ROW_GAP;
+    const grid=design?.grid??"Justified";
     const ref = useRef<HTMLDivElement>(null);
     const [size, setSize] = useState({ width: 0, viewport: 0 });
 
@@ -53,38 +56,39 @@ function JustifiedGrid({ photos, selectionMode, selected, onPhotoClick }: Props)
     const rows = useMemo(() => {
         if (!size.width) return [];
 
-        const max = maxPerRow(size.viewport);
+        const max = grid==="Story"?1:maxPerRow(size.viewport);
+        const ratio = {Justified:0,Portrait:0.8,Square:1,Landscape:1.5,Story:0}[grid];
         const out: { items: Item[]; height: number }[] = [];
         let row: Item[] = [];
         let aspectSum = 0;
 
         const flush = (fill: boolean) => {
-            const gaps = (row.length - 1) * ROW_GAP;
+            const gaps = (row.length - 1) * gap;
             out.push({
                 items: row,
-                height: Math.min((size.width - gaps) / aspectSum, fill ? Infinity : targetRowHeight(size.viewport)),
+                height: ratio ? (size.width-(max-1)*gap)/max/ratio : Math.min((size.width - gaps) / aspectSum, fill ? Infinity : targetRowHeight(size.viewport)),
             });
             row = [];
             aspectSum = 0;
         };
 
         photos.forEach((photo, index) => {
-            const aspect = (photo.width || 1600) / (photo.height || 1067);
+            const aspect = ratio || (photo.width || 1600) / (photo.height || 1067);
             row.push({ photo, index, aspect });
             aspectSum += aspect;
-            if (row.length >= max || aspectSum * targetRowHeight(size.viewport) >= size.width) flush(true);
+            if (row.length >= max || (!ratio && aspectSum * targetRowHeight(size.viewport) >= size.width)) flush(true);
         });
 
         if (row.length) flush(false);
         return out;
-    }, [photos, size]);
+    }, [photos, size, grid, gap]);
 
     return (
-        <div id="photoGrid" ref={ref} className={selectionMode ? "selecting" : ""}>
+        <div id="photoGrid" style={{gap}} ref={ref} className={selectionMode ? "selecting" : ""}>
             {!photos.length && <h2>No Photos</h2>}
 
             {rows.map((row, r) => (
-                <div className="row" key={r} style={{ height: row.height, gap: ROW_GAP }}>
+                <div className="row" key={r} style={{ height: row.height, gap }}>
                     {row.items.map(({ photo, index, aspect }) => (
                         <Thumbnail
                             key={index}

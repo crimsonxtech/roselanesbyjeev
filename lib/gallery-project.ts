@@ -58,7 +58,18 @@ export type GalleryListItem = {
   interrupted?: string[];
 };
 
+export type RecoveryEntry = {
+  id: string;
+  slug: string;
+  title: string;
+  label: string;
+  kind: "Gallery" | "Album" | "Tab" | "Photos" | "Personal album";
+  expiresAt: number;
+};
+
 export type GalleryEdit = {
+  undo?: RecoveryEntry;
+  design?: import("./gallery-design").GalleryDesign;
   sortBy?: import("./gallery-library").GallerySort;
   highlightsSort?: import("./gallery-library").GallerySort;
     layout?: "direct" | "albums";
@@ -76,6 +87,7 @@ export type GalleryEdit = {
 };
 
 export type GalleryOperation =
+  | {action:"design"; design: import("./gallery-design").GalleryDesign | null}
   | {action:"tab-photos"; album:string; section:number; indices:number[]; mode:"detach"|"delete"; deleteTab:boolean}
   | { action:"link"; link:string }
   | { action:"layout"; layout:"direct"|"albums"; name?:string }

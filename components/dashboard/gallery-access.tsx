@@ -7,6 +7,8 @@ import { getAllPhotos } from "@/components/pixora/lib/gallery";
 import { DownloadPhotos } from "./gallery-download";
 import type { Photo, Selections } from "@/components/pixora/lib/types";
 import type { GalleryEdit } from "@/lib/gallery-project";
+import {deleted} from "./gallery-recovery";
+import type {RecoveryEntry} from "@/lib/gallery-project";
 import { PhotoPreview, previewSource } from "./photo-preview";
 import {
   galleryEndpoint,
@@ -144,7 +146,8 @@ export default function GalleryAccess({
     wait(true);
     notify("");
     try {
-      await request(path, "POST", body);
+      const result=await request<{undo?:RecoveryEntry}>(path, "POST", body);
+      deleted(result.undo);
       set(await request<Info>(path));
       notify("Changes saved.");
     } catch (e) {
@@ -361,7 +364,7 @@ export default function GalleryAccess({
                     disabled={busy}
                     className={galleryControl}
                     onClick={() => {
-                      if (confirm("Delete " + a.name + " by " + a.email + "? Original photos will be kept."))
+                      if (confirm("Delete " + a.name + " by " + a.email + "? Original photos will be kept. You can undo this for 5 minutes."))
                         void change({ action: "delete-selection", album: a.id });
                     }}
                   >

@@ -478,7 +478,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
   const removing = album && removal?.revision === gallery.revision ? album.sections[removal.section] : undefined;
   async function finishRemoval(mode:"detach"|"delete") {
     if(!album || !removal || !removing || busy)return;
-    if(mode==="delete" && !confirm("Permanently delete "+removal.indices.length+" photo(s) from "+album.name+" and all its tabs? Files used in other albums will be kept. This cannot be undone."))return;
+    if(mode==="delete" && !confirm("Delete "+removal.indices.length+" photo(s) from "+album.name+" and all its tabs? Files used in other albums will be kept. You can undo this for 5 minutes."))return;
     const ok=await save({action:"tab-photos",album:album.id,section:removal.section,indices:removal.indices,mode,deleteTab:removal.whole});
     askRemoval(undefined);
     if(ok && removal.whole)switchTo(album.id);
@@ -498,7 +498,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     if (
       mode === "remove" &&
       !confirm(
-        `Remove ${entries.length} photo(s) from ${tab !== undefined ? "this tab" : album ? "this album" : "the whole gallery"}? Files with no remaining references will be deleted.`,
+        `Remove ${entries.length} photo(s) from ${tab !== undefined ? "this tab" : album ? "this album" : "the whole gallery"}? You can restore these photos for 5 minutes before unshared files are deleted.`,
       )
     )
       return;
@@ -630,7 +630,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
               edit={(name) => save({ action: "rename-album", name, album: a.id })}
               remove={async () => {
                 if (
-                  confirm("Delete " + a.name + " and its unshared photos?") &&
+                  confirm("Delete " + a.name + " and its unshared photos? You can restore this album for 5 minutes.") &&
                   (await save({ action: "delete-album", album: a.id }))
                 )
                   switchTo();
@@ -779,7 +779,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
           <h3 id="tab-removal-title">{removal.whole ? "Delete tab" : "Remove photos from"} “{removing.name}”?</h3>
           {removal.indices.length > 0 && <p>
             {removal.indices.length} selected. {removal.whole ? "The tab will be deleted either way. " : ""}
-            Keep the photos in All or permanently delete them from this album and all its tabs.
+            Keep the photos in All or delete them from this album and all its tabs. You can undo deletion for 5 minutes.
             Other albums will keep their copies.
           </p>}
           <div className="flex flex-wrap gap-2">
@@ -788,7 +788,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
               {removal.whole ? (removal.indices.length ? "Remove tab, keep photos in All" : "Delete empty tab") : "Remove from this tab"}
             </button>
             {!!removal.indices.length && <button className={galleryControl+" text-red-500"} disabled={busy}
-              onClick={()=>finishRemoval("delete")}>Delete permanently</button>}
+              onClick={()=>finishRemoval("delete")}>Delete from album</button>}
           </div>
         </dialog>
       )}

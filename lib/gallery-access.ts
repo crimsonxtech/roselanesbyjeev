@@ -1,3 +1,5 @@
+import {recoveryStore} from "./gallery-recovery";
+import type {Prisma} from "@/generated/prisma/client";
 import { captureDate } from "./gallery-capture";
 import { markedDownload } from "./gallery-watermark-server";
 import {
@@ -14,7 +16,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { prisma } from "./prisma";
-import { localKey, requireGallery, requireGalleryFolder } from "./gallery-admin-r2";
+import { editRevision, localKey, requireGallery, requireGalleryFolder } from "./gallery-admin-r2";
 import {
   galleryBucket,
   galleryStorage,
@@ -32,6 +34,7 @@ type Role = "guest" | "client";
 type Pin = Role | "download";
 type Album = { id: string; email: string; name: string; photos: string[] };
 type Access = {
+  recheckUntil?:number;
   visibility?: "private" | "public";
   publicVersion?: string;
   encrypted?: Partial<Record<Pin, string>>;
@@ -146,18 +149,18 @@ async function read(project: string, media = false) {
   const [row] = await (media
     ? prisma.$queryRaw<
         { state: Access }[]
-      >`SELECT jsonb_build_object('visibility',state->'visibility','publicVersion',state->'publicVersion','expiresAt',state->'expiresAt','versions',state->'versions','pins',state->'pins','hidden',state->'hidden') AS state FROM public."GalleryAccess" WHERE project=${project}`
+      >`SELECT jsonb_build_object('recheckUntil',state->'recheckUntil','visibility',state->'visibility','publicVersion',state->'publicVersion','expiresAt',state->'expiresAt','versions',state->'versions','pins',state->'pins','hidden',state->'hidden') AS state FROM public."GalleryAccess" WHERE project=${project}`
     : prisma.$queryRaw<{ state: Access }[]>`SELECT state FROM public."GalleryAccess" WHERE project=${project}`);
-  return normalize(row?.state ?? empty());
+  return normalize(row?.state ?? {...empty(),recheckUntil:Infinity});
 }
 // Serialize changes per gallery so two devices cannot overwrite each other's selections.
-async function change(project: string, fn: (s: Access) => Response) {
+async function change(project: string, fn: (s: Access, tx: Prisma.TransactionClient) => Response | Promise<Response>) {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`INSERT INTO public."GalleryAccess" VALUES (${project},${JSON.stringify(empty())}::jsonb) ON CONFLICT DO NOTHING`;
     const [row] = await tx.$queryRaw<
       { state: Access }[]
     >`SELECT state FROM public."GalleryAccess" WHERE project=${project} FOR UPDATE`;
-    const result = fn(normalize(row.state));
+    const result = await fn(normalize(row.state),tx);
     await tx.$executeRaw`UPDATE public."GalleryAccess" SET state=${JSON.stringify(row.state)}::jsonb WHERE project=${project}`;
     return result;
   });
@@ -188,7 +191,8 @@ function indexGallery(slug: string, item: Awaited<ReturnType<typeof requireGalle
     photos,
     urls,
     manifest: item.key,
-    revision: item.revision,
+    revision: editRevision(item),
+    etag: item.revision,
     gallery: item.gallery,
     legacy: item.metadata.access !== "pins" && !item.gallery.passwordProtected,
   };
@@ -196,22 +200,23 @@ function indexGallery(slug: string, item: Awaited<ReturnType<typeof requireGalle
 type Index = ReturnType<typeof indexGallery>;
 // Only immutable media lookups use this short cache. Permissions are always read live.
 const cache = new Map<string, { index: Index; until: number }>();
-async function indexFor(slug: string, media: boolean, original: boolean) {
+async function indexFor(slug: string, media: boolean, previewPhoto: boolean) {
   const key = storagePrefix(slug);
   const hit = cache.get(key);
   if (media && hit && hit.until > Date.now()) {
-    if (!original) return hit.index;
-    // Revalidate the settings without transferring the entire manifest for every ZIP entry.
+    const state=previewPhoto?await read(hit.index.project,true):undefined;
+    if(state && (state.recheckUntil??0)<=Date.now())return {index:hit.index,state};
+    // Always check originals for watermark updates and polling for deletions.
     const current = await galleryStorage().send(
       new HeadObjectCommand({ Bucket: galleryBucket, Key: hit.index.manifest }),
     );
-    if (current.ETag === hit.index.revision) return hit.index;
+    if (current.ETag === hit.index.etag) return {index:hit.index,state};
   }
   const item = await requireGallery(slug, true);
   const index = indexGallery(item.slug, item);
   if (cache.size >= 8) cache.delete(cache.keys().next().value!);
   cache.set(key, { index, until: Date.now() + 15000 });
-  return index;
+  return {index,state:undefined};
 }
 // Scan once on the first authorized gallery read. Never hold a database
 // transaction open during R2 pagination or on a thumbnail request.
@@ -337,6 +342,7 @@ export function visibleGallery(
   });
   const highlights = convert(gallery.highlights ?? []);
   return {
+    design: gallery.design,
     watermark: gallery.watermark?.enabled ? gallery.watermark : undefined,
     layout: gallery.layout,
     allOrder: gallery.allOrder?.flatMap((url) => {
@@ -428,12 +434,6 @@ function adminChange(state: Access, project: string, b: Input) {
   }
   if (b.action === "regenerate-pins") return generatePins(state, project);
   if (b.action === "pins") return setPins(state, project, b);
-  if (b.action === "delete-selection") {
-    const idx = state.albums.findIndex((a) => a.id === b.album);
-    if (idx < 0) return fail("Personal album not found.", 404);
-    state.albums.splice(idx, 1);
-    return reply({ ok: true });
-  }
   if (b.action !== "expiry") return fail("Invalid action.");
   const next = b.expiresAt;
   if (next !== null && (typeof next !== "string" || !Number.isFinite(Date.parse(next))))
@@ -496,16 +496,14 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
       );
     const query = new URL(req.url).searchParams;
     const media = req.method === "GET" && query.has("photo");
-    // Downloads must see a newly enabled watermark even during the media cache window.
-    const original = media && query.get("kind") === "original";
-    const index = await indexFor(requested, media || query.has("since"), original);
+    const {index,state:permissions} = await indexFor(requested, media || query.has("since"), media && !admin && query.get("kind")!=="original");
     const slug = index.slug;
     if (admin && slug !== requested) return fail("Use the original project in the dashboard.", 404);
     const { project, photos } = index;
     const key = "pixora-" + digest(project).slice(0, 24);
     const token = new NextRequest(req.url, { headers: req.headers }).cookies.get(key)?.value;
     if (req.method === "GET") {
-      const state = await read(project, media && !admin);
+      const state = permissions ?? await read(project, media && !admin);
       const dates = { createdAt: index.gallery.createdAt, expiresAt: state.expiresAt, renewedAt: state.renewedAt };
       if (admin && query.has("metadata")) {
         const metadata = new Map<string, { bytes: number; date?: string }>();
@@ -612,6 +610,14 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
       return await readCaptureDates(slug, index, b.indices);
     }
     if (admin && b.action === "reveal") return reveal(await read(project), project, b.role);
+    if (admin && b.action === "delete-selection") return change(project, async (state,tx) => {
+      const position=state.albums.findIndex(a=>a.id===b.album);
+      if(position<0)return fail("Personal album not found.",404);
+      const [album]=state.albums.splice(position,1);
+      const undo=await recoveryStore.stage({slug,title:index.gallery.coupleNames||index.gallery.projectName,
+        kind:"Personal album",label:album.name},{project,index:position,album},{db:tx});
+      return reply({ok:true,undo});
+    });
     if (admin) return change(project, (state) => adminChange(state, project, b));
     if (b.action === "logout") {
       const res = reply({ ok: true });

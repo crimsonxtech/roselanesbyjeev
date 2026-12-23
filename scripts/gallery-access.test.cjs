@@ -12,6 +12,7 @@ const { withStudio } = load("@/lib/studio-server.ts");
 const { editGallery } = load("@/lib/gallery-admin-r2.ts");
 
 test("tab operations preserve files and orders in both studios", async (t) => {
+  t.mock.method(load("@/lib/gallery-recovery.ts").recoveryStore,"stage",async details=>({...details,id:require("crypto").randomUUID()}));
   let g,
     revision = 1;
   t.mock.method(galleryStorage(), "send", async (cmd) => {
@@ -230,8 +231,12 @@ test(
         assert.equal((await call("", null, "?preview=client")).status, 401);
         const personal = filtered.albums[0].id;
         assert.equal((await call(owner, { action: "delete-selection", album: personal })).status, 400);
-        assert.equal((await admin({ action: "delete-selection", album: personal })).status, 200);
+        const deletion=await admin({ action: "delete-selection", album: personal });
+        assert.equal(deletion.status,200);
+        const {undo}=await deletion.json();
         assert.equal((await (await call(owner)).json()).albums.length, 0);
+        await load("@/lib/gallery-recovery.ts").restoreRecovery(undo.id);
+        assert.equal((await (await call(owner)).json()).albums[0].id,personal);
         assert.equal((await admin({ action: "expiry", expiresAt: "2020-01-01T00:00:00Z" })).status, 200);
         assert.equal((await call(client)).status, 410);
         assert.equal((await call(guest, null, "?kind=display&photo=" + second.id)).status, 410);
@@ -282,6 +287,7 @@ test(
 );
 
 test("multi-photo transfers and shared references preserve gallery originals", async (t) => {
+  t.mock.method(load("@/lib/gallery-recovery.ts").recoveryStore,"stage",async details=>({...details,id:require("crypto").randomUUID()}));
   let manifest,
     rev = 1;
   t.mock.method(galleryStorage(), "send", async (cmd) => {
@@ -497,3 +503,179 @@ test("only implicit album filters are hidden", () => {
   assert.equal(tabs("Photos", "Reception"), true);
   assert.equal(tabs("default", "Photos"), false);
 });
+
+test("gallery templates validate only the supported settings", () => {
+  const { templates, preset, readDesign } = load("@/lib/gallery-design.ts");
+  assert.ok(Object.keys(templates).length >= 5);
+  for (const name of Object.keys(templates)) {
+    const d = preset(name);
+    assert.deepEqual(readDesign(d), d);
+    for (const patch of [
+      { palette: "toString" },
+      { font: "url(bad)" },
+      { gap: 100 },
+      { size: 0 },
+      { cover: "unknown" },
+    ])
+      assert.equal(readDesign({ ...d, ...patch }), undefined);
+  }
+});
+
+test(
+  "five-minute recovery persists across sessions, keeps later edits and safely expires in both studios",
+  { skip: !process.env.PIXORA_TEST_DATABASE_URL },
+  async (t) => {
+    process.env.DATABASE_URL = process.env.PIXORA_TEST_DATABASE_URL;
+    const { prisma } = load("@/lib/prisma.ts");
+    const { restoreRecovery, recentDeletions, expireRecovery } = load("@/lib/gallery-recovery.ts");
+    const { readGallery, deleteGallery } = load("@/lib/gallery-admin-r2.ts");
+    const { preset } = load("@/lib/gallery-design.ts");
+    const { manifestKey } = load("@/lib/gallery-project-r2.ts");
+    const slug = "example-" + require("crypto").randomUUID();
+    t.after(
+      async () =>
+        prisma.$executeRaw`DELETE FROM public."GalleryAccess" WHERE starts_with(project,'recovery:') AND state->>'slug'=${slug}`,
+    );
+    let g,
+      metadata,
+      rev = 1;
+    const deleted = [];
+    t.mock.method(galleryStorage(), "send", async (cmd) => {
+      const { Body, IfMatch, Metadata } = cmd.input;
+      switch (cmd.constructor.name) {
+        case "GetObjectCommand":
+          return {
+            Body: { transformToString: async () => JSON.stringify(g) },
+            ETag: String(rev),
+            Metadata: metadata,
+          };
+        case "PutObjectCommand":
+          assert.equal(IfMatch, String(rev));
+          g = JSON.parse(Body);
+          metadata = Metadata;
+          return { ETag: String(++rev) };
+        case "ListObjectsV2Command":
+          return {
+            Contents: [
+              { Key: manifestKey(slug) },
+              { Key: storagePrefix(slug) + "one/original/b.jpg" },
+              { Key: "other/key" },
+            ],
+          };
+        case "DeleteObjectsCommand":
+          deleted.push(...cmd.input.Delete.Objects.map((x) => x.Key));
+          return {};
+        default:
+          throw Error("Unexpected command");
+      }
+    });
+    for (const petal of [false, true])
+      await withStudio(petal, async () => {
+        const url = "https://cdn.roselanesbyjeev.in/" + storagePrefix(slug);
+        const photo = (id) => ({
+          id,
+          original: url + id + ".jpg",
+          display: url + id + ".webp",
+          thumb: url + id + "t.webp",
+        });
+        const [a, b, c] = ["a", "b", "c"].map(photo);
+        metadata = { "project-id": "stable", access: "pins" };
+        deleted.length = 0;
+        g = {
+          projectName: "Test",
+          coverImage: a.display,
+          coverFocus: { x: 45, y: 42 },
+          albums: [
+            {
+              id: "one",
+              name: "One",
+              coverImage: a.display,
+              sections: [
+                { name: "A", photos: [a, b] },
+                { name: "B", photos: [c] },
+              ],
+            },
+            { id: "two", name: "Two", sections: [{ name: "Photos", photos: [b] }] },
+          ],
+        };
+        const edit = async (body) => editGallery(slug, { revision: (await readGallery(slug)).revision, ...body });
+        const expire = async (id) => {
+          await prisma.$executeRaw`UPDATE public."GalleryAccess" SET state=jsonb_set(state,'{expiresAt}','0') WHERE state->>'id'=${id} AND starts_with(project,'recovery:')`;
+          await assert.rejects(restoreRecovery(id), /window/);
+          await expireRecovery(id);
+          await expireRecovery(id);
+        };
+        const start = Date.now();
+        const { undo } = await edit({ action: "delete-photo", album: "one", section: 0, index: 0 });
+        assert.equal(g.coverImage, b.display);
+        assert.ok(undo.expiresAt >= start + 300000);
+        assert.equal((await recentDeletions()).entries.find((e) => e.id === undo.id).expiresAt, undo.expiresAt);
+        await assert.rejects(
+          withStudio(!petal, () => restoreRecovery(undo.id)),
+          /expired/,
+        );
+        await assert.rejects(expireRecovery(undo.id), /deadline/);
+        await edit({ action: "rename", name: "Kept" });
+        await edit({ action: "design", design: preset("Nocturne") });
+        await edit({ action: "add-tab", name: "Later", album: "one" });
+        await restoreRecovery(undo.id);
+        assert.equal(g.coupleNames, "Kept");
+        assert.equal(g.design.template, "Nocturne");
+        assert.deepEqual(
+          g.albums[0].sections.map((s) => s.name),
+          ["A", "B", "Later"],
+        );
+        assert.deepEqual(g.albums[0].sections[0].photos, [a, b]);
+        assert.equal(g.coverImage, a.display);
+        assert.equal(g.coverFocus.y, 42);
+        assert.equal(deleted.length, 0);
+        const tab = await edit({
+          action: "tab-photos",
+          mode: "detach",
+          album: "one",
+          section: 1,
+          indices: [0],
+          deleteTab: true,
+        });
+        await restoreRecovery(tab.undo.id);
+        assert.deepEqual(g.albums[0].sections[1].photos, [c]);
+        // Both copies of the shared photo are removed. Restoring one, then
+        // deleting that copy again gives it a new, independent deadline.
+        const first = await edit({ action: "delete-photo", album: "one", section: 0, index: 1 });
+        const second = await edit({ action: "delete-photo", album: "two", section: 0, index: 0 });
+        await restoreRecovery(first.undo.id);
+        const third = await edit({ action: "delete-photo", album: "one", section: 0, index: 1 });
+        await expire(second.undo.id);
+        assert.equal(deleted.length, 0);
+        await restoreRecovery(third.undo.id);
+        assert.deepEqual(g.albums[0].sections[0].photos, [a, b]);
+        await edit({
+          action: "organize",
+          mode: "copy",
+          source: "one",
+          tab: 0,
+          indices: [1],
+          destination: "two",
+          target: 0,
+        });
+        const original = structuredClone(g);
+        const project = await deleteGallery(slug, String(rev));
+        await assert.rejects(readGallery(slug), /not found/);
+        await assert.rejects(deleteGallery(slug, String(rev)));
+        await restoreRecovery(project.undo.id);
+        assert.deepEqual(g, original);
+        assert.equal(metadata.access, "pins");
+        const album = await edit({ action: "delete-album", album: "one" });
+        assert.equal(deleted.length, 0);
+        await expire(album.undo.id);
+        assert.equal((await readGallery(slug)).revision, album.revision);
+        assert.equal(deleted.length, 6);
+        assert.ok(!deleted.some((k) => k.endsWith("b.jpg")));
+        assert.equal(g.albums[0].sections[0].photos[0].id, b.id);
+        const last = await deleteGallery(slug, album.revision);
+        await expire(last.undo.id);
+        assert.equal(deleted.length, 7);
+        assert.equal(metadata["gallery-deleted"], "complete");
+      });
+  },
+);

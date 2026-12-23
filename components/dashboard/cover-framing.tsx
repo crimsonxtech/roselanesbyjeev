@@ -16,6 +16,7 @@ const devices = [
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n * 10) / 10));
 
 export default function CoverFraming({
+  design,
   src,
   album,
   initial,
@@ -23,6 +24,7 @@ export default function CoverFraming({
   save,
   cancel,
 }: {
+  design?: import("@/lib/gallery-design").GalleryDesign;
   src: string;
   album: boolean;
   initial?: CoverFocus;
@@ -39,7 +41,19 @@ export default function CoverFraming({
   const point = focus ?? { x: 50, y: card ? 50 : 38 };
   const phone = device.width < 760;
   const fraction = album ? (phone ? 0.46 : 0.48) : phone ? 0.7 : 0.72;
-  const ratio = card ? (phone ? 1.48 : 1.32) : device.width / (device.height * fraction);
+  const {width,height}=device;
+  const coverHeight = height * fraction;
+  const layout = design?.cover ?? "Classic";
+  const banner = {
+    Classic:width/coverHeight,
+    Centred:width/coverHeight,
+    Split:phone?width/(height*0.44):width/2/coverHeight,
+    Cinema:width/(coverHeight-2*Math.max(14,width*0.03)),
+    Frame:(width-2*Math.max(10,width*0.02))/coverHeight,
+    Journal:(width-2*Math.max(18,width*0.046))/(height*0.5),
+  }[layout];
+  const cardRatio = {Classic:phone?1.48:1.32,Portrait:0.8,Square:1,Wide:16/9}[design?.cards??"Classic"];
+  const ratio = card ? cardRatio : banner;
 
   return (
     <div className="cover-framing">

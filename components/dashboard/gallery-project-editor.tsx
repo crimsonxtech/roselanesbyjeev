@@ -2,6 +2,7 @@
 import { imageLabel, isPlaceholderTab } from "@/lib/gallery-library";
 import {GalleryPresentation} from "./gallery-sharing";
 import GalleryAccess from "./gallery-access";
+import GalleryDesigner from "./gallery-designer";
 import GalleryWatermark from "./gallery-watermark";
 import type { GalleryJobs, Job } from "./gallery-jobs";
 import { addUnique } from "./gallery-jobs";
@@ -30,6 +31,7 @@ const smallButton =
 type SaveChange = (operation: GalleryOperation) => Promise<boolean>;
 
 function CoverPicker({
+  design,
   albums,
   scope,
   current,
@@ -37,6 +39,7 @@ function CoverPicker({
   disabled,
   save,
 }: {
+  design?: GalleryEdit["design"];
   albums: Album[];
   scope: "gallery" | "album";
   current?: string;
@@ -114,6 +117,7 @@ function CoverPicker({
         )}
         {frame ? (
           <CoverFraming
+            design={design}
             src={frame.src}
             initial={frame.src === current ? focus : undefined}
             album={scope === "album"}
@@ -395,6 +399,7 @@ export function GalleryProjectEditor({
   return (
     <section className="space-y-5">
       <GalleryAccess url={new URL("/"+encodeURIComponent(gallery.links?.[0]||slug),origin).href} studio={store.petal?"Petal Stories":"Roselanes by Jeev"} key={slug} slug={slug} gallery={gallery} />
+      <GalleryDesigner slug={slug} petal={store.petal} gallery={gallery} disabled={busy} save={save} />
       <GalleryWatermark gallery={gallery} disabled={busy} save={save} />
       {error && (
         <p role="alert" className="rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">
@@ -427,6 +432,7 @@ export function GalleryProjectEditor({
           onSubmit={(name) => save({ action: "rename", name })}
         />
         <CoverPicker
+          design={gallery.design}
           scope="gallery"
           albums={highlights ? [...gallery.albums, highlights] : gallery.albums}
           focus={gallery.coverFocus}
@@ -443,6 +449,7 @@ export function GalleryProjectEditor({
         busy={busy}
         cover={(album) => (
           <CoverPicker
+            design={gallery.design}
             scope="album"
             albums={[album]}
             focus={album.coverFocus}

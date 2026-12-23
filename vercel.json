@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "app/api/gallery-cleanup/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "gallery-cleanup", "retryAfterSeconds": 30 }]
+    }
+  }
+}

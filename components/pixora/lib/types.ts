@@ -38,6 +38,7 @@ export interface Album {
 }
 
 export interface Gallery {
+    design?: import('@/lib/gallery-design').GalleryDesign;
     sortBy?: GallerySort;
     highlightsSort?: GallerySort;
     layout?: "direct" | "albums";

@@ -38,7 +38,7 @@ in the gallery bucket CORS policy. Preserve existing upload headers and ETag exp
    or cached by third parties cannot be recalled. A visible cover remains public
    for link previews unless the original manifest disables previews.
 5. In the editor, add or rename tabs within an album. Select a tab before uploading.
-   Open a photo preview to move it between tabs. Only empty extra tabs can be deleted.
+   Open a photo preview to move it between tabs. Deleting a tab lets you keep its photos in All or delete them from that album.
 
 The gallery uses the existing R2 credentials unless you set both
 `PIXORA_R2_ACCESS_KEY_ID` and `PIXORA_R2_SECRET_ACCESS_KEY`. If the existing token only
@@ -57,9 +57,28 @@ of the first album is the project cover.
 Published projects are discovered from the gallery prefix in R2. Open a project
 in **Dashboard → Gallery** to edit its display name, albums, and photos. Drag
 the photo handles and click **Save photo order**. Renaming keeps existing share
-links. Deleting an album or photo removes its unused media from the gallery
-bucket. Deleting a project clears its folder and leaves a small deletion marker
-at the manifest key so the old client URL stays closed.
+links.
+
+### Gallery design and recovery
+
+Open **Client galleries → Published projects → Gallery design** to choose a template,
+palette, heading font, title size, cover, photo layout, spacing, album crop and corners.
+**Preview design** uses the real gallery in a separate admin tab. **Save design** writes
+only that project’s manifest. Choose **Studio default** and save to return to the original look.
+
+After deleting a published gallery, album, tab, personal album or photos, click **Undo**
+or use **Recently deleted** under Published projects. The five-minute deadline is
+stored in Neon in studio-specific rows in the existing public GalleryAccess table.
+Closing the browser does not reset it. Restore a deleted parent before restoring its contents.
+A deleted gallery stops issuing new media links. Previously signed links may work for up to a minute.
+
+Deploy the repository's `vercel.json` with Vercel Queues and OIDC available. A delayed
+`gallery-cleanup` message invokes `/api/gallery-cleanup` after the deadline even with no
+open browser. If scheduling fails, deletion stops before changing the manifest.
+The worker checks the deadline and current file references before removing unshared media.
+Retries can delay physical cleanup. Completed project deletions keep a small URL reservation.
+Local development uses a process timer. Opening the recovery list retries expired jobs.
+Verify the production queue with a disposable gallery before relying on automatic cleanup.
 
 ## Email on Vercel
 

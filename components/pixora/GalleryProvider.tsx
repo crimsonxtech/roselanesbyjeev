@@ -1,4 +1,5 @@
 "use client";
+import {readDesign, designStyle} from "@/lib/gallery-design";
 import { LogoDefinition } from "./LogoLayer";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { usePetal } from "@/components/studio-context";
@@ -41,6 +42,7 @@ export default function GalleryProvider({
     client,
     draft,
     preview,
+    designPreview,
     showPreloader = false,
     errorTitle = "Gallery unavailable",
     children,
@@ -48,6 +50,7 @@ export default function GalleryProvider({
     preview?: "guest" | "client";
     client: string;
     draft?: boolean;
+    designPreview?:string;
     showPreloader?: boolean;
     errorTitle?: string;
     children: React.ReactNode;
@@ -102,7 +105,7 @@ export default function GalleryProvider({
                 return;
             }
             if (res.ok) expire(false);
-            if (res.status === 403 && !body) { revision.current = ""; set(undefined); lock(false); }
+            if ((res.status === 403 || res.status === 404) && !body) { revision.current = ""; set(undefined); lock(false); }
             if (res.status === 401 && !preview) {
                 revision.current = "";
                 lock(true);
@@ -198,12 +201,18 @@ export default function GalleryProvider({
             .then(() => save({ action, ids: photos.map(photoKey), add, album }))
             .catch((e) => toast(e.message));
     };
+    let design = readDesign(data.gallery.design);
+    if (preview && designPreview) {
+        try { design = readDesign(JSON.parse(designPreview)); } catch { /* Use the saved gallery. */ }
+    }
     const value: Context = {
         ...data,
+        gallery:preview && designPreview ? {...data.gallery, design} : data.gallery,
         preview,
         path: (album, filters = {}) => {
             const qs = new URLSearchParams(filters);
             if (preview) {
+                if (designPreview) qs.set("design", designPreview);
                 if (draft) qs.set("draft", "1");
                 qs.set("project", client);
                 qs.set("studio", studio);
@@ -269,6 +278,8 @@ export default function GalleryProvider({
     }
     return (
         <GalleryContext.Provider key={data.revision} value={value}>
+            <div className={design ? "gallery-design" : undefined} data-cover={design?.cover}
+                data-theme={design?.palette} style={design ? designStyle(design) : {display:"contents"}}>
             {preview && !data.publicAccess && (
                 <a
                     className="preview-switch"
@@ -356,6 +367,7 @@ export default function GalleryProvider({
                     {formError && <p role="alert">{formError}</p>}
                 </dialog>
             )}
+            </div>
         </GalleryContext.Provider>
     );
 }

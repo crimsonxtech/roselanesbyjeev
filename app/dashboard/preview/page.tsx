@@ -8,9 +8,9 @@ import AlbumView from "@/components/pixora/AlbumView";
 export default async function Preview({
   searchParams,
 }: {
-  searchParams: Promise<{ project?: string; studio?: string; album?: string; role?: string; draft?: string }>;
+  searchParams: Promise<{ project?: string; studio?: string; album?: string; role?: string; draft?: string; design?:string }>;
 }) {
-  const { project, studio, album, role, draft } = await searchParams;
+  const { project, studio, album, role, draft, design } = await searchParams;
   if (!project || (await galleryAdminStatus())) notFound();
   const petal = studio === "petalstories";
   return (
@@ -18,6 +18,7 @@ export default async function Preview({
       <PixoraRoot>
         <GalleryProvider
           key={[project, studio, role, draft].join(":")}
+          designPreview={design}
           draft={draft === "1"}
           client={project}
           preview={role === "client" ? "client" : "guest"}

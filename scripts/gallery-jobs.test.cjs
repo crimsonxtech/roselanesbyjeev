@@ -166,6 +166,7 @@ test("discover unpublished folders and resume a full selection with only one new
 });
 
 test("gallery and album covers stay independent across reordering and deletion", async t => {
+  t.mock.method(load("@/lib/gallery-recovery.ts").recoveryStore,"stage",async details=>({...details,id:require("crypto").randomUUID()}));
   Object.assign(process.env, {
     PIXORA_R2_ACCOUNT_ID:"offline", PIXORA_R2_ACCESS_KEY_ID:"test", PIXORA_R2_SECRET_ACCESS_KEY:"test",
   });

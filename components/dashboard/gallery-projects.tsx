@@ -1,4 +1,6 @@
 "use client";
+import RecentlyDeleted, {deleted} from "./gallery-recovery";
+import type {RecoveryEntry} from "@/lib/gallery-project";
 import { PhotoPreview } from "./photo-preview";
 
 import { ArrowLeft, ArrowUp, ExternalLink, ImageIcon, Plus } from "lucide-react";
@@ -23,7 +25,7 @@ export function GalleryProjects({ origin, user, petal }: { origin: string; user:
     stores.set(key, jobs);
     setStore(jobs);
   }, [user, petal]);
-  return store && <Projects origin={origin} store={store} />;
+  return store && <Projects key={String(petal)} origin={origin} store={store} />;
 }
 
 function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
@@ -98,6 +100,7 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
     const gallery = await request<GalleryEdit>(`${galleryEndpoint}/${encodeURIComponent(active.slug)}`, "PATCH", {
       revision: active.gallery.revision, ...operation,
     });
+    deleted(gallery.undo);
     setActive({ slug: active.slug, gallery });
     setListing((previous) => ({
       ...previous, items: previous.items.map((item) => item.slug === active.slug ? {
@@ -107,11 +110,12 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
   }
 
   async function removeGallery(slug: string, title: string, revision?: string) {
-    if (!window.confirm(`Delete “${title}” and all its photos from cloud storage?`)) return;
+    if (!window.confirm(`Delete “${title}” and all its photos? You can restore this gallery for 5 minutes.`)) return;
     setError("");
     setPendingDelete(slug);
     try {
-      await request(`${galleryEndpoint}/${encodeURIComponent(slug)}`, "DELETE", { revision });
+      const result=await request<{undo?:RecoveryEntry}>(`${galleryEndpoint}/${encodeURIComponent(slug)}`, "DELETE", { revision });
+      deleted(result.undo);
       if (active?.slug === slug) setActive(null);
       setListing((current) => ({ ...current, items: current.items.filter((item) => item.slug !== slug) }));
     } catch (error) {
@@ -272,6 +276,10 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
             {loading && <p role="status" className="p-2 text-sm text-neutral-400">Loading galleries…</p>}
             {!loading && !published.length && !listing.cursor && <p className="p-2 text-sm text-neutral-400">No published galleries yet.</p>}
             {listing.cursor && <button type="button" disabled={loading || busy} onClick={() => loadList(listing.cursor)} className={`${galleryControl} mt-3 w-full`}>Load more</button>}
+            <RecentlyDeleted busy={busy} onRestore={async slug=>{
+              setActive(null);
+              await Promise.all([loadList(),openGallery(slug)]);
+            }}/>
           </aside>
 
           <div className="gallery-editor-shell min-w-0">

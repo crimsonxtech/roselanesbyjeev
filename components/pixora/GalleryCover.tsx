@@ -1,4 +1,5 @@
 "use client";
+import {useGallery} from "./GalleryProvider";
 import GalleryMark from "./Watermark";
 
 import type { CoverFocus } from "./lib/types";
@@ -21,13 +22,17 @@ export default function GalleryCover({
     onView: () => void;
     onPlay?: () => void;
 }) {
+    const {gallery:{design}} = useGallery();
+    const art = <>
+        {image && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img style={{ objectPosition: coverPosition(focus) }} id="heroBg" src={image} fetchPriority="high" alt="" />
+        )}
+        {image && <GalleryMark />}
+    </>;
     return (
         <header id="hero" className={album ? "album-hero" : undefined}>
-            {image && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img style={{ objectPosition: coverPosition(focus) }} id="heroBg" src={image} fetchPriority="high" alt="" />
-            )}
-            {image && <GalleryMark />}
+            {design?.cover==="Split" || design?.cover==="Journal" ? <div className="cover-art">{art}</div> : art}
             <div className="cover-type">
                 <p className="folio-label">{count}</p>
                 <h1 id={onPlay ? "albumTitle" : "coupleName"}>{title}</h1>

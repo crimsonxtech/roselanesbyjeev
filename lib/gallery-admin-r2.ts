@@ -1,5 +1,9 @@
+import { recoveryStore } from "./gallery-recovery";
+import type { RecoveryEntry } from "./gallery-project";
+import { mergeRecovery } from "./gallery-restore";
+import { readDesign } from "./gallery-design";
 import { validateWatermark } from "./gallery-watermark-server";
-import {isPlaceholderTab,gallerySorts,groups,identity,libraryPhotos} from "./gallery-library";
+import {imageLabel,isPlaceholderTab,gallerySorts,groups,identity,libraryPhotos} from "./gallery-library";
 import { studioPrefix } from "./studio-server";
 import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { PIXORA_CONFIG } from "@/components/pixora/lib/config";
@@ -10,7 +14,7 @@ import {
   storagePrefix, uploadedKeys, validateAlbums,
 } from "@/lib/gallery-project-r2";
 
-type StoredGallery = Gallery & { ogImage?: string; deleted?: boolean; pendingRemoval?: string[] };
+type StoredGallery = Gallery & { ogImage?: string; deleted?: boolean; pendingRemoval?: string[]; recovery?: Record<string,string[]> };
 type Snapshot = {
   slug: string;
   key: string;
@@ -92,7 +96,7 @@ export async function listGalleries(cursor?: string) {
       throw error;
     });
     if (item === null) return interruptedGallery(slug);
-    if (!item || item.metadata["gallery-deleted"] === "complete") return null;
+    if (!item || ["complete","trash"].includes(item.metadata["gallery-deleted"])) return null;
     return {
       slug, title: item.gallery.coupleNames || item.gallery.projectName || slug,
       cover: item.gallery.coverImage, albums: item.gallery.albums?.length ?? 0,
@@ -104,7 +108,8 @@ export async function listGalleries(cursor?: string) {
 
 function summary(item: Snapshot): GalleryEdit {
   return {
-    revision: item.revision,
+    revision: editRevision(item),
+    design: item.gallery.design,
     sortBy:item.gallery.sortBy, highlightsSort:item.gallery.highlightsSort,
     layout:item.gallery.layout, links:item.gallery.links,
     allOrder:item.gallery.allOrder,
@@ -128,7 +133,16 @@ export async function readGallery(slug: string) {
   return summary(await requireGallery(slug));
 }
 
-async function write(item: Snapshot, gallery: StoredGallery, metadata = item.metadata): Promise<Snapshot> {
+// Background cleanup changes internal reservations only. Keep the visible
+// revision stable for an editor that has been open longer than five minutes.
+export function editRevision(item:Snapshot) {
+  return item.metadata["edit-revision"] || item.revision;
+}
+
+async function write(item: Snapshot, gallery: StoredGallery, metadata = item.metadata, cleanup=false): Promise<Snapshot> {
+  metadata={...metadata};
+  if(cleanup)metadata["edit-revision"]=editRevision(item);
+  else delete metadata["edit-revision"];
   try {
     const result = await galleryStorage().send(new PutObjectCommand({
       Bucket: galleryBucket, Key: item.key, Body: JSON.stringify(gallery),
@@ -333,6 +347,15 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
     gallery.layout=body.layout;
     return;
   }
+  if (body.action === "design") {
+    if (body.design === null) delete gallery.design;
+    else {
+      const design=readDesign(body.design);
+      if(!design)throw bad("Invalid design settings.");
+      gallery.design=design;
+    }
+    return;
+  }
   if (body.action === "watermark") {
     try {
       gallery.watermark = await validateWatermark(body.watermark);
@@ -468,7 +491,7 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
     const folder = highlights ? "highlights" : album.id;
     const available = await uploadedKeys(slug, folder);
     const inserted = photos.map((photo) => galleryPhoto(slug, folder, photo, available));
-    const pending = new Set(gallery.pendingRemoval ?? []);
+    const pending = reserved(gallery);
     if (inserted.some((photo) => photoUrls(photo).some((url) => pending.has(localKey(slug, url) ?? "")))) {
       throw bad("A deleted photo cannot be reused. Select the files again to upload new copies.");
     }
@@ -522,47 +545,195 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
   galleryCover(gallery, new Set());
 }
 
+function reserved(gallery?: StoredGallery) {
+  return new Set([...(gallery?.pendingRemoval ?? []), ...Object.values(gallery?.recovery ?? {}).flat()]);
+}
+
+async function stageDeletion(
+  item: Snapshot,
+  updated: StoredGallery,
+  kind: RecoveryEntry["kind"],
+  label: string,
+  removed: string[],
+) {
+  // Partial restores need album positions, changed content and covers only.
+  // Avoid copying unrelated album data or the logo for each deletion.
+  function snapshotForUndo(g: StoredGallery, other: StoredGallery) {
+    if (kind === "Gallery") return g;
+    const byId = new Map(other.albums?.map((a) => [a.id, a]));
+    return {
+      coverImage: g.coverImage,
+      coverFocus: g.coverFocus,
+      ogImage: g.ogImage,
+      allOrder: g.allOrder,
+      highlights: JSON.stringify(g.highlights) === JSON.stringify(other.highlights) ? undefined : g.highlights,
+      albums: g.albums?.map((a) => (JSON.stringify(a) === JSON.stringify(byId.get(a.id)) ? { id: a.id } : a)),
+    };
+  }
+  const entry = await recoveryStore.stage(
+    { slug: item.slug, title: summary(item).name, label, kind },
+    {
+      before: snapshotForUndo(item.gallery, updated),
+      after: snapshotForUndo(updated, item.gallery),
+      metadata: item.metadata,
+    },
+    { project: storagePrefix(item.slug) + (item.metadata["project-id"] || "legacy") },
+  );
+  updated.recovery = { ...updated.recovery, [entry.id]: removed };
+  try {
+    const metadata = kind === "Gallery" ? { ...item.metadata, "gallery-deleted": "trash" } : item.metadata;
+    return { saved: await write(item, updated, metadata), entry };
+  } catch (error) {
+    // A network timeout may have occurred after R2 committed the write.
+    if (error instanceof GalleryProjectError && error.status === 409) await recoveryStore.cancel(entry.id);
+    throw error;
+  }
+}
+
 export async function editGallery(slug: string, body: Record<string, unknown>) {
   let item = await requireGallery(slug);
-  if (item.revision !== body.revision) throw conflict();
-
+  if (editRevision(item) !== body.revision) throw conflict();
+  let undo: RecoveryEntry | undefined;
   if (body.action !== "cleanup") {
     const updated = structuredClone(item.gallery);
     const candidates = await applyEdit(slug, updated, body);
-    const after = mediaKeys(slug, updated);
-    const removed = (candidates ?? []).map((url) => localKey(slug, url))
-      .filter((key): key is string => Boolean(key && !after.has(key)));
-    if (removed.length) updated.pendingRemoval = [...new Set([...(updated.pendingRemoval ?? []), ...removed])];
-    item = await write(item, updated);
+    const isTab = body.action === "delete-tab" || (body.action === "tab-photos" && body.deleteTab === true);
+    const isAlbum = body.action === "delete-album";
+    if (
+      isAlbum ||
+      isTab ||
+      body.action === "delete-photo" ||
+      (body.action === "organize" && body.mode === "remove") ||
+      (body.action === "tab-photos" && body.mode === "delete")
+    ) {
+      const after = mediaKeys(slug, updated);
+      const removed = [...mediaKeys(slug, item.gallery)].filter((key) => !after.has(key));
+      const album = item.gallery.albums?.find((a) => a.id === (body.album ?? body.source));
+      const count = Array.isArray(body.indices) ? body.indices.length : 1;
+      const single =
+        count === 1 && !isAlbum && !isTab
+          ? body.action === "organize"
+            ? libraryPhotos(item.gallery, body.source as string | undefined, body.tab as number | undefined)[
+                Number((body.indices as number[])[0])
+              ]?.photo
+            : album?.sections[Number(body.section)]?.photos[Number(body.index ?? (body.indices as number[])?.[0])]
+          : undefined;
+      const label = isAlbum
+        ? album!.name
+        : isTab
+          ? album!.sections[Number(body.section)].name
+          : ((single && imageLabel(single)) || count + " photo" + (count === 1 ? "" : "s")) +
+            (album ? " · " + album.name : "");
+      const result = await stageDeletion(
+        item,
+        updated,
+        isAlbum ? "Album" : isTab ? "Tab" : "Photos",
+        label,
+        removed,
+      );
+      item = result.saved;
+      undo = result.entry;
+    } else {
+      if (candidates?.length) throw bad("Unexpected file removal.");
+      item = await write(item, updated);
+    }
   }
 
   if (item.gallery.pendingRemoval?.length) {
     try {
       const active = mediaKeys(slug, item.gallery);
-      await deleteObjects(item.gallery.pendingRemoval.filter((key) =>
-        key.startsWith(storagePrefix(slug)) && !active.has(key) && key !== item.key &&
-        key !== manifestKey(slug) && key !== storagePrefix(slug) + "gallery.json"));
+      await deleteObjects(
+        item.gallery.pendingRemoval.filter(
+          (key) =>
+            key.startsWith(storagePrefix(slug)) &&
+            !active.has(key) &&
+            key !== item.key &&
+            key !== manifestKey(slug) &&
+            key !== storagePrefix(slug) + "gallery.json",
+        ),
+      );
       const { pendingRemoval: _, ...clean } = item.gallery;
       item = await write(item, clean);
     } catch (error) {
       console.error("Could not finish deleting removed gallery media", error);
     }
   }
-  return summary(item);
+  return { ...summary(item), undo };
 }
 
 export async function deleteGallery(slug: string, revision: unknown) {
-  let item = await snapshot(slug);
+  const item = await snapshot(slug);
   if (!item) throw new GalleryProjectError("Gallery not found.", 404);
   if (item.metadata["gallery-deleted"] === "complete") return { deleted: true };
-  if (!item.gallery.deleted) {
-    if (item.revision !== revision) throw conflict();
-    // Reserve the project URL while deleting so pending writes cannot republish it.
-    item = await write(item, { projectName: item.gallery.projectName, coverImage: "", deleted: true }, {
-      ...item.metadata, "gallery-deleted": "pending",
-    });
+  if (item.gallery.deleted) {
+    if (item.metadata["gallery-deleted"] !== "pending") throw conflict();
+    return purgeProject(item);
   }
+  if (editRevision(item) !== revision) throw conflict();
+  const { entry } = await stageDeletion(
+    item,
+    { projectName: item.gallery.projectName, coverImage: "", deleted: true },
+    "Gallery",
+    summary(item).name,
+    [],
+  );
+  return { deleted: true, undo: entry };
+}
 
+export async function applyRecovery(
+  entry: RecoveryEntry,
+  data: { before: StoredGallery; after: StoredGallery; metadata: Snapshot["metadata"] },
+  restore: boolean,
+) {
+  const item = await snapshot(requireGalleryFolder(entry.slug));
+  if (!item || item.metadata["project-id"] !== data.metadata["project-id"]) {
+    if (restore) throw conflict();
+    return;
+  }
+  const project = storagePrefix(item.slug) + (item.metadata["project-id"] || "legacy");
+  if (item.metadata["gallery-deleted"] === "complete") return entry.kind === "Gallery" ? project : undefined;
+  if (item.gallery.deleted && entry.kind !== "Gallery")
+    throw new GalleryProjectError("Restore the gallery first.", 409);
+  const keys = item.gallery.recovery?.[entry.id];
+  if (!keys) {
+    if (restore) throw new GalleryProjectError("This change is no longer pending.", 409);
+    return;
+  }
+  if (entry.kind === "Gallery") {
+    if (!item.gallery.deleted || item.metadata["gallery-deleted"] !== "trash") throw conflict();
+    if (restore) await write(item, data.before, data.metadata);
+    else {
+      await purgeProject(item);
+      return project;
+    }
+    return;
+  }
+  const updated = structuredClone(item.gallery);
+  delete updated.recovery![entry.id];
+  if (!Object.keys(updated.recovery!).length) delete updated.recovery;
+  if (restore) {
+    mergeRecovery(updated, data.before, data.after);
+  } else {
+    const active = mediaKeys(item.slug, updated);
+    // A shared photo may have been restored and deleted a second time
+    // since this entry was created. Honour the newer recovery window.
+    for (const key of reserved(updated)) active.add(key);
+    await deleteObjects(
+      keys.filter(
+        (k) =>
+          k.startsWith(storagePrefix(item.slug)) &&
+          !active.has(k) &&
+          k !== item.key &&
+          k !== manifestKey(item.slug) &&
+          k !== storagePrefix(item.slug) + "gallery.json",
+      ),
+    );
+  }
+  await write(item, updated, item.metadata, !restore);
+}
+
+async function purgeProject(item:Snapshot) {
+  const {slug}=item;
   const keys = new Set<string>();
   let cursor: string | undefined;
   do {
@@ -575,7 +746,7 @@ export async function deleteGallery(slug: string, revision: unknown) {
     cursor = page.NextContinuationToken;
   } while (cursor);
   await deleteObjects([...keys]);
-  await write(item, item.gallery, { ...item.metadata, "gallery-deleted": "complete" });
+  await write(item, {projectName:"Deleted gallery",coverImage:"",deleted:true}, { ...item.metadata, "gallery-deleted": "complete" });
   return { deleted: true };
 }
 
@@ -590,7 +761,7 @@ export async function unlinkedPhotos(body: Record<string, unknown>) {
   const folder = keys.original.slice(storagePrefix(project).length).split("/")[0];
   const prefix = storagePrefix(project) + folder + "/original/";
   const linked = gallery ? mediaKeys(project, gallery) : new Set<string>();
-  const excluded = new Set(gallery?.pendingRemoval);
+  const excluded = reserved(gallery);
   const photos = [];
   const originals = new Map<string, { bytes: number; etag?: string }>();
   const keysInAlbum = await uploadedKeys(project, folder, originals);
