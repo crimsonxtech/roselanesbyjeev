@@ -1,3 +1,4 @@
+import { validateWatermark } from "./gallery-watermark-server";
 import {groups,identity,libraryPhotos} from "./gallery-library";
 import { studioPrefix } from "./studio-server";
 import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
@@ -99,6 +100,7 @@ function summary(item: Snapshot): GalleryEdit {
     allOrder:item.gallery.allOrder,
     name: item.gallery.coupleNames || item.gallery.projectName,
     cover: item.gallery.coverImage,
+    watermark: item.gallery.watermark,
     coverFocus: item.gallery.coverFocus,
     albums: item.gallery.albums ?? [],
     highlights: item.gallery.highlights ?? [],
@@ -276,6 +278,14 @@ function readFocus(value: unknown) {
 
 async function applyEdit(slug: string, gallery: StoredGallery, body: Record<string, unknown>) {
   const albums = gallery.albums ??= [];
+  if (body.action === "watermark") {
+    try {
+      gallery.watermark = await validateWatermark(body.watermark);
+    } catch {
+      throw bad("Check the watermark settings and use a visible PNG or SVG logo.");
+    }
+    return;
+  }
   if (body.action === "set-cover-focus") {
     const target = body.scope === "gallery" ? gallery :
       body.scope === "album" ? albums.find(a => a.id === body.album) : undefined;

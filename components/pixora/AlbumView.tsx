@@ -1,5 +1,6 @@
 "use client";
 
+import { usePixoraUI } from "./PixoraRoot";
 import GalleryCover from "./GalleryCover";
 import { Play } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -32,6 +33,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
         ensureAuthorized,
     } = useGallery();
     const viewer = useViewer();
+    const { toast } = usePixoraUI();
 
     const isFavoritesView = albumId === "favorites";
     const album = isFavoritesView ? undefined : (gallery.albums ?? []).find((a) => a.id === albumId);
@@ -169,6 +171,8 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
         try {
             if (selectedPhotos.length === 1) await downloadOriginal(selectedPhotos[0]);
             else await downloadZip(selectedPhotos, `${albumName}.zip`);
+        } catch {
+            toast("Download failed. Please try again.");
         } finally {
             setDownloading(false);
         }

@@ -54,6 +54,14 @@ test(
     const { prisma } = load("@/lib/prisma.ts");
     const slug = "test-" + require("crypto").randomUUID();
     let code;
+    let watermark;
+    const sharp = require("sharp");
+    const originalBytes = await sharp({ create: { width: 300, height: 200, channels: 3, background: "black" } })
+      .jpeg()
+      .toBuffer();
+    const logo = await sharp({ create: { width: 80, height: 40, channels: 4, background: "red" } })
+      .png()
+      .toBuffer();
     const pages = new Map();
     t.mock.method(global, "fetch", async (url, options) => {
       assert.match(String(url), /api.resend.com/);
@@ -61,6 +69,7 @@ test(
       return Response.json({ id: "mock" });
     });
     t.mock.method(galleryStorage(), "send", async (cmd) => {
+      if (cmd.constructor.name === "HeadObjectCommand") return { ETag: watermark ? "2" : "1" };
       if (cmd.constructor.name === "ListObjectsV2Command") {
         const prefix = storagePrefix(slug);
         pages.set(prefix, (pages.get(prefix) || 0) + 1);
@@ -68,11 +77,16 @@ test(
         return cmd.input.ContinuationToken
           ? { Contents: [file("2.jpg", "2021-01-01")] }
           : {
-              Contents: [file("1.jpg", "2022-01-01"), file("1t.webp", "2019-01-01"), file("other.jpg", "2018-01-01")],
+              Contents: [
+                file("1.jpg", "2022-01-01"),
+                file("1t.webp", "2019-01-01"),
+                file("other.jpg", "2018-01-01"),
+              ],
               NextContinuationToken: "second",
             };
       }
       assert.equal(cmd.constructor.name, "GetObjectCommand");
+      if (cmd.input.Key.endsWith(".jpg")) return { Body: { transformToByteArray: async () => originalBytes } };
       const base = "https://cdn.roselanesbyjeev.in/" + storagePrefix(slug);
       const photos = [1, 2].map((i) => ({
         display: base + i + ".webp",
@@ -80,11 +94,12 @@ test(
         thumb: base + i + "t.webp",
       }));
       return {
-        ETag: "1",
+        ETag: watermark ? "2" : "1",
         Metadata: { access: "pins" },
         Body: {
           transformToString: async () =>
             JSON.stringify({
+              watermark,
               pin: 1234,
               projectName: "Example",
               coverImage: photos[0].display,
@@ -134,6 +149,26 @@ test(
         const original = "?kind=original&photo=" + first.id;
         assert.equal((await call(guest, null, original)).status, 403);
         const downloader = await grant(guest, { action: "download", pin: pins.download });
+        assert.equal((await call(downloader, null, original)).status, 307);
+        watermark = {
+          enabled: true,
+          logo: "data:image/png;base64," + logo.toString("base64"),
+          ratio: 2,
+          x: 50,
+          y: 50,
+          size: 40,
+          opacity: 50,
+          padding: 3,
+        };
+        assert.equal((await call(guest, null, original)).status, 403);
+        const stamped = await call(downloader, null, original);
+        assert.equal(stamped.status, 200);
+        assert.equal(stamped.headers.get("location"), null);
+        const copy = sharp(Buffer.from(await stamped.arrayBuffer()));
+        assert.equal((await copy.metadata()).width, 300);
+        const pixel = await copy.extract({ left: 150, top: 100, width: 1, height: 1 }).raw().toBuffer();
+        assert.ok(Math.abs(pixel[0] - 127) < 4 && pixel[1] < 4);
+        watermark = undefined;
         assert.equal((await call(downloader, null, original)).status, 307);
         const verify = async (cookie) => {
           const email = "user@example.org";
@@ -271,4 +306,50 @@ test("multi-photo transfers and shared references preserve gallery originals", a
       assert.equal(names().length, 5);
       assert.equal(names("one", 0), "bdc");
     });
+});
+
+test("watermark changes only project settings and never writes a photo", async (t) => {
+  const sharp = require("sharp");
+  const bytes = await sharp({ create: { width: 40, height: 20, channels: 4, background: "white" } })
+    .png()
+    .toBuffer();
+  const logo = "data:image/png;base64," + bytes.toString("base64");
+  const mark = { logo, enabled: true, x: 100, y: 100, padding: 2, size: 18, opacity: 65, ratio: 2 };
+  let gallery,
+    revision = 1;
+  t.mock.method(galleryStorage(), "send", async (cmd) => {
+    if (cmd.constructor.name === "GetObjectCommand")
+      return { ETag: String(revision), Body: { transformToString: async () => JSON.stringify(gallery) } };
+    assert.equal(cmd.constructor.name, "PutObjectCommand");
+    assert.match(cmd.input.Key, /\.json$/);
+    gallery = JSON.parse(cmd.input.Body);
+    return { ETag: String(++revision) };
+  });
+  for (const petal of [true, false]) {
+    const previous = {
+      projectName: "Event",
+      coverImage: "cover",
+      albums: [
+        {
+          id: "a",
+          name: "Album",
+          coverFocus: { x: 32, y: 71 },
+          sections: [{ name: "All", photos: [{ thumb: "t", display: "d", original: "original" }] }],
+        },
+      ],
+    };
+    gallery = structuredClone(previous);
+    const update = (watermark) =>
+      withStudio(petal, () =>
+        editGallery("event", { revision: String(revision), action: "watermark", watermark }),
+      );
+    await assert.rejects(update({ ...mark, logo: "data:image/svg+xml,<svg/>" }));
+    await assert.rejects(update({ ...mark, x: 101 }));
+    assert.deepEqual(gallery, previous);
+    const saved = await update({ ...mark, ratio: 999 });
+    assert.deepEqual(saved.watermark, mark);
+    assert.deepEqual(gallery, { ...previous, watermark: mark });
+    await update({ ...mark, enabled: false });
+    assert.deepEqual(gallery, { ...previous, watermark: { ...mark, enabled: false } });
+  }
 });

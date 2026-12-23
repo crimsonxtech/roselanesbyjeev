@@ -1,4 +1,5 @@
 "use client";
+import GalleryMark from "./Watermark";
 import GalleryCover, { coverPosition } from "./GalleryCover";
 import { ArrowUpRight } from "lucide-react";
 
@@ -53,6 +54,7 @@ function AlbumList() {
                                             alt=""
                                         />
                                     )}
+                                    {image && <GalleryMark />}
                                     <span>{String(i + 1).padStart(2, "0")}</span>
                                 </div>
                                 <div className="card-details">

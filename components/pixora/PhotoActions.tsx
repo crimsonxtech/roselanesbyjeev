@@ -63,7 +63,7 @@ export default function PhotoActions({ photo }: { photo: Photo }) {
                     onClick={async (e) => {
                         e.stopPropagation();
                         if (!(await ensureAuthorized())) return;
-                        downloadOriginal(photo);
+                        await downloadOriginal(photo).catch(() => toast("Could not download the photo. Try again."));
                     }}
                 >
                     <Download size={17} />

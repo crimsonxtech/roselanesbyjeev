@@ -1,4 +1,5 @@
 "use client";
+import GalleryMark from "./Watermark";
 
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -79,6 +80,8 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
         setDownloading(true);
         try {
             await downloadOriginal(photo);
+        } catch {
+            toast("Download failed. Please try again.");
         } finally {
             setDownloading(false);
         }
@@ -242,6 +245,7 @@ function Slide({ photo, offset, zoomed, toggle }: { photo: Photo; offset: number
                     onLoad={() => setLoaded(true)}
                     onError={() => setFailed(true)}
                 />
+                <GalleryMark contain />
             </div>
         </div>
     );

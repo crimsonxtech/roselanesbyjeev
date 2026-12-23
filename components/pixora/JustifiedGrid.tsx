@@ -1,4 +1,5 @@
 "use client";
+import GalleryMark from "./Watermark";
 
 /* eslint-disable @next/next/no-img-element */
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -90,6 +91,7 @@ function JustifiedGrid({ photos, selectionMode, selected, onPhotoClick }: Props)
                             photo={photo}
                             index={index}
                             width={row.height * aspect}
+                            height={row.height}
                             selectionMode={selectionMode}
                             isSelected={selected.has(index)}
                             onPhotoClick={onPhotoClick}
@@ -106,6 +108,7 @@ function Thumbnail({
     photo,
     index,
     width,
+    height,
     selectionMode,
     isSelected,
     onPhotoClick,
@@ -113,6 +116,7 @@ function Thumbnail({
     photo: Photo;
     index: number;
     width: number;
+    height: number;
     selectionMode: boolean;
     isSelected: boolean;
     onPhotoClick: (index: number) => void;
@@ -139,6 +143,7 @@ function Thumbnail({
                 aria-label={`${selectionMode ? "Select" : "Open"} photo ${index + 1}`}
             >
                 <img loading="lazy" decoding="async" src={photo.thumb || photo.display} alt={photo.name || ""} />
+                <GalleryMark width={width} height={height} />
                 {isHidden(photo) && <span className="hidden-label">Hidden from guests</span>}
                 {isFavorite(photo) && (
                     <span className="saved-mark" aria-label="Favourite">

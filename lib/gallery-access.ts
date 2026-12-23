@@ -1,6 +1,7 @@
+import { markedDownload } from "./gallery-watermark-server";
 import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { prisma } from "./prisma";
 import { localKey, requireGallery, requireGalleryFolder } from "./gallery-admin-r2";
@@ -134,6 +135,7 @@ function indexGallery(slug: string, item: Awaited<ReturnType<typeof requireGalle
     project,
     photos,
     urls,
+    manifest: item.key,
     revision: item.revision,
     gallery: item.gallery,
     legacy: item.metadata.access !== "pins" && !item.gallery.passwordProtected,
@@ -142,10 +144,17 @@ function indexGallery(slug: string, item: Awaited<ReturnType<typeof requireGalle
 type Index = ReturnType<typeof indexGallery>;
 // Only immutable media lookups use this short cache. Permissions are always read live.
 const cache = new Map<string, { index: Index; until: number }>();
-async function indexFor(slug: string, media: boolean) {
+async function indexFor(slug: string, media: boolean, original: boolean) {
   const key = storagePrefix(slug);
   const hit = cache.get(key);
-  if (media && hit && hit.until > Date.now()) return hit.index;
+  if (media && hit && hit.until > Date.now()) {
+    if (!original) return hit.index;
+    // Revalidate the settings without transferring the entire manifest for every ZIP entry.
+    const current = await galleryStorage().send(
+      new HeadObjectCommand({ Bucket: galleryBucket, Key: hit.index.manifest }),
+    );
+    if (current.ETag === hit.index.revision) return hit.index;
+  }
   const index = indexGallery(slug, await requireGallery(slug));
   if (cache.size >= 8) cache.delete(cache.keys().next().value!);
   cache.set(key, { index, until: Date.now() + 15000 });
@@ -262,6 +271,7 @@ export function visibleGallery(slug: string, index: Index, state: Access, couple
   });
   const highlights = convert(gallery.highlights ?? []);
   return {
+    watermark: gallery.watermark?.enabled ? gallery.watermark : undefined,
     projectName: gallery.projectName,
     coupleNames: gallery.coupleNames,
     albums,
@@ -339,7 +349,9 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
       );
     const query = new URL(req.url).searchParams;
     const media = req.method === "GET" && query.has("photo");
-    const index = await indexFor(slug, media || query.has("since"));
+    // Downloads must see a newly enabled watermark even during the media cache window.
+    const original = media && query.get("kind") === "original";
+    const index = await indexFor(slug, media || query.has("since"), original);
     const { project, photos } = index;
     const key = "pixora-" + digest(project).slice(0, 24);
     const token = new NextRequest(req.url, { headers: req.headers }).cookies.get(key)?.value;
@@ -402,6 +414,11 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
         if (kind !== "original" && photo.original && url === photo.original) return fail("Preview unavailable", 404);
         const Key = localKey(slug, url);
         if (!Key) return fail("Unavailable", 404);
+        if (kind === "original" && index.gallery.watermark?.enabled) {
+          const object = await galleryStorage().send(new GetObjectCommand({ Bucket: galleryBucket, Key }));
+          if (!object.Body) return fail("Unavailable", 404);
+          return await markedDownload(await object.Body.transformToByteArray(), index.gallery.watermark);
+        }
         const location = await getSignedUrl(
           galleryStorage(),
           new GetObjectCommand({ Bucket: galleryBucket, Key, ResponseCacheControl: "private, no-store" }),

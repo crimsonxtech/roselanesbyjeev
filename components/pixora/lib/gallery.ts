@@ -54,8 +54,9 @@ export async function downloadOriginal(photo: Photo) {
         triggerDownload(url, filename);
         URL.revokeObjectURL(url);
     } catch (err) {
-        console.error("Download failed:", err);
-        triggerDownload(src, filename); // fallback
+        // Direct R2 redirects can still be saved when browser CORS blocks fetch.
+        if (err instanceof TypeError) triggerDownload(src, filename);
+        else throw err;
     }
 }
 
@@ -91,16 +92,11 @@ export async function downloadZip(
         const photo = photos[i];
         const url = photo.original || photo.display;
 
-        try {
-            const res = await fetch(url);
-            if (!res.ok) throw new Error("Failed to fetch image");
-            const blob = await res.blob();
-            const ext = "jpg";
-            const filename = photo.originalFilename ?? `${photo.name || "photo-" + (i + 1)}.${ext}`;
-            zip.file(zip.file(filename) ? `${i + 1}/${filename}` : filename, blob);
-        } catch (err) {
-            console.warn("Could not fetch for zip (likely CORS):", url, err);
-        }
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("Failed to fetch image");
+        const blob = await res.blob();
+        const filename = photo.originalFilename ?? `${photo.name || "photo-" + (i + 1)}.jpg`;
+        zip.file(zip.file(filename) ? `${i + 1}/${filename}` : filename, blob);
 
         onProgress(i + 1, photos.length);
     }

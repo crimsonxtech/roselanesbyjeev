@@ -1,3 +1,4 @@
+import type { Watermark } from "./gallery-watermark";
 import type { CoverFocus } from "@/components/pixora/lib/types";
 export const MAX_PHOTO_BYTES = 60 * 1024 * 1024;
 export const MAX_PROJECT_PHOTOS = 5000;
@@ -58,6 +59,7 @@ export type GalleryListItem = {
 };
 
 export type GalleryEdit = {
+  watermark?: Watermark;
   allOrder?:string[];
   revision: string;
   name: string;
@@ -69,6 +71,7 @@ export type GalleryEdit = {
 };
 
 export type GalleryOperation =
+  | { action: "watermark"; watermark: Watermark }
   | {action:"organize"; mode:"move"|"copy"|"remove"|"order"; source?:string; tab?:number; indices:number[]; destination?:string; target?:number}
   | { action: "add-tab" | "rename-tab"; album: string; section: number; name: string }
   | { action: "delete-tab"; target?:number; album: string; section: number }

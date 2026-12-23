@@ -1092,3 +1092,6 @@ html[data-studio="petalstories"] .pixora-root {
     display: none;
   }
 }
+
+.pixora-root #hero > .gallery-watermark { z-index:-1; }
+.pixora-root .ss-fade-out ~ .gallery-watermark { visibility:hidden; }

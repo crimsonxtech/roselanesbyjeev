@@ -1,4 +1,5 @@
 "use client";
+import GalleryMark from "./Watermark";
 
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -175,6 +176,7 @@ export default function Slideshow({ photos, startIndex = 0, onClose }: Props) {
         >
             <img className={`ss-image ${fadingOut ? "ss-fade-out" : ""}`} alt="" src={shown?.display} />
 
+            {shown && <GalleryMark key={shown.display} contain />}
             <div className="ss-topbar">
                 <button
                     className={`ss-icon-btn ss-back ${f("back")}`}

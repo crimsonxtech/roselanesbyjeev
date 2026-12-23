@@ -1,3 +1,4 @@
+import type { Watermark } from "@/lib/gallery-watermark";
 export interface Photo {
     id?: string;
     name?: string;
@@ -32,6 +33,7 @@ export interface Album {
 }
 
 export interface Gallery {
+    watermark?: Watermark;
     coverFocus?: CoverFocus;
     allOrder?:string[];
     createdAt?:string;

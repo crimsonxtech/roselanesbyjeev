@@ -1,6 +1,7 @@
 "use client";
 import { imageLabel } from "@/lib/gallery-library";
 import GalleryAccess from "./gallery-access";
+import GalleryWatermark from "./gallery-watermark";
 import type { GalleryJobs, Job } from "./gallery-jobs";
 import { addUnique } from "./gallery-jobs";
 import { PhotoPreview } from "./photo-preview";
@@ -391,6 +392,7 @@ export function GalleryProjectEditor({
   return (
     <section className="space-y-5">
       <GalleryAccess key={slug} slug={slug} gallery={gallery} />
+      <GalleryWatermark gallery={gallery} disabled={busy} save={save} />
       {error && (
         <p role="alert" className="rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">
           {error}

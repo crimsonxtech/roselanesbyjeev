@@ -1317,3 +1317,34 @@
   .frame-options button,.frame-footer button{font-size:12px;padding:7px}
   .frame-sliders,.cover-framing p{font-size:12px}
 }
+
+.watermark-panel {
+  container-type:inline-size;
+  font-size:14px;
+  & .wm-heading, & .wm-footer, & .wm-heading label {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  & .wm-heading {justify-content:space-between}
+  & .wm-heading label {cursor:pointer;position:relative}
+  & .wm-heading label:focus-within {outline:2px solid var(--accent)}
+  & .wm-heading input[type=checkbox] {width:20px;height:20px;accent-color:var(--accent)}
+  & .wm-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,32%);gap:20px}
+  & .wm-examples {background:var(--paper);border-radius:14px;display:grid;grid-template-columns:1.5fr 1fr;gap:12px;align-items:center;padding:14px}
+  & figure {min-width:0;text-align:center}
+  & figure div {position:relative;border-radius:8px;overflow:hidden;background:#645f60}
+  & figure img {position:absolute;width:100%;height:100%;object-fit:cover}
+  & figcaption {font-size:12px;margin-top:8px}
+  & .wm-presets {display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-block:8px 14px}
+  & .wm-presets button {border:1px solid var(--line);border-radius:9px;display:grid;place-items:center;height:38px}
+  & .wm-presets [aria-pressed=true] {background:var(--accent-wash);color:var(--accent);border-color:var(--accent)}
+  & fieldset label {display:block;font-size:13px}
+  & output {float:right;font-variant-numeric:tabular-nums}
+  & fieldset input[type=range] {display:block;width:100%;height:27px;padding:0;accent-color:var(--accent);cursor:pointer}
+  & .wm-dot {width:6px;height:6px;border-radius:50%;background:var(--muted)}
+  & .wm-footer {justify-content:flex-end;padding-right:48px}
+  & .wm-heading input[role=switch] {appearance:none;width:38px;height:22px;border-radius:20px;background:var(--muted);padding:3px;cursor:pointer}
+  & .wm-heading input[role=switch]::before {content:"";display:block;background:white;width:16px;height:16px;border-radius:50%;transition:transform .16s}
+  & .wm-heading input[role=switch]:checked {background:var(--accent)}
+  & .wm-heading input[role=switch]:checked::before {transform:translateX(16px)}
+}
+@container (max-width:580px) {
+  .watermark-panel .wm-layout {grid-template-columns:minmax(0,1fr)}
+}

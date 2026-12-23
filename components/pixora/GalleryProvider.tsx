@@ -1,4 +1,5 @@
 "use client";
+import { LogoDefinition } from "./LogoLayer";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { usePetal } from "@/components/studio-context";
 import Preloader from "./Preloader";
@@ -275,6 +276,7 @@ export default function GalleryProvider({
                     {preview === "guest" ? "Guest preview · View as couple" : "Couple preview · View as guest"}
                 </a>
             )}
+            {data.gallery.watermark?.enabled && <LogoDefinition mark={data.gallery.watermark} />}
             {children}
             {request && (
                 <PinModal
