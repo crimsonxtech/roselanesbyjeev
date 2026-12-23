@@ -138,7 +138,7 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
 
   const published = listing.items.filter(item => !item.interrupted);
   const interrupted = listing.items.filter(item => item.interrupted &&
-    !store.jobs.some(job => projectSlug(job.name) === item.slug));
+    !store.jobs.some(job => projectSlug(job.link || job.name) === item.slug));
 
   async function recover(item: GalleryListItem) {
     setLabel(item.slug);
@@ -188,7 +188,7 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
         <h1 className="text-2xl font-semibold tracking-tight">Client galleries</h1>
         <button type="button" disabled={busy} className={`${galleryPrimary} inline-flex items-center gap-2`}
           onClick={() => { const id = crypto.randomUUID();
-            const job = { id, name: "", albums: [newAlbum()] };
+            const job = { id, name: "", direct: true, albums: [{...newAlbum(), name:"Photos"}] };
             store.jobs.push(job);
             store.update(job);
             setSelected(id); setActive(null); setError(""); }}>

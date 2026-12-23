@@ -24,7 +24,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
         legacy,
         isFavorite,
         isHidden,
-        couple,
+        isClient,
         hidden,
         albums,
         choose,
@@ -178,7 +178,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
         }
     };
 
-    if (isFavoritesView && (collection && !hiddenView ? !privateAlbum : !couple))
+    if (isFavoritesView && (collection && !hiddenView ? !privateAlbum : !isClient))
         return (
             <div style={{ padding: 90, textAlign: "center" }}>
                 <FavoritesLink />
@@ -253,7 +253,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                             selectionMode={selectionMode}
                             selectedCount={selected.size}
                             removing={removing}
-                            couple={couple}
+                            isClient={isClient}
                             show={show}
                             onVisibility={() => {
                                 update("hidden", selectedPhotos, !show);

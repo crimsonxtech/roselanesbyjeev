@@ -47,7 +47,8 @@ export interface Gallery {
 }
 
 export interface Selections {
-  couple:boolean;
+  isClient:boolean;
+  publicAccess?:boolean;
   email?:string;
   favorites:string[];
   hidden:string[];

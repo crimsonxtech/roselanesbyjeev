@@ -17,7 +17,7 @@ export type PhotoSource = { id: string; type: PhotoMime };
 export type UploadedPhoto = PhotoSource & {modified?:number; name: string; width: number; height: number };
 export type AlbumDraft = { name: string; photos: UploadedPhoto[] };
 
-const reserved = new Set(["api", "dashboard", "login", "brand", "fonts", "pixora"]);
+const reserved = new Set(["api", "admin", "dashboard", "login", "brand", "fonts", "pixora", "petalstories"]);
 
 export function gallerySlug(name: unknown) {
   if (typeof name !== "string" || name.trim().length > 90) return "";

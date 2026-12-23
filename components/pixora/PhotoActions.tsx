@@ -8,7 +8,7 @@ import type { Photo } from "./lib/types";
 
 // Favorite / share / download bar shown on hover over a thumbnail.
 export default function PhotoActions({ photo }: { photo: Photo }) {
-    const { legacy, couple, choose, update, isHidden, isFavorite, toggleFavorite, ensureAuthorized } = useGallery();
+    const { legacy, isClient, choose, update, isHidden, isFavorite, toggleFavorite, ensureAuthorized } = useGallery();
     const { toast } = usePixoraUI();
     const fav = isFavorite(photo);
 
@@ -19,7 +19,7 @@ export default function PhotoActions({ photo }: { photo: Photo }) {
                     <FolderPlus size={17} />
                 </button>
             )}
-            {couple && (
+            {isClient && (
                 <>
                     <button
                         className="photo-action-btn"

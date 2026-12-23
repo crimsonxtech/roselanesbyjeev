@@ -1,5 +1,14 @@
 import { markedDownload } from "./gallery-watermark-server";
-import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+  createHash,
+  createHmac,
+  randomInt,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -17,10 +26,13 @@ import type { Gallery, Photo } from "@/components/pixora/lib/types";
 import { getResend } from "./resend";
 import { sender, studioSubject } from "./studio-email";
 
-type Role = "guest" | "couple";
+type Role = "guest" | "client";
 type Pin = Role | "download";
 type Album = { id: string; email: string; name: string; photos: string[] };
 type Access = {
+  visibility?: "private" | "public";
+  publicVersion?: string;
+  encrypted?: Partial<Record<Pin, string>>;
   estimatedCreatedAt?: string;
   checkedRevision?: string;
   expiresAt?: string;
@@ -35,6 +47,9 @@ type Access = {
 };
 type Session = { id: string; role: Role; version: string; download?: string; email?: string; expires: number };
 type Input = {
+  visibility?: "private" | "public";
+  role?: Pin;
+  projectId?: string;
   expiresAt?: string | null;
   action: string;
   pin: string;
@@ -90,14 +105,46 @@ async function ready() {
   }
   return migrated;
 }
+// Older galleries and signed sessions used the former role name. Keep the exact
+// verifier and version so changing the label does not rotate any credentials.
+function normalize(state: Access) {
+  for (const values of [state.pins, state.versions]) {
+    const old = values as typeof values & { couple?: string };
+    if (old.couple) {
+      values.client ??= old.couple;
+      delete old.couple;
+    }
+  }
+  return state;
+}
+function pinKey(project: string, role: Pin) {
+  return Buffer.from(sign("gallery-pin-encryption-v1", project, role), "base64url");
+}
+function seal(project: string, role: Pin, value: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", pinKey(project, role), iv);
+  return Buffer.concat([iv, cipher.update(value, "utf8"), cipher.final(), cipher.getAuthTag()]).toString(
+    "base64url",
+  );
+}
+function reveal(state: Access, project: string, role?: Pin) {
+  if (role !== "client" && role !== "guest" && role !== "download") return fail("Invalid PIN type.");
+  const encrypted = state.encrypted?.[role];
+  if (!encrypted) return fail("This older PIN still works. Re-enter and save it to enable viewing.");
+  const bytes = Buffer.from(encrypted, "base64url");
+  const cipher = createDecipheriv("aes-256-gcm", pinKey(project, role), bytes.subarray(0, 12));
+  cipher.setAuthTag(bytes.subarray(-16));
+  const pin = Buffer.concat([cipher.update(bytes.subarray(12, -16)), cipher.final()]).toString();
+  return reply({ pin });
+}
 async function read(project: string, media = false) {
   if (!(await ready())) return empty();
   const [row] = await (media
     ? prisma.$queryRaw<
         { state: Access }[]
-      >`SELECT jsonb_build_object('expiresAt',state->'expiresAt','versions',state->'versions','pins',state->'pins','hidden',state->'hidden') AS state FROM public."GalleryAccess" WHERE project=${project}`
+      >`SELECT jsonb_build_object('visibility',state->'visibility','publicVersion',state->'publicVersion','expiresAt',state->'expiresAt','versions',state->'versions','pins',state->'pins','hidden',state->'hidden') AS state FROM public."GalleryAccess" WHERE project=${project}`
     : prisma.$queryRaw<{ state: Access }[]>`SELECT state FROM public."GalleryAccess" WHERE project=${project}`);
-  return row?.state ?? empty();
+  return normalize(row?.state ?? empty());
 }
 // Serialize changes per gallery so two devices cannot overwrite each other's selections.
 async function change(project: string, fn: (s: Access) => Response) {
@@ -106,7 +153,7 @@ async function change(project: string, fn: (s: Access) => Response) {
     const [row] = await tx.$queryRaw<
       { state: Access }[]
     >`SELECT state FROM public."GalleryAccess" WHERE project=${project} FOR UPDATE`;
-    const result = fn(row.state);
+    const result = fn(normalize(row.state));
     await tx.$executeRaw`UPDATE public."GalleryAccess" SET state=${JSON.stringify(row.state)}::jsonb WHERE project=${project}`;
     return result;
   });
@@ -164,7 +211,8 @@ async function indexFor(slug: string, media: boolean, original: boolean) {
 // transaction open during R2 pagination or on a thumbnail request.
 const dating = new Map<string, Promise<string | undefined>>();
 async function creationDate(slug: string, index: Index, state: Access) {
-  if (index.gallery.createdAt || state.estimatedCreatedAt) return index.gallery.createdAt || state.estimatedCreatedAt;
+  if (index.gallery.createdAt || state.estimatedCreatedAt)
+    return index.gallery.createdAt || state.estimatedCreatedAt;
   if (state.checkedRevision === index.revision || !(await ready())) return;
   const { project } = index;
   const pending = dating.get(project);
@@ -204,6 +252,12 @@ function sessionFor(token: string | undefined, project: string, state: Access) {
   const [payload, signature] = token.split(".");
   if (!signature || !matches(sign("session", project, payload), signature)) return;
   const s = JSON.parse(Buffer.from(payload, "base64url").toString()) as Session;
+  if (String(s.role) === "couple") s.role = "client";
+  if (state.visibility === "public") {
+    if (s.role === "guest" && state.publicVersion && s.version === state.publicVersion && s.expires > Date.now())
+      return s;
+    return;
+  }
   if (s.expires > Date.now() && state.pins[s.role] && s.version === state.versions[s.role]) return s;
 }
 function grant(project: string, session: Session, key: string) {
@@ -218,8 +272,14 @@ function grant(project: string, session: Session, key: string) {
   });
   return response;
 }
-export function visibleGallery(slug: string, index: Index, state: Access, couple: boolean, preview = false): Gallery {
-  const hidden = new Set(couple ? [] : state.hidden);
+export function visibleGallery(
+  slug: string,
+  index: Index,
+  state: Access,
+  isClient: boolean,
+  preview = false,
+): Gallery {
+  const hidden = new Set(isClient ? [] : state.hidden);
   const { gallery, urls } = index;
   const src = (id: string, kind: string) => {
     if (preview) {
@@ -288,15 +348,16 @@ export async function previewAllowed(slug: string, url: string, item: Awaited<Re
   return !!id && !expired(state) && !state.hidden.includes(id);
 }
 function selections(state: Access, index: Index, session?: Session) {
-  const couple = !session || session.role === "couple";
+  const isClient = !session || session.role === "client";
   const hidden = new Set(state.hidden);
-  const valid = (ids: string[]) => ids.filter((id) => index.photos.has(id) && (couple || !hidden.has(id)));
+  const valid = (ids: string[]) => ids.filter((id) => index.photos.has(id) && (isClient || !hidden.has(id)));
   return {
-    configured: !!state.pins.couple,
-    couple,
+    configured: !!state.pins.client,
+    publicAccess: state.visibility === "public",
+    isClient,
     email: session?.email,
-    favorites: couple ? valid(state.favorites) : [],
-    hidden: couple ? valid(state.hidden) : [],
+    favorites: isClient ? valid(state.favorites) : [],
+    hidden: isClient ? valid(state.hidden) : [],
     albums: state.albums
       .filter((a) => !session || a.email === session.email)
       .map((a) => ({ ...a, photos: valid(a.photos) })),
@@ -304,16 +365,19 @@ function selections(state: Access, index: Index, session?: Session) {
 }
 function setPins(state: Access, project: string, b: Input) {
   const pins = { ...state.pins };
-  for (const role of ["guest", "couple", "download"] as const) {
+  const encrypted = { ...state.encrypted };
+  for (const role of ["guest", "client", "download"] as const) {
     const value = b[role];
     if (!value && pins[role]) continue;
     if (typeof value !== "string" || !/^\d{4,8}$/.test(value)) return fail("Enter 4–8 digits for each PIN.");
     pins[role] = sign("pin", project, value);
+    encrypted[role] = seal(project, role, value);
   }
   if (new Set(Object.values(pins)).size !== 3) return fail("Use three different PINs.");
-  for (const role of ["guest", "couple", "download"] as const)
+  for (const role of ["guest", "client", "download"] as const)
     if (pins[role] !== state.pins[role]) state.versions[role] = randomUUID();
   state.pins = pins;
+  state.encrypted = encrypted;
   state.limits = {};
   return reply({ ok: true });
 }
@@ -321,6 +385,14 @@ function expired(state: Access) {
   return !!state.expiresAt && Date.parse(state.expiresAt) <= Date.now();
 }
 function adminChange(state: Access, project: string, b: Input) {
+  if (b.action === "visibility") {
+    if (b.visibility !== "private" && b.visibility !== "public") return fail("Invalid visibility.");
+    if (b.projectId !== undefined && !project.endsWith("/" + b.projectId))
+      return fail("Gallery has changed.", 409);
+    state.visibility = b.visibility;
+    state.publicVersion = b.visibility === "public" ? randomUUID() : undefined;
+    return reply({ ok: true });
+  }
   if (b.action === "pins") return setPins(state, project, b);
   if (b.action === "delete-selection") {
     const idx = state.albums.findIndex((a) => a.id === b.album);
@@ -363,45 +435,50 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
         await uploadedKeys(slug, undefined, undefined, metadata);
         return reply({
           revision: index.revision,
-          files: getAllPhotos(index.gallery).map((p) => metadata.get(localKey(slug, p.original || p.display) ?? "")),
+          files: getAllPhotos(index.gallery).map((p) =>
+            metadata.get(localKey(slug, p.original || p.display) ?? ""),
+          ),
         });
       }
       if (admin) dates.createdAt = await creationDate(slug, index, state);
       if (admin && query.has("preview")) {
-        const couple = query.get("preview") === "couple";
+        const isClient = state.visibility !== "public" && query.get("preview") === "client";
         return reply({
           ...dates,
           revision: index.revision,
           legacy: false,
           download: false,
-          ...selections(state, index, { role: couple ? "couple" : "guest" } as Session),
-          gallery: visibleGallery(slug, index, state, couple, true),
+          ...selections(state, index, { role: isClient ? "client" : "guest" } as Session),
+          gallery: visibleGallery(slug, index, state, isClient, true),
         });
       }
       if (admin)
         return reply({
           ...dates,
           ...selections(state, index),
-          legacy: index.legacy && !state.pins.guest && process.env.GALLERY_REQUIRE_PINS !== "true",
+          legacy:
+            !state.visibility && index.legacy && !state.pins.guest && process.env.GALLERY_REQUIRE_PINS !== "true",
           revision: index.revision,
           ids: getAllPhotos(index.gallery).map(photoId),
         });
       if (expired(state)) return fail("Your gallery has expired.", 410);
       // Previously public projects stay viewable during the staged migration only.
-      const legacy = index.legacy && !state.pins.guest && process.env.GALLERY_REQUIRE_PINS !== "true";
+      const legacy =
+        !state.visibility && index.legacy && !state.pins.guest && process.env.GALLERY_REQUIRE_PINS !== "true";
+      const isPublic = state.visibility === "public";
       const s =
         sessionFor(token, project, state) ??
-        (legacy ? ({ role: "guest", download: undefined } as Session) : undefined);
+        (legacy || isPublic ? ({ role: "guest", download: undefined } as Session) : undefined);
       if (!s)
         return state.pins.guest
-          ? fail("Enter your couple or guest PIN.", 401)
+          ? fail("Enter your client or guest PIN.", 401)
           : fail("The photographer hasn’t set up access yet.", 403);
       if (media) {
         const id = query.get("photo")!;
         const photo = photos.get(id);
         if (!photo || (s.role === "guest" && state.hidden.includes(id))) return fail("Unavailable", 404);
         const kind = query.get("kind");
-        if (kind === "original" && (!state.pins.download || s.download !== state.versions.download))
+        if (kind === "original" && !isPublic && (!state.pins.download || s.download !== state.versions.download))
           return fail("Download PIN required.", 403);
         const url =
           kind === "original"
@@ -411,7 +488,8 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
               : kind === "display"
                 ? photo.display || photo.thumb
                 : null;
-        if (kind !== "original" && photo.original && url === photo.original) return fail("Preview unavailable", 404);
+        if (kind !== "original" && photo.original && url === photo.original)
+          return fail("Preview unavailable", 404);
         const Key = localKey(slug, url);
         if (!Key) return fail("Unavailable", 404);
         if (kind === "original" && index.gallery.watermark?.enabled) {
@@ -432,16 +510,16 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
       }
       dates.createdAt = await creationDate(slug, index, state);
       const revision = digest(
-        JSON.stringify([project, index.revision, s.role, s.role === "guest" ? state.hidden : []]),
+        JSON.stringify([project, index.revision, isPublic, s.role, s.role === "guest" ? state.hidden : []]),
       );
       return reply({
         ...dates,
         ...selections(state, index, s),
         legacy,
         revision,
-        download: !!state.pins.download && s.download === state.versions.download,
+        download: isPublic || (!!state.pins.download && s.download === state.versions.download),
         gallery:
-          query.get("since") === revision ? undefined : visibleGallery(slug, index, state, s.role === "couple"),
+          query.get("since") === revision ? undefined : visibleGallery(slug, index, state, s.role === "client"),
       });
     }
     if (
@@ -451,6 +529,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
       return fail("Invalid request.", 403);
     const b = (await req.json()) as Input;
     if (!b || typeof b.action !== "string") return fail("Invalid request.");
+    if (admin && b.action === "reveal") return reveal(await read(project), project, b.role);
     if (admin) return change(project, (state) => adminChange(state, project, b));
     if (b.action === "logout") {
       const res = reply({ ok: true });
@@ -460,16 +539,28 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
     const code = randomInt(100000, 1000000).toString();
     const result = await change(project, (state) => {
       if (expired(state)) return fail("Your gallery has expired.", 410);
-      if (!state.pins.guest) return fail("Access not configured.", 403);
-      const s = sessionFor(token, project, state);
+      const isPublic = state.visibility === "public";
+      if (isPublic && (b.action === "login" || b.action === "download")) return fail("No PIN required.");
+      if (!isPublic && !state.pins.guest) return fail("Access not configured.", 403);
+      const current = sessionFor(token, project, state);
+      const s =
+        current ??
+        (isPublic && b.action === "send"
+          ? ({
+              id: randomUUID(),
+              role: "guest",
+              version: state.publicVersion!,
+              expires: Date.now() + 86400000,
+            } as Session)
+          : undefined);
       if (b.action === "login" || b.action === "download") {
         if (b.action === "download" && !s) return fail("Sign in again.", 401);
         if (limited(state, b.action, 15)) return fail("Too many attempts. Try again in 10 minutes.", 429);
         const hash = sign("pin", project, String(b.pin));
         if (b.action === "login") {
-          const role = matches(state.pins.couple!, hash)
-            ? "couple"
-            : matches(state.pins.guest, hash)
+          const role = matches(state.pins.client!, hash)
+            ? "client"
+            : matches(state.pins.guest!, hash)
               ? "guest"
               : null;
           if (!role) return fail("Incorrect PIN.");
@@ -503,7 +594,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
           until: Date.now() + 600000,
           attempts: 0,
         };
-        return reply({ ok: true });
+        return current ? reply({ ok: true }) : grant(project, s, key);
       }
       if (b.action === "verify") {
         const otp = state.codes[s.id];
@@ -518,7 +609,8 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
         return grant(project, { ...s, email: otp.email }, key);
       }
       const { ids, action, add } = b;
-      if ((action === "hidden" || action === "favorites") && s.role !== "couple") return fail("Access denied.", 403);
+      if ((action === "hidden" || action === "favorites") && s.role !== "client")
+        return fail("Access denied.", 403);
       if (
         !Array.isArray(ids) ||
         ids.length > 5000 ||
@@ -528,7 +620,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
       const selected = new Set(ids);
       const update = (prev: string[]) =>
         add ? [...new Set([...prev, ...ids])] : prev.filter((id) => !selected.has(id));
-      if ((action === "favorites" || action === "hidden") && s.role === "couple" && typeof add === "boolean")
+      if ((action === "favorites" || action === "hidden") && s.role === "client" && typeof add === "boolean")
         state[action] = update(state[action]);
       else if (action === "create" && s.email) {
         const name = typeof b.name === "string" && b.name.trim();

@@ -5,7 +5,7 @@ import { usePetal } from "@/components/studio-context";
 import { useGallery } from "./GalleryProvider";
 import { getAllPhotos, photoKey } from "./lib/gallery";
 export default function FavoritesLink({ home, from }: { home?: boolean; from?: string }) {
-    const { legacy, couple, choose, logout, favorites, hidden, path, preview, gallery, createdAt, expiresAt, renewedAt } =
+    const { publicAccess, email, legacy, isClient, choose, logout, favorites, hidden, path, preview, gallery, createdAt, expiresAt, renewedAt } =
         useGallery();
     const petal = usePetal();
     const [info, setInfo] = useState(false);
@@ -29,7 +29,7 @@ export default function FavoritesLink({ home, from }: { home?: boolean; from?: s
                         <span>Gallery</span>
                     </Link>
                 )}
-                {couple && (
+                {isClient && (
                     <>
                         <Link href={path("favorites", filter)} aria-label="Favourites">
                             <Heart size={17} />
@@ -51,7 +51,7 @@ export default function FavoritesLink({ home, from }: { home?: boolean; from?: s
                         <Info size={18} />
                     </button>
                 )}
-                {!legacy && !preview && (
+                {!legacy && !preview && (!publicAccess || email) && (
                     <button onClick={logout} aria-label="Sign out">
                         <LogOut size={16} />
                     </button>

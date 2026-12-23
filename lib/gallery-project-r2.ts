@@ -104,7 +104,7 @@ export async function checkProjectName(name: unknown) {
   for (const key of galleryFiles) {
     const page = await galleryStorage().send(new ListObjectsV2Command({ Bucket: galleryBucket, Prefix: key, MaxKeys: 1 }));
     if (page.Contents?.some((item) => item.Key === key)) {
-      throw new GalleryProjectError("This project link already exists. Choose a different name.", 409);
+      throw new GalleryProjectError("This gallery link is taken. Choose a different link.", 409);
     }
   }
 }
@@ -345,13 +345,14 @@ export function galleryPhoto(slug: string, album: string, photo: UploadedPhoto, 
 }
 
 export async function publishGallery(body: Record<string, unknown>) {
-  const slug = requireProjectSlug(body.name);
+  if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 90) throw new GalleryProjectError("Enter a project name.");
+  const slug = requireProjectSlug(body.link ?? body.name);
   const name = (body.name as string).trim();
   if (!isGalleryId(body.projectId)) throw new GalleryProjectError("Invalid project ID.");
   const path = `/${encodeURIComponent(slug)}`;
   const existing = await existingProjectId(slug);
   if (existing === body.projectId) return { path };
-  if (existing !== null) throw new GalleryProjectError("This project link already exists.", 409);
+  if (existing !== null) throw new GalleryProjectError("This gallery link is taken. Choose a different link.", 409);
 
   const drafts = validateAlbums(body.albums);
   const available = await uploadedKeys(slug);
@@ -374,7 +375,7 @@ export async function publishGallery(body: Record<string, unknown>) {
   } catch (error) {
     if (httpStatus(error) !== 412) throw error;
     if (await existingProjectId(slug) !== body.projectId) {
-      throw new GalleryProjectError("This project link already exists.", 409);
+      throw new GalleryProjectError("This gallery link is taken. Choose a different link.", 409);
     }
   }
   return { path };

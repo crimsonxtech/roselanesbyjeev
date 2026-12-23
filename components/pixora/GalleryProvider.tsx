@@ -20,7 +20,7 @@ type Data = Selections & {
 };
 type Context = Data & {
     path: (album?: string, filters?: Record<string, string>) => string;
-    preview?: "guest" | "couple";
+    preview?: "guest" | "client";
     client: string;
     isFavorite: (photo: Photo) => boolean;
     isHidden: (photo: Photo) => boolean;
@@ -45,7 +45,7 @@ export default function GalleryProvider({
     errorTitle = "Gallery unavailable",
     children,
 }: {
-    preview?: "guest" | "couple";
+    preview?: "guest" | "client";
     client: string;
     draft?: boolean;
     showPreloader?: boolean;
@@ -77,7 +77,7 @@ export default function GalleryProvider({
                     gallery: JSON.parse(raw),
                     legacy: false,
                     download: false,
-                    couple: preview === "couple",
+                    isClient: preview === "client",
                     favorites: [],
                     hidden: [],
                     albums: [],
@@ -102,6 +102,7 @@ export default function GalleryProvider({
                 return;
             }
             if (res.ok) expire(false);
+            if (res.status === 403 && !body) { revision.current = ""; set(undefined); lock(false); }
             if (res.status === 401 && !preview) {
                 revision.current = "";
                 lock(true);
@@ -268,12 +269,12 @@ export default function GalleryProvider({
     }
     return (
         <GalleryContext.Provider key={data.revision} value={value}>
-            {preview && (
+            {preview && !data.publicAccess && (
                 <a
                     className="preview-switch"
-                    href={value.path(undefined, { role: preview === "guest" ? "couple" : "guest" })}
+                    href={value.path(undefined, { role: preview === "guest" ? "client" : "guest" })}
                 >
-                    {preview === "guest" ? "Guest preview · View as couple" : "Couple preview · View as guest"}
+                    {preview === "guest" ? "Guest preview · View as client" : "Client preview · View as guest"}
                 </a>
             )}
             {data.gallery.watermark?.enabled && <LogoDefinition mark={data.gallery.watermark} />}

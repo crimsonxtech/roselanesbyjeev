@@ -16,7 +16,7 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
   const { albums, running, target } = job;
   const all = albums.flatMap(a => a.photos);
   const ready = all.filter(p => p.result).length;
-  const slug = projectSlug(job.name);
+  const slug = projectSlug(job.link || job.name);
   const failed = all.filter(p => p.state === "failed");
   const canSkip = ready > 0 && ready + failed.length === all.length && albums.every(a => a.photos.some(p => p.result));
 
@@ -34,7 +34,7 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
   function validate(album?: UploadAlbum) {
     if (target) return;
     const names = albums.filter(a => !album || a === album || a.name.trim()).map(a => albumSlug(a.name));
-    if (!slug) throw Error("Enter a valid project name.");
+    if (!job.name.trim() || !slug) throw Error("Enter a project name and a valid gallery link.");
     if (names.some(n => !n) || new Set(names).size !== names.length)
       throw Error("Give each album a unique name. Favorites is reserved.");
   }
@@ -82,7 +82,7 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
               <ul className="max-h-72 divide-y divide-neutral-400/30 overflow-auto">
                 {issues.map(p => {
                   const query = new URLSearchParams({
-                    project: job.name, album: target ? album.id : album.name, existing: String(!!target),
+                    project: job.link || job.name, album: target ? album.id : album.name, existing: String(!!target),
                     id: p.id, type: p.type, studio: store.petal ? "petalstories" : "roselanes",
                   });
                   return <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
@@ -109,13 +109,35 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
       {!target && <label className="block text-sm">Project name
         <input required maxLength={90} value={job.name} disabled={running || job.checked}
           onChange={e => { job.name = e.target.value; store.update(job); }} className={galleryInput + " mt-1 block w-full"} />
-        {slug && <span className="break-all text-neutral-400">Gallery link /{slug}</span>}
       </label>}
+      {!target && <>
+        <label className="block text-sm">Custom gallery link
+          <input maxLength={90} value={job.link ?? ""} disabled={running || job.checked}
+            placeholder={projectSlug(job.name) || "your-gallery"} className={galleryInput+" mt-1 block w-full"}
+            onChange={e=>{ job.link=e.target.value; job.error=""; store.update(job); }}/>
+          <span className="block break-all text-xs mt-2">
+            {slug ? "Gallery link /"+slug : "Choose a valid, available link."} {job.checked?"Link locked for this upload.":"Leave blank to use the project name. The link locks when uploads start."}
+          </span>
+        </label>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Photo organization">
+          {[true,false].map(direct=><button key={String(direct)} type="button" aria-pressed={!!job.direct===direct}
+            className={!!job.direct===direct?galleryPrimary:control}
+            disabled={running||job.checked||albums.length!==1||!!job.recovered}
+            onClick={()=>{if (!!job.direct===direct)return;job.direct=direct;albums[0].name=direct?"Photos":"";store.update(job)}}>
+            {direct?"Direct upload":"Organize into albums"}
+          </button>)}
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" role="switch" disabled={running} checked={!!job.publicAccess}
+            onChange={e=>{job.publicAccess=e.target.checked;store.update(job)}}/>
+          {job.publicAccess?"Public · Anyone with the link can view and download":"Private · Set PINs after publishing"}
+        </label>
+      </>}
       <div className="grid gap-4 xl:grid-cols-2">
         {albums.map((album, i) => (
           <fieldset key={album.id} disabled={running} className="min-w-0 space-y-3 rounded-xl border border-neutral-700 p-4">
-            <legend className="px-1 text-sm">{target ? "Section " + (target.section + 1) : "Album " + (i + 1)}</legend>
-            {!target && <label className="block text-sm">Album name
+            <legend className="px-1 text-sm">{target ? "Section " + (target.section + 1) : job.direct ? "Photos" : "Album " + (i + 1)}</legend>
+            {!target && !job.direct && <label className="block text-sm">Album name
               <input maxLength={90} placeholder={store.petal ? "Family portraits" : i ? "Wedding" : "Engagement"}
                 value={album.name} disabled={album.photos.some(p => p.sourceUploaded)}
                 onChange={e => { album.name = e.target.value; store.update(job); }} className={galleryInput + " mt-1 block w-full"} />
@@ -151,7 +173,7 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
             <div className="flex flex-wrap gap-2">
               {album.photos.length > 0 && <button className={galleryPrimary}
                 disabled={!target && album.photos.every(p => p.result)} onClick={() => start(album)}>
-                {running ? "Working…" : target ? "Resume and add to album" : job.recovered ? "Resume album" : "Upload album photos"}
+                {running ? "Working…" : target ? "Resume and add to album" : job.recovered ? "Resume album" : job.direct ? "Upload photos" : "Upload album photos"}
               </button>}
               <button className={control} onClick={() => recover(album)}>Recover uploads</button>
               {albums.length > 1 && !album.photos.length && <button className={control}
@@ -177,8 +199,8 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
         ))}
       </div>
       {!target && <div className="flex flex-wrap items-center gap-3">
-        <button className={control} disabled={running || albums.length >= MAX_ALBUMS}
-          onClick={() => { albums.push(newAlbum()); store.update(job); }}>Add album</button>
+        {!job.direct && <button className={control} disabled={running || albums.length >= MAX_ALBUMS}
+          onClick={() => { albums.push(newAlbum()); store.update(job); }}>Add album</button>}
         <button type="button" className={control} disabled={!ready} onClick={()=>{try{previewDraft(job,store.petal)}catch(e){job.error=(e as Error).message;store.update(job)}}}>Preview ready photos</button>
         <button className={galleryPrimary} disabled={running || ready !== all.length || albums.some(a => !a.photos.length)}
           onClick={() => publish(false)}>Publish gallery</button>

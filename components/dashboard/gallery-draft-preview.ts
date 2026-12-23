@@ -5,7 +5,7 @@ import type { Gallery } from "@/components/pixora/lib/types";
 
 // A snapshot of ready references lives only in the new admin tab. No publish or upload.
 export function previewDraft(job: Job, petal: boolean) {
-  const project = projectSlug(job.name);
+  const project = projectSlug(job.link || job.name);
   const studio = petal ? "petalstories" : "roselanesbyjeev";
   const albums = job.albums.flatMap((a) => {
     const id = albumSlug(a.name);

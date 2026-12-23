@@ -5,6 +5,9 @@ export type UploadAlbum = { id: string; name: string; photos: PendingPhoto[] };
 export type Job = {
   id: string;
   name: string;
+  link?: string;
+  direct?: boolean;
+  publicAccess?: boolean;
   albums: UploadAlbum[];
   target?: { section: number; revision: string };
   recovered?: boolean;
@@ -176,15 +179,15 @@ export class GalleryJobs {
 
   async check(job: Job) {
     if (job.target || job.checked) return;
-    const slug = projectSlug(job.name);
-    if (!slug || this.jobs.some(j => j !== job && projectSlug(j.name) === slug))
-      throw Error("Choose a unique project name.");
-    await request(galleryEndpoint + "?name=" + encodeURIComponent(job.name), "GET", undefined, this.petal);
+    const slug = projectSlug(job.link || job.name);
+    if (!slug || this.jobs.some(j => j !== job && projectSlug(j.link || j.name) === slug))
+      throw Error("That gallery link is unavailable. Choose a different link.");
+    await request(galleryEndpoint + "?name=" + encodeURIComponent(job.link || job.name), "GET", undefined, this.petal);
     job.checked = true;
   }
 
   async recover(slug: string, folders: string[]) {
-    if (this.jobs.some(j => projectSlug(j.name) === slug)) throw Error("Open the existing draft to continue.");
+    if (this.jobs.some(j => projectSlug(j.link || j.name) === slug)) throw Error("Open the existing draft to continue.");
     const job: Job = {
       id: crypto.randomUUID(), name: slug, recovered: true,
       albums: folders.map(name => ({ ...newAlbum(), name })),
@@ -203,7 +206,7 @@ export class GalleryJobs {
   async scan(job: Job, album: UploadAlbum) {
     type Stored = PhotoSource & { name: string; preview?: string; bytes: number; etag?: string; complete: boolean };
     type Size = { width: number; height: number };
-    const destination = { project: job.name, album: job.target ? album.id : album.name, existing: !!job.target };
+    const destination = { project: job.link || job.name, album: job.target ? album.id : album.name, existing: !!job.target };
     const url = galleryEndpoint + "/photos";
     const { photos } = await request<{ photos: Stored[] }>(url, "POST", { ...destination, scan: true }, this.petal);
     const local = new Map(album.photos.map(p => [p.id, p]));
@@ -262,8 +265,11 @@ export class GalleryJobs {
       }));
       if (albums.some(a => !a.photos.length)) throw Error("Each album needs at least one ready photo.");
       const { path } = await request<{ path: string }>(galleryEndpoint, "POST", {
-        name: job.name, projectId: job.id, albums,
+        name: job.name, link: job.link || undefined, projectId: job.id, albums,
       }, this.petal);
+      if (job.publicAccess) {
+        await request(galleryEndpoint + path + "/access", "POST", {action:"visibility", visibility:"public", projectId:job.id}, this.petal);
+      }
       this.remove(job);
       onPublished(path);
     });
@@ -297,7 +303,7 @@ export class GalleryJobs {
       while (remaining.length) {
         const batch = remaining.splice(0, target ? 24 : remaining.length);
         await uploadGalleryPhotos(batch, {
-          project: job.name, album: target ? album.id : album.name, existing: !!target,
+          project: job.link || job.name, album: target ? album.id : album.name, existing: !!target,
         }, this.petal, persist => this.update(persist ? job : undefined, true));
         if (!target) break;
         const photos = batch.flatMap(p => p.result ? [p.result] : []);

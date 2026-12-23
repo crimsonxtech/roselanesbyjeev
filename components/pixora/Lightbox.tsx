@@ -21,7 +21,7 @@ interface Props {
 // Full-screen photo viewer: arrows / keyboard navigation, click-to-zoom,
 // favorite, share, download, and a hand-off to the slideshow.
 export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: Props) {
-    const { legacy, couple, choose, update, isHidden, isFavorite, toggleFavorite, ensureAuthorized } = useGallery();
+    const { legacy, isClient, choose, update, isHidden, isFavorite, toggleFavorite, ensureAuthorized } = useGallery();
     const { toast } = usePixoraUI();
     const { flashing, flash } = useFlash();
 
@@ -128,7 +128,7 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
                             <FolderPlus size={17} />
                         </button>
                     )}
-                    {couple && (
+                    {isClient && (
                         <>
                             <button
                                 className="lb-icon-btn"

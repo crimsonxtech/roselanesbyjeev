@@ -20,7 +20,7 @@ export default function GalleryHome() {
 }
 
 function AlbumList() {
-    const { gallery, path, legacy } = useGallery();
+    const { gallery, path, legacy, publicAccess } = useGallery();
 
     const albums = gallery.albums ?? [];
 
@@ -31,7 +31,7 @@ function AlbumList() {
                 title={gallery.coupleNames || gallery.projectName}
                 focus={gallery.coverFocus}
                 image={gallery.coverImage || albums[0]?.coverImage}
-                count={legacy ? "Photo collection" : "Private collection"}
+                count={legacy || publicAccess ? "Photo collection" : "Private collection"}
                 onView={() => document.getElementById("albumsSection")?.scrollIntoView()}
             />
             <main id="albumsSection">

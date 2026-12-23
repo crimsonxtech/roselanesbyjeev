@@ -20,7 +20,7 @@ export default async function Preview({
           key={[project, studio, role, draft].join(":")}
           draft={draft === "1"}
           client={project}
-          preview={role === "couple" ? "couple" : "guest"}
+          preview={role === "client" ? "client" : "guest"}
         >
           {album ? <AlbumView key={album} albumId={album} /> : <GalleryHome />}
         </GalleryProvider>

@@ -36,7 +36,7 @@ export default function PinGate({ check, onUnlock }: { check: (pin: string) => P
                     <LockKeyhole size={16} />
                 </div>
                 <h2>Private gallery</h2>
-                <p>Enter your couple or guest PIN</p>
+                <p>Enter your client or guest PIN</p>
 
                 <input
                     id="pinInput"

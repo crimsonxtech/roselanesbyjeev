@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { CheckCheck, FolderPlus, Eye, EyeOff, FolderMinus, Download, Heart, LoaderCircle, X } from "lucide-react";
 
 interface Props {
-    couple: boolean;
+    isClient: boolean;
     show: boolean;
     onVisibility: () => void;
     onSave: () => void;
@@ -23,7 +23,7 @@ interface Props {
 // "Select" button that expands into  ✕ · N selected · ♥ · ⬇  with a smooth
 // width animation (same FLIP technique as the original album.js).
 export default function SelectionToolbar({
-    couple,
+    isClient,
     show,
     onVisibility,
     onSave,
@@ -90,7 +90,7 @@ export default function SelectionToolbar({
                             <FolderMinus />
                         </button>
                     )}
-                    {couple && (
+                    {isClient && (
                         <>
                             <button
                                 className="toolbar-btn"

@@ -358,3 +358,34 @@ test("second laptop reuses 938 complete photos and repairs only the two missing 
     mock.mock.restore();
   }
 });
+
+test("custom links stay separate from titles and public access is opt-in across studios", async () => {
+  for (const petal of [false, true]) {
+    const puts = setup();
+    const store = new GalleryJobs(petal, "admin");
+    const job = Object.assign(makeJob("Reception", 1), { direct: true, link: "custom-link", publicAccess: petal });
+    job.albums[0].name = "Photos";
+    store.jobs.push(job);
+    await assert.rejects(store.check(makeJob("Custom Link", 1)), /different link/);
+    const changes = [];
+    global.fetch = async (url, init) => {
+      const body = init.body && JSON.parse(init.body);
+      if (url.pathname.endsWith("/access")) changes.push(body);
+      if (url.pathname.endsWith("/gallery") && body) {
+        assert.equal(body.link, job.link);
+        assert.equal(body.name, job.name);
+        return Response.json({path:"/custom-link"});
+      }
+      return Response.json(body ? {uploadUrl:body.project} : {width:20,height:10});
+    };
+    await store.upload(job, job.albums[0]);
+    assert.deepEqual(puts, [job.link]);
+    const restored = new GalleryJobs(petal, "admin").jobs[0];
+    assert.equal(restored.link, job.link);
+    assert.equal(restored.direct, true);
+    let published;
+    await store.publish(job, false, path => published=path);
+    assert.equal(published, "/custom-link", job.error);
+    assert.deepEqual(changes, petal ? [{action:"visibility",visibility:"public",projectId:job.id}] : []);
+  }
+});
