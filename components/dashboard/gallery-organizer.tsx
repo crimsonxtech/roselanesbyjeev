@@ -47,7 +47,10 @@ const collision: CollisionDetection = (args) => {
     ...args,
     droppableContainers: args.droppableContainers.filter((d) => type === "photo" || d.data.current?.kind === type),
   };
-  return args.pointerCoordinates ? pointerWithin(filtered) : closestCenter(filtered);
+  const hits = args.pointerCoordinates ? pointerWithin(filtered) : closestCenter(filtered);
+  // The sticky All button can overlap photo tiles during a drag.
+  const all = args.pointerCoordinates && hits.find(hit => hit.id === "album-all");
+  return all ? [all] : hits;
 };
 function useTile(d: Drag, busy: boolean) {
   const id = d.kind + ":" + d.i;
@@ -161,6 +164,11 @@ function Chip({
       </div>
     </div>
   );
+}
+function AllTab({active,busy,onOpen}:{active:boolean;busy:boolean;onOpen:()=>void}){
+  const {setNodeRef,isOver}=useDroppable({id:"album-all",data:{kind:"all"},disabled:active||busy});
+  return <button ref={setNodeRef} className={isOver?galleryPrimary:galleryControl}
+    aria-pressed={active} disabled={busy} onClick={onOpen}>All</button>;
 }
 function Destination({ album, i }: { album: Album; i: number }) {
   const { setNodeRef, isOver } = useDroppable({
@@ -441,6 +449,14 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
   }, [list, metadata, sort, byCapture, dates, pendingDates]);
   const picks = shown.filter((p) => selected.includes(p.position));
   const batch = (entry: Item) => (selected.includes(entry.position) ? picks : [entry]);
+  const inTab = album && album.id !== HI && tab !== undefined && !isPlaceholderTab(album.sections[tab]?.name);
+  async function returnToAll(entries:Item[]){
+    if(!inTab || !album || tab===undefined || busy || !entries.length)return;
+    openFolder([]);
+    if(await save({action:"tab-photos",album:album.id,section:tab,indices:entries.map(e=>e.position),mode:"detach",deleteTab:false})){
+      switchTo(album.id);
+    }
+  }
   const removing = album && removal?.revision === gallery.revision ? album.sections[removal.section] : undefined;
   async function finishRemoval(mode:"detach"|"delete") {
     if(!album || !removal || !removing || busy)return;
@@ -457,7 +473,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     sortBy?: GallerySort,
   ) {
     if (!entries.length || busy) return;
-    if(mode==="remove" && album && album.id!==HI && tab!==undefined && !isPlaceholderTab(album.sections[tab]?.name)){
+    if(mode==="remove" && inTab && tab!==undefined){
       askRemoval({section:tab,indices:entries.map(e=>e.position),whole:false,revision:gallery.revision});
       return;
     }
@@ -483,7 +499,10 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
       select([]);
       openFolder([]);
       setSort(undefined);
-      if (destination) switchTo(destination, target);
+      if (destination) {
+        const section=gallery.albums.find(a=>a.id===destination)?.sections[target??0];
+        switchTo(destination, isPlaceholderTab(section?.name)?undefined:target);
+      }
     }
   }
   function rename(item: Item) {
@@ -512,7 +531,9 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         switchTo(album.id, tab === undefined ? undefined : next.indexOf(album.sections[tab]));
     } else if (a.kind === "photo") {
       const entries = batch(list[a.i]);
-      if (b.kind === "photo") {
+      if (over.id==="album-all" || (b.kind==="album" && gallery.albums[b.i]?.id===source)) {
+        await returnToAll(entries);
+      } else if (b.kind === "photo") {
         const rest = shown.filter((e) => !entries.includes(e));
         const target = rest.findIndex((e) => e.position === b.i);
         if (target < 0) return;
@@ -559,7 +580,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     >
       <p className="text-xs opacity-80">
         Drag to move photos. Hover over an album to choose a tab, or drop on the album for its first tab. The folder
-        button and All images add copies without uploading again.
+        button adds copies. Drop on All to remove photos from the current tab and keep them in the album.
       </p>
       <div className="organizer-bar space-y-2" data-dragging={!!dragging}>
         <div className="organizer-row">
@@ -608,9 +629,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         ) : (
           showTabs && (
             <div className="organizer-row">
-              <button className={galleryControl} aria-pressed={tab === undefined} onClick={() => switchTo(album.id)}>
-                All
-              </button>
+              <AllTab active={tab===undefined} busy={busy} onOpen={()=>switchTo(album.id)}/>
               {album.sections.map((s, i) => !isPlaceholderTab(s.name) && (
                 <Chip
                   key={album.id + ":" + i + ":" + s.name}
@@ -729,7 +748,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
           <div className="flex flex-wrap gap-2">
             <button className={galleryControl} disabled={busy} onClick={()=>askRemoval(undefined)}>Cancel</button>
             <button className={galleryPrimary} disabled={busy} onClick={()=>finishRemoval("detach")}>
-              {removal.whole ? (removal.indices.length ? "Delete tab, keep photos" : "Delete empty tab") : "Remove from tab"}
+              {removal.whole ? (removal.indices.length ? "Remove tab, keep photos in All" : "Delete empty tab") : "Remove from this tab"}
             </button>
             {!!removal.indices.length && <button className={galleryControl+" text-red-500"} disabled={busy}
               onClick={()=>finishRemoval("delete")}>Delete permanently</button>}
@@ -748,12 +767,15 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
             <X />
           </button>
           <h3>Add {folder.length} photo(s) to…</h3>
-          <p className="mb-3 text-sm">The original stays in its current location.</p>
+          <p className="mb-3 text-sm">{inTab ? "Choose All in this album to remove the selection from this tab. Other destinations add a copy." : "The original stays in its current location."}</p>
           {gallery.albums.map((a) => (
             <div key={a.id} className="mb-4">
               <strong>{a.name}</strong>
               <div className="flex flex-wrap gap-2">
+                {inTab && a.id===source && <button className={galleryPrimary} disabled={busy}
+                  onClick={()=>returnToAll(folder)}>All</button>}
                 {(a.sections.length ? a.sections : [{ name: "Photos" }]).map((s, i) => (
+                  inTab && a.id===source && (isPlaceholderTab(s.name)||i===tab) ? null :
                   <button
                     key={i}
                     className={galleryControl}

@@ -367,7 +367,8 @@ test("multi-photo transfers and shared references preserve gallery originals", a
         target: 0,
         revision: String(rev),
       });
-      assert.equal(manifest.albums[0].sections.length, 1);
+      assert.equal(manifest.albums[0].sections.length, 2);
+      assert.equal(names("one", 1), "a", "older dashboard removals keep photos in All");
       assert.equal(names().length, 5);
       assert.equal(names("one", 0), "bdc");
       const tabPhotos = (indices, mode, deleteTab = false) =>

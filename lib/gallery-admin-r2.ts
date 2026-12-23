@@ -348,7 +348,13 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
     target.coverFocus = readFocus(body.focus);
     return;
   }
-  if(body.action==="organize")return organize(gallery,body);
+  if (body.action === "organize") {
+    // Older dashboards send a generic removal without an explicit deletion choice.
+    if (body.mode === "remove" && body.tab !== undefined && body.source !== HIGHLIGHTS_COLLECTION) {
+      body = { action:"tab-photos", mode:"detach", album:body.source, section:body.tab,
+        indices:body.indices, deleteTab:false };
+    } else return organize(gallery, body);
+  }
   if (body.action === "rename") {
     const name = validName(body.name);
     gallery.coupleNames = name;
