@@ -1,5 +1,7 @@
 "use client";
-import { Eye, EyeOff } from "lucide-react";
+import { GalleryExpiration } from "./gallery-expiration";
+import { usePhotoSelection } from "../use-photo-selection";
+import { Eye, EyeOff, X } from "lucide-react";
 import { GalleryShare } from "./gallery-sharing";
 import { imageLabel } from "@/lib/gallery-library";
 import { useState, useEffect } from "react";
@@ -7,8 +9,8 @@ import { getAllPhotos } from "@/components/pixora/lib/gallery";
 import { DownloadPhotos } from "./gallery-download";
 import type { Photo, Selections } from "@/components/pixora/lib/types";
 import type { GalleryEdit } from "@/lib/gallery-project";
-import {deleted} from "./gallery-recovery";
-import type {RecoveryEntry} from "@/lib/gallery-project";
+import { deleted } from "./gallery-recovery";
+import type { RecoveryEntry } from "@/lib/gallery-project";
 import { PhotoPreview, previewSource } from "./photo-preview";
 import {
   galleryEndpoint,
@@ -22,6 +24,7 @@ import {
 type Info = Selections & {
   createdAt?: string;
   expiresAt?: string;
+  remainingMs?: number;
   renewedAt?: string;
   revision: string;
   configured: boolean;
@@ -110,11 +113,13 @@ function PinField({
   );
 }
 export default function GalleryAccess({
+  panel,
   url,
   studio,
   slug,
   gallery,
 }: {
+  panel: string;
   url: string;
   studio: string;
   slug: string;
@@ -146,7 +151,7 @@ export default function GalleryAccess({
     wait(true);
     notify("");
     try {
-      const result=await request<{undo?:RecoveryEntry}>(path, "POST", body);
+      const result = await request<{ undo?: RecoveryEntry }>(path, "POST", body);
       deleted(result.undo);
       set(await request<Info>(path));
       notify("Changes saved.");
@@ -156,224 +161,200 @@ export default function GalleryAccess({
       wait(false);
     }
   }
-  const expiry = data?.expiresAt ? new Date(data.expiresAt) : undefined;
+
   return (
     <div className="space-y-3 text-sm">
+      {!data && !message && <p role="status">Opening {panel.toLowerCase()}…</p>}
       {data && (
         <>
-          <GalleryShare
-            key={url + generation + data.publicAccess + gallery.revision}
-            path={path}
-            url={url}
-            studio={studio}
-            title={gallery.name}
-            open={!!data.publicAccess}
-            configured={data.configured}
-          />
-          <div className="gallery-panel flex flex-wrap gap-3 items-center">
-            <button
-              role="switch"
-              aria-label="Public gallery"
-              aria-checked={!!data.publicAccess}
-              disabled={busy}
-              className={data.publicAccess ? galleryPrimary : galleryControl}
-              onClick={() => {
-                if (
-                  data.publicAccess ||
-                  confirm(
-                    "Anyone with this link will be able to view and download visible photos without a PIN. Make this gallery public?",
-                  )
-                )
-                  void change({ action: "visibility", visibility: data.publicAccess ? "private" : "public" });
-              }}
-            >
-              {data.publicAccess ? "Public" : "Private"} · Switch to {data.publicAccess ? "private" : "public"}
-            </button>
-            <span>
-              {data.publicAccess
-                ? "Anyone with the link can view and download. Hidden photos stay private."
-                : data.legacy
-                  ? "Legacy link access is active until you set PINs."
-                  : data.configured
-                    ? "PINs required to view and download."
-                    : "Set all three PINs before sharing."}
-            </span>
-          </div>
-          {!data.publicAccess && (
-            <details
-              className="gallery-panel"
-              onToggle={(e) => {
-                if (!e.currentTarget.open) reset((n) => n + 1);
-              }}
-            >
-              <summary>Gallery PINs {data.configured ? "" : "· Set up access"}</summary>
-              {data.legacy && (
-                <p>This older gallery is still viewable by link. Save all three PINs to turn on private access.</p>
-              )}
-              <p>
-                {data.configured
-                  ? "Use 4 digits for new PINs. Leave a PIN empty to keep it. Changing a PIN revokes that access."
-                  : "Set all three PINs before sharing. Use different 4-digit numbers."}
-              </p>
-              <form
-                className="flex flex-wrap items-end gap-3"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget;
-                  wait(true);
-                  try {
-                    await request(path, "POST", { action: "pins", ...Object.fromEntries(new FormData(form)) });
-                    set({ ...data, configured: true, legacy: false });
-                    reset((n) => n + 1);
-                    notify("PINs saved. Share them privately.");
-                  } catch (e) {
-                    notify(errorText(e));
-                  } finally {
-                    wait(false);
-                  }
-                }}
-              >
-                {["client", "guest", "download"].map((name) => (
-                  <PinField
-                    key={name + generation}
-                    name={name}
-                    path={path}
-                    configured={data.configured}
-                    notify={notify}
-                  />
-                ))}
-                <button className={galleryPrimary} disabled={busy}>
-                  Save PINs
-                </button>
+          {panel === "Sharing" && (
+            <GalleryShare
+              key={url + generation + data.publicAccess + gallery.revision}
+              path={path}
+              url={url}
+              studio={studio}
+              title={gallery.name}
+              open={!!data.publicAccess}
+              configured={data.configured}
+            />
+          )}
+          {panel === "Access & expiry" && (
+            <>
+              <div className="gallery-panel flex flex-wrap gap-3 items-center">
                 <button
-                  type="button"
-                  className={galleryControl}
+                  role="switch"
+                  aria-label="Public gallery"
+                  aria-checked={!!data.publicAccess}
                   disabled={busy}
-                  onClick={async () => {
+                  className={data.publicAccess ? galleryPrimary : galleryControl}
+                  onClick={() => {
                     if (
-                      data.configured &&
-                      !confirm(
-                        "Replace all three PINs? The old PINs will stop working and viewers will need to sign in again.",
+                      data.publicAccess ||
+                      confirm(
+                        "Anyone with this link will be able to view and download visible photos without a PIN. Make this gallery public?",
                       )
                     )
-                      return;
-                    wait(true);
-                    try {
-                      await request(path, "POST", { action: "regenerate-pins" });
-                      reset((n) => n + 1);
-                      set({ ...data, configured: true, legacy: false });
-                      notify("Three new PINs saved. Use the eye buttons to view them.");
-                    } catch (e) {
-                      notify(errorText(e));
-                    } finally {
-                      wait(false);
-                    }
+                      void change({ action: "visibility", visibility: data.publicAccess ? "private" : "public" });
                   }}
                 >
-                  {data.configured ? "Regenerate all three PINs" : "Generate all three PINs"}
+                  {data.publicAccess ? "Public" : "Private"} · Switch to {data.publicAccess ? "private" : "public"}
                 </button>
-              </form>
-            </details>
-          )}
-          <details className="gallery-panel">
-            <summary>
-              Expiration ·{" "}
-              {expiry
-                ? expiry.getTime() <= Date.now()
-                  ? "Expired"
-                  : "Until " + expiry.toLocaleString()
-                : "No expiration"}
-            </summary>
-            <p>
-              Created · {data.createdAt ? new Date(data.createdAt).toLocaleString() : "Date unavailable"}{" "}
-              {data.renewedAt && " · Last renewed " + new Date(data.renewedAt).toLocaleString()}
-            </p>
-            <form
-              key={data.expiresAt || "none"}
-              className="flex flex-wrap items-end gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const time = new Date(String(new FormData(e.currentTarget).get("date")));
-                if (time.getTime() <= Date.now() && !confirm("Expire this gallery immediately?")) return;
-                void change({ action: "expiry", expiresAt: time.toISOString() });
-              }}
-            >
-              <label className="grid gap-1">
-                Expires in {Intl.DateTimeFormat().resolvedOptions().timeZone}
-                <input
-                  className={galleryInput}
-                  type="datetime-local"
-                  name="date"
-                  required
-                  defaultValue={
-                    expiry ? new Date(+expiry - expiry.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ""
-                  }
-                />
-              </label>
-              <button className={galleryPrimary} disabled={busy}>
-                {expiry && +expiry <= Date.now() ? "Renew gallery" : "Save expiration"}
-              </button>
-              {expiry && (
-                <button
-                  type="button"
-                  className={galleryControl}
-                  disabled={busy}
-                  onClick={() => change({ action: "expiry", expiresAt: null })}
-                >
-                  Remove expiration
-                </button>
-              )}
-            </form>
-          </details>
-          <details className="gallery-panel">
-            <summary>
-              Selections ·{" "}
+                <span>
+                  {data.publicAccess
+                    ? "Anyone with the link can view and download. Hidden photos stay private."
+                    : data.legacy
+                      ? "Legacy link access is active until you set PINs."
+                      : data.configured
+                        ? "PINs required to view and download."
+                        : "Set all three PINs before sharing."}
+                </span>
+              </div>
               {!data.publicAccess && (
-                <>
-                  {data.favorites.length} favourites · {data.hidden.length} hidden ·
-                </>
-              )}{" "}
-              {data.albums.length} personal albums
-            </summary>
-            <button
-              className={galleryControl}
-              onClick={() =>
-                request<Info>(path)
-                  .then(set)
-                  .catch((e) => notify(errorText(e)))
-              }
-            >
-              Refresh selections
-            </button>
-            {[
-              ...(data.publicAccess
-                ? []
-                : [
-                    { id: "fav", name: "Favourites", email: "", photos: data.favorites },
-                    { id: "hidden", name: "Hidden from guests", email: "", photos: data.hidden },
-                  ]),
-              ...data.albums,
-            ].map((a) => (
-              <details key={a.id}>
-                <summary className="cursor-pointer break-words">
-                  {a.name} ({a.photos.length}) {a.email && " · " + a.email}
-                </summary>
-                <Selection name={a.name} photos={a.photos.flatMap((id) => byId.get(id) ?? [])} />
-                {a.email && (
-                  <button
-                    disabled={busy}
-                    className={galleryControl}
-                    onClick={() => {
-                      if (confirm("Delete " + a.name + " by " + a.email + "? Original photos will be kept. You can undo this for 5 minutes."))
-                        void change({ action: "delete-selection", album: a.id });
+                <details
+                  open
+                  className="gallery-panel"
+                  onToggle={(e) => {
+                    if (!e.currentTarget.open) reset((n) => n + 1);
+                  }}
+                >
+                  <summary>Gallery PINs {data.configured ? "" : "· Set up access"}</summary>
+                  {data.legacy && (
+                    <p>
+                      This older gallery is still viewable by link. Save all three PINs to turn on private access.
+                    </p>
+                  )}
+                  <p>
+                    {data.configured
+                      ? "Use 4 digits for new PINs. Leave a PIN empty to keep it. Changing a PIN revokes that access."
+                      : "Set all three PINs before sharing. Use different 4-digit numbers."}
+                  </p>
+                  <form
+                    className="flex flex-wrap items-end gap-3"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const form = e.currentTarget;
+                      wait(true);
+                      try {
+                        await request(path, "POST", { action: "pins", ...Object.fromEntries(new FormData(form)) });
+                        set({ ...data, configured: true, legacy: false });
+                        reset((n) => n + 1);
+                        notify("PINs saved. Share them privately.");
+                      } catch (e) {
+                        notify(errorText(e));
+                      } finally {
+                        wait(false);
+                      }
                     }}
                   >
-                    Delete personal album
-                  </button>
-                )}
-              </details>
-            ))}
-          </details>
+                    {["client", "guest", "download"].map((name) => (
+                      <PinField
+                        key={name + generation}
+                        name={name}
+                        path={path}
+                        configured={data.configured}
+                        notify={notify}
+                      />
+                    ))}
+                    <button className={galleryPrimary} disabled={busy}>
+                      Save PINs
+                    </button>
+                    <button
+                      type="button"
+                      className={galleryControl}
+                      disabled={busy}
+                      onClick={async () => {
+                        if (
+                          data.configured &&
+                          !confirm(
+                            "Replace all three PINs? The old PINs will stop working and viewers will need to sign in again.",
+                          )
+                        )
+                          return;
+                        wait(true);
+                        try {
+                          await request(path, "POST", { action: "regenerate-pins" });
+                          reset((n) => n + 1);
+                          set({ ...data, configured: true, legacy: false });
+                          notify("Three new PINs saved. Use the eye buttons to view them.");
+                        } catch (e) {
+                          notify(errorText(e));
+                        } finally {
+                          wait(false);
+                        }
+                      }}
+                    >
+                      {data.configured ? "Regenerate all three PINs" : "Generate all three PINs"}
+                    </button>
+                  </form>
+                </details>
+              )}
+              <GalleryExpiration
+                key={(data.expiresAt ?? "none") + (data.remainingMs ?? "")}
+                data={data}
+                change={change}
+                busy={busy}
+              />
+            </>
+          )}
+          {panel === "Selections" && (
+            <details open className="gallery-panel">
+              <summary>
+                Selections ·{" "}
+                {!data.publicAccess && (
+                  <>
+                    {data.favorites.length} favourites · {data.hidden.length} hidden ·
+                  </>
+                )}{" "}
+                {data.albums.length} personal events
+              </summary>
+              <button
+                className={galleryControl}
+                onClick={() =>
+                  request<Info>(path)
+                    .then(set)
+                    .catch((e) => notify(errorText(e)))
+                }
+              >
+                Refresh selections
+              </button>
+              {[
+                ...(data.publicAccess
+                  ? []
+                  : [
+                      { id: "fav", name: "Favourites", email: "", photos: data.favorites },
+                      { id: "hidden", name: "Hidden from guests", email: "", photos: data.hidden },
+                    ]),
+                ...data.albums,
+              ].map((a) => (
+                <details key={a.id}>
+                  <summary className="cursor-pointer break-words">
+                    {a.name} ({a.photos.length}) {a.email && " · " + a.email}
+                  </summary>
+                  <Selection name={a.name} photos={a.photos.flatMap((id) => byId.get(id) ?? [])} />
+                  {a.email && (
+                    <button
+                      disabled={busy}
+                      className={galleryControl}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Delete " +
+                              a.name +
+                              " by " +
+                              a.email +
+                              "? Original photos will be kept. You can undo this for 5 minutes.",
+                          )
+                        )
+                          void change({ action: "delete-selection", album: a.id });
+                      }}
+                    >
+                      Delete personal event
+                    </button>
+                  )}
+                </details>
+              ))}
+            </details>
+          )}
         </>
       )}
       <p role="status">{message}</p>
@@ -383,17 +364,51 @@ export default function GalleryAccess({
 
 function Selection({ name, photos }: { name: string; photos: Photo[] }) {
   const [selected, set] = useState<string[]>([]);
-  const picks = photos.filter((p) => selected.includes(p.display));
+  const pick = usePhotoSelection(
+    photos.map((p) => p.display),
+    selected,
+    set,
+    name,
+  );
+  useEffect(() => {
+    if (!selected.length) return;
+    function clear(e: KeyboardEvent) {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) pick.clear();
+    }
+    document.addEventListener("keydown", clear);
+    return () => document.removeEventListener("keydown", clear);
+  });
+  const selectedIds = new Set(selected);
+  const picks = photos.filter((p) => selectedIds.has(p.display));
   return (
     <div className="my-3 space-y-3">
       <div className="flex flex-wrap gap-2">
+        {!!picks.length && (
+          <button aria-label="Clear selection" onClick={pick.clear}>
+            <X size={17} />
+          </button>
+        )}
         <DownloadPhotos name={name} photos={photos} label="Download all ZIP" />
         <DownloadPhotos name={name} photos={picks} label={"Download selected (" + picks.length + ")"} />
       </div>
-      <div className="grid max-h-96 grid-cols-2 gap-3 overflow-auto md:grid-cols-4 xl:grid-cols-5">
-        {photos.map((p) => (
-          <div className="min-w-0" key={p.display}>
-            <a href={previewSource(p.display)} target="_blank" rel="noreferrer">
+      <div
+        data-pick-scroll
+        onMouseDownCapture={(e) => pick.begin(e, true)}
+        className="grid max-h-96 grid-cols-2 gap-3 overflow-auto md:grid-cols-4 xl:grid-cols-5"
+      >
+        {photos.map((p, i) => (
+          <div data-pick={i} className="min-w-0" key={p.display}>
+            <a
+              href={previewSource(p.display)}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => {
+                if (e.shiftKey) {
+                  e.preventDefault();
+                  pick.toggle(p.display, true);
+                }
+              }}
+            >
               <PhotoPreview
                 loading="lazy"
                 src={p.thumb}
@@ -405,10 +420,8 @@ function Selection({ name, photos }: { name: string; photos: Photo[] }) {
               <label className="min-w-0 break-all">
                 <input
                   type="checkbox"
-                  checked={selected.includes(p.display)}
-                  onChange={(e) =>
-                    set(e.target.checked ? [...selected, p.display] : selected.filter((id) => id !== p.display))
-                  }
+                  checked={selectedIds.has(p.display)}
+                  onChange={(e) => pick.toggle(p.display, (e.nativeEvent as MouseEvent).shiftKey)}
                 />{" "}
                 {imageLabel(p)}
               </label>

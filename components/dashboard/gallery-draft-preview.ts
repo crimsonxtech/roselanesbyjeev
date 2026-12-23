@@ -27,13 +27,14 @@ export function previewDraft(job: Job, petal: boolean) {
         },
       ];
     });
+    const cover = photos.find(photo => photo.id === a.coverId) ?? photos[0];
     return photos.length
       ? [
           {
             id,
             name: a.name,
-            coverImage: photos[0].display,
-            thumbnail: photos[0].thumb,
+            coverImage: cover.display,
+            thumbnail: cover.thumb,
             sections: [{ name: "Photos", photos }],
           },
         ]

@@ -24,12 +24,13 @@ interface Props {
     photos: Photo[];
     selectionMode: boolean;
     selected: Set<number>;
-    onPhotoClick: (index: number) => void;
+    onPhotoClick: (index: number,shift:boolean) => void;
+    begin:React.MouseEventHandler<HTMLDivElement>;
 }
 
 // Justified (Google-Photos-style) rows: every full row is stretched so the
 // photos exactly fill the container width.
-function JustifiedGrid({ photos, selectionMode, selected, onPhotoClick }: Props) {
+function JustifiedGrid({ photos, selectionMode, selected, onPhotoClick, begin }: Props) {
     const {gallery:{design}}=useGallery();
     const gap=design?.gap??ROW_GAP;
     const grid=design?.grid??"Justified";
@@ -84,7 +85,7 @@ function JustifiedGrid({ photos, selectionMode, selected, onPhotoClick }: Props)
     }, [photos, size, grid, gap]);
 
     return (
-        <div id="photoGrid" style={{gap}} ref={ref} className={selectionMode ? "selecting" : ""}>
+        <div id="photoGrid" onMouseDownCapture={begin} onDragStart={e=>e.preventDefault()} style={{gap,userSelect:selectionMode?"none":undefined}} ref={ref} className={selectionMode ? "selecting" : ""}>
             {!photos.length && <h2>No Photos</h2>}
 
             {rows.map((row, r) => (
@@ -123,12 +124,13 @@ function Thumbnail({
     height: number;
     selectionMode: boolean;
     isSelected: boolean;
-    onPhotoClick: (index: number) => void;
+    onPhotoClick: (index: number,shift:boolean) => void;
 }) {
     const { isHidden, isFavorite } = useGallery();
     const [active, setActive] = useState(false);
     return (
         <div
+            data-pick={index}
             className={`photo ${isSelected ? "selected" : ""}`}
             style={{ width }}
             onMouseEnter={() => setActive(true)}
@@ -142,7 +144,7 @@ function Thumbnail({
         >
             <button
                 className="open-photo"
-                onClick={() => onPhotoClick(index)}
+                onClick={e => onPhotoClick(index,e.shiftKey)}
                 aria-pressed={selectionMode ? isSelected : undefined}
                 aria-label={`${selectionMode ? "Select" : "Open"} photo ${index + 1}`}
             >

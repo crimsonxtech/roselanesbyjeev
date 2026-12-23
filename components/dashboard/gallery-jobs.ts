@@ -1,7 +1,7 @@
 import { projectSlug, type GalleryEdit, type PhotoSource } from "@/lib/gallery-project";
 import { errorText, galleryEndpoint, request, uploadGalleryPhotos, type PendingPhoto } from "./gallery-upload";
 
-export type UploadAlbum = { id: string; name: string; photos: PendingPhoto[] };
+export type UploadAlbum = { coverId?: string; id: string; name: string; photos: PendingPhoto[] };
 export type Job = {
   id: string;
   name: string;
@@ -257,13 +257,14 @@ export class GalleryJobs {
       if (job.target) throw Error("This gallery has already been published.");
       const albums = job.albums.map(album => ({
         name: album.name,
+        coverId: album.photos.find(p => p.id === album.coverId)?.result?.id,
         photos: album.photos.flatMap(photo => {
           if (photo.result) return [photo.result];
           if (skipFailed && photo.state === "failed") return [];
           throw Error("Finish the remaining uploads before publishing.");
         }),
       }));
-      if (albums.some(a => !a.photos.length)) throw Error("Each album needs at least one ready photo.");
+      if (albums.some(a => !a.photos.length)) throw Error("Each event needs at least one ready photo.");
       const { path } = await request<{ path: string }>(galleryEndpoint, "POST", {
         layout:job.direct===undefined?undefined:job.direct?"direct":"albums", name: job.name, link: job.link || undefined, projectId: job.id, albums,
       }, this.petal);
@@ -294,7 +295,7 @@ export class GalleryJobs {
           window.dispatchEvent(new CustomEvent("gallery-saved", { detail: { slug: job.name, gallery: current } }));
         }
         if (current.revision !== target.revision && album.photos.length &&
-            !window.confirm("This gallery changed. Check the album and section before continuing. Add the remaining photos here?"))
+            !window.confirm("This gallery changed. Check the event and section before continuing. Add the remaining photos here?"))
           throw Error("Upload paused. Reload the gallery to review it.");
         target.revision = current.revision;
       }

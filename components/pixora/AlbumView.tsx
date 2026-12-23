@@ -1,5 +1,6 @@
 "use client";
 
+import {usePhotoSelection} from "../use-photo-selection";
 import { usePixoraUI } from "./PixoraRoot";
 import GalleryCover from "./GalleryCover";
 import { Play } from "lucide-react";
@@ -7,7 +8,7 @@ import { useSearchParams } from "next/navigation";
 import type { Album } from "./lib/types";
 import { isPlaceholderTab, ordered } from "@/lib/gallery-library";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGallery } from "./GalleryProvider";
 import FavoritesLink from "./FavoritesLink";
 import JustifiedGrid from "./JustifiedGrid";
@@ -119,9 +120,10 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     );
     const allFavorited = selectedPhotos.length > 0 && selectedPhotos.every(isFavorite);
 
+    const selection=usePhotoSelection(currentPhotos.map(photoKey),[...selectedKeys],keys=>setSelected(new Set(keys)),sectionIndex);
     const exitSelection = () => {
+        selection.clear();
         setSelectionMode(false);
-        setSelected(new Set());
     };
 
     useEffect(() => {
@@ -134,7 +136,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     useEffect(() => {
         if (!selectionMode || viewer.view.kind !== "closed") return;
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") {
+            if (e.key === "Escape" && !document.querySelector("dialog[open],.pin-modal-overlay")) {
                 e.preventDefault();
                 exitSelection();
             }
@@ -163,20 +165,10 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     };
 
     const { openLightbox } = viewer;
-    const onPhotoClick = useCallback(
-        (index: number) => {
-            if (!selectionMode) return openLightbox(currentPhotos, index);
-
-            setSelected((prev) => {
-                const next = new Set(prev);
-                const key = photoKey(currentPhotos[index]);
-                if (next.has(key)) next.delete(key);
-                else next.add(key);
-                return next;
-            });
-        },
-        [selectionMode, currentPhotos, openLightbox],
-    );
+    function onPhotoClick(index:number,shift:boolean){
+        if(!selectionMode)return openLightbox(currentPhotos,index);
+        selection.toggle(photoKey(currentPhotos[index]),shift);
+    }
 
     const removing = isFavoritesView && !collection;
     const favoriteSelection = () => {
@@ -204,12 +196,12 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
         return (
             <div style={{ padding: 90, textAlign: "center" }}>
                 <FavoritesLink />
-                <p>Collection unavailable. Open My albums to verify your email.</p>
+                <p>Collection unavailable. Open My events to verify your email.</p>
                 <Link href={path()}>Back to gallery</Link>
             </div>
         );
     if (!isFavoritesView && !album) {
-        return <h2 style={{ textAlign: "center", marginTop: 60 }}>Album not found</h2>;
+        return <h2 style={{ textAlign: "center", marginTop: 60 }}>Event not found</h2>;
     }
 
     const coverImage = projectHome ? gallery.coverImage || album?.coverImage : album?.coverImage;
@@ -247,7 +239,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                             )}
                         </div>
                         {sections.length > 1 && (
-                            <div className="favorites-filters" role="group" aria-label="Filter favourites by album">
+                            <div className="favorites-filters" role="group" aria-label="Filter favourites by event">
                                 {sections.map((section, i) => (
                                     <button key={i} aria-pressed={i === sectionIndex} onClick={() => selectTab(i)}>
                                         {section.name} ({section.photos.length})
@@ -261,7 +253,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                                     {collection
                                         ? "No photos here yet."
                                         : favorites.length
-                                          ? "No favourites in this album yet."
+                                          ? "No favourites in this event yet."
                                           : "Tap the heart on a photo to save it here."}
                                 </p>
                                 <Link href={path()}>Browse gallery →</Link>
@@ -327,6 +319,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                     selectionMode={selectionMode}
                     selected={selected}
                     onPhotoClick={onPhotoClick}
+                    begin={e=>{if(selectionMode)selection.begin(e,true)}}
                 />
             </div>
 

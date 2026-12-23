@@ -44,7 +44,7 @@ export default function GalleryCover({
                     </button>
                 )}
                 <button id={onPlay ? "viewPhotosBtn" : "viewGalleryBtn"} className="hero-btn" onClick={onView}>
-                    {onPlay ? "View photos" : "Explore albums"} <ArrowDown size={17} />
+                    {onPlay ? "View photos" : "Explore events"} <ArrowDown size={17} />
                 </button>
             </div>
         </header>

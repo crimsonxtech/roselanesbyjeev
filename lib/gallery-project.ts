@@ -15,7 +15,7 @@ export const PHOTO_FORMATS = {
 export type PhotoMime = keyof typeof PHOTO_FORMATS;
 export type PhotoSource = { id: string; type: PhotoMime };
 export type UploadedPhoto = PhotoSource & {capturedAt?:string|null; modified?:number; name: string; width: number; height: number };
-export type AlbumDraft = { name: string; photos: UploadedPhoto[] };
+export type AlbumDraft = { coverId?: string; name: string; photos: UploadedPhoto[] };
 
 const reserved = new Set(["api", "admin", "dashboard", "login", "brand", "fonts", "pixora", "petalstories"]);
 
@@ -50,6 +50,8 @@ export function isGallerySegment(value: unknown): value is string {
 }
 
 export type GalleryListItem = {
+  photos?: number;
+  layout?: string;
   slug: string;
   title: string;
   cover?: string;

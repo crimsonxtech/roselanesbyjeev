@@ -53,12 +53,16 @@ test("concurrent signers, CDN paths and gallery prefixes stay isolated", async (
 
 test("defaults round-trip through dashboard validation", () => {
   for (const petal of [true, false]) withStudio(petal, () => {
-    for (const key of ["hero", "about", "contact"]) {
+    for (const key of ["hero", "about", "contact","quote"]) {
       const content = resolveSection(key, null);
       const result = parseSection(key, content);
       assert.equal(result.ok, true, result.error);
       assert.deepEqual(result.data, content);
     }
+    const edited={...resolveSection("quote",null),title:"Plan a session",events:["Birthday"],extras:[]};
+    assert.deepEqual(resolveSection("quote",edited),edited);
+    assert.equal(parseSection("quote",{...edited,events:["A","a"]}).ok,false);
+    assert.equal(parseSection("quote",{...edited,budgets:[]}).ok,false);
     assert.equal(resolveSection("hero", null).images[0].url.startsWith("/petalstories/"), petal);
   });
 });
@@ -136,4 +140,10 @@ test("contact directions accept map links and remain optional for existing studi
       assert.equal(parseSection("contact", { ...contact, directionsUrl }).ok, false);
     }
   });
+});
+
+test("calendar extensions keep local time and clamp month ends",()=>{
+  const {extendDate,localDateTime}=load("@/lib/gallery-expiration.ts");
+  assert.equal(localDateTime(extendDate(new Date(2028,0,31,12,5),1)),"2028-02-29T12:05");
+  assert.equal(localDateTime(extendDate(new Date(2028,1,29,14,30),12)),"2029-02-28T14:30");
 });

@@ -5,7 +5,7 @@ import { usePetal } from "@/components/studio-context";
 import { useGallery } from "./GalleryProvider";
 import { getAllPhotos, photoKey } from "./lib/gallery";
 export default function FavoritesLink({ home, from }: { home?: boolean; from?: string }) {
-    const { publicAccess, email, legacy, isClient, choose, logout, favorites, hidden, path, preview, gallery, createdAt, expiresAt, renewedAt } =
+    const { publicAccess, email, legacy, isClient, choose, logout, favorites, hidden, path, preview, gallery, createdAt, expiresAt, remainingMs, renewedAt } =
         useGallery();
     const petal = usePetal();
     const [info, setInfo] = useState(false);
@@ -42,8 +42,8 @@ export default function FavoritesLink({ home, from }: { home?: boolean; from?: s
                     </>
                 )}
                 {!legacy && (
-                    <button onClick={() => choose([])} aria-label="My albums">
-                        <FolderHeart size={18} /> <span>My albums</span>
+                    <button onClick={() => choose([])} aria-label="My events">
+                        <FolderHeart size={18} /> <span>My events</span>
                     </button>
                 )}
                 {home && (
@@ -72,12 +72,12 @@ export default function FavoritesLink({ home, from }: { home?: boolean; from?: s
                     <h2>{gallery.coupleNames || gallery.projectName}</h2>
                     <p>{petal ? "Petal Stories" : "Roselanes by Jeev"}</p>
                     <p>
-                        {new Set(getAllPhotos(gallery).map(photoKey)).size} photos · {gallery.albums?.length ?? 0} albums
+                        {new Set(getAllPhotos(gallery).map(photoKey)).size} photos · {gallery.albums?.length ?? 0} events
                     </p>
                     <p>Created · {createdAt ? date(createdAt) : "Date unavailable"}</p>
                     <p>
                         {expiresAt && Date.parse(expiresAt) <= Date.now() ? "Expired" : "Active"} ·{" "}
-                        {expiresAt ? "Expires " + date(expiresAt) : "No expiration"}
+                        {remainingMs?"Expiration paused": expiresAt ? "Expires " + date(expiresAt) : "No expiration"}
                     </p>
                     {renewedAt && <p>Last renewed · {date(renewedAt)}</p>}
                 </dialog>

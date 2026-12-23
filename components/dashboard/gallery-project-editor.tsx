@@ -1,6 +1,6 @@
 "use client";
 import { imageLabel, isPlaceholderTab } from "@/lib/gallery-library";
-import {GalleryPresentation} from "./gallery-sharing";
+import { GalleryPresentation } from "./gallery-sharing";
 import GalleryAccess from "./gallery-access";
 import GalleryDesigner from "./gallery-designer";
 import GalleryWatermark from "./gallery-watermark";
@@ -65,14 +65,15 @@ function CoverPicker({
     dialog.current?.showModal();
     dialog.current?.scrollTo(0, 0);
   }
-  const label = `Change ${scope} cover`;
+  const target = scope === "album" ? "event" : "gallery";
+  const label = `Change ${target} cover`;
   const available = albums.some((album) => album.sections.some((section) => section.photos.length));
   return (
     <div className="mt-3 flex flex-wrap items-center gap-3">
       {current && (
         <PhotoPreview
           src={current}
-          alt={`Current ${scope} cover`}
+          alt={`Current ${target} cover`}
           className="h-14 w-20 rounded-md object-cover"
         />
       )}
@@ -82,7 +83,7 @@ function CoverPicker({
         disabled={disabled || !available}
         onClick={() => {
           setFailed(false);
-          setSelected(undefined);
+          setSelected(scope === "album" ? albums[0].id : undefined);
           setLimit(30);
           setOpen(true);
           dialog.current?.showModal();
@@ -92,7 +93,7 @@ function CoverPicker({
       </button>
       {current && (
         <button type="button" disabled={disabled} className={galleryControl} onClick={() => adjust(current)}>
-          Adjust {scope} focus
+          {scope === "album" ? "Adjust focus" : "Adjust gallery focus"}
         </button>
       )}
       <dialog
@@ -295,20 +296,25 @@ function AlbumUploader({
   }
 
   return (
-    <div className="space-y-3 rounded-lg border border-neutral-800 p-3">
-      <div className="flex flex-wrap items-end gap-3">
+    <div className="event-uploads">
+      <div className="flex flex-wrap items-center gap-2">
         <GalleryFilePicker label="Add photos" disabled={disabled} onChange={addFiles} />
         {queue.length > 0 && (
           <button type="button" disabled={disabled} className={galleryPrimary} onClick={() => upload()}>
             Upload to {isPlaceholderTab(album.sections[section]?.name) ? album.name : album.sections[section].name}
           </button>
         )}
+        {!queue.length && (
+          <button
+            title="Find unlinked originals for this event"
+            disabled={disabled}
+            className={galleryControl}
+            onClick={() => upload(true)}
+          >
+            Recover uploads
+          </button>
+        )}
       </div>
-      {!queue.length && (
-        <button disabled={disabled} className={galleryControl} onClick={() => upload(true)}>
-          Recover uploads
-        </button>
-      )}
       {message && (
         <p role="status" className="text-sm text-neutral-300">
           {message}
@@ -352,6 +358,7 @@ function AlbumUploader({
 }
 
 export function GalleryProjectEditor({
+  panel,
   origin,
   store,
   slug,
@@ -360,7 +367,8 @@ export function GalleryProjectEditor({
   onBusy,
   disabled,
 }: {
-  origin:string;
+  panel: string;
+  origin: string;
   slug: string;
   store: GalleryJobs;
   gallery: GalleryEdit;
@@ -398,9 +406,20 @@ export function GalleryProjectEditor({
 
   return (
     <section className="space-y-5">
-      <GalleryAccess url={new URL("/"+encodeURIComponent(gallery.links?.[0]||slug),origin).href} studio={store.petal?"Petal Stories":"Roselanes by Jeev"} key={slug} slug={slug} gallery={gallery} />
-      <GalleryDesigner slug={slug} petal={store.petal} gallery={gallery} disabled={busy} save={save} />
-      <GalleryWatermark gallery={gallery} disabled={busy} save={save} />
+      {["Access & expiry", "Sharing", "Selections"].includes(panel) && (
+        <GalleryAccess
+          panel={panel}
+          url={new URL("/" + encodeURIComponent(gallery.links?.[0] || slug), origin).href}
+          studio={store.petal ? "Petal Stories" : "Roselanes by Jeev"}
+          key={slug}
+          slug={slug}
+          gallery={gallery}
+        />
+      )}
+      {panel === "Design" && (
+        <GalleryDesigner slug={slug} petal={store.petal} gallery={gallery} disabled={busy} save={save} />
+      )}
+      {panel === "Watermark" && <GalleryWatermark gallery={gallery} disabled={busy} save={save} />}
       {error && (
         <p role="alert" className="rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">
           {error}
@@ -422,54 +441,58 @@ export function GalleryProjectEditor({
           </button>
         </div>
       )}
-      <div className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
-        <NameForm
-          key={gallery.name}
-          label="Gallery name"
-          initial={gallery.name}
-          button="Save name"
-          disabled={busy}
-          onSubmit={(name) => save({ action: "rename", name })}
-        />
-        <CoverPicker
-          design={gallery.design}
-          scope="gallery"
-          albums={highlights ? [...gallery.albums, highlights] : gallery.albums}
-          focus={gallery.coverFocus}
-          current={gallery.cover}
-          disabled={busy}
-          save={save}
-        />
-        <GalleryPresentation gallery={gallery} busy={busy} slug={slug} save={save}/>
-      </div>
-      <Organizer
-        slug={slug}
-        gallery={gallery}
-        save={save}
-        busy={busy}
-        cover={(album) => (
+      {panel === "Project settings" && (
+        <div className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
+          <NameForm
+            key={gallery.name}
+            label="Gallery name"
+            initial={gallery.name}
+            button="Save name"
+            disabled={busy}
+            onSubmit={(name) => save({ action: "rename", name })}
+          />
           <CoverPicker
             design={gallery.design}
-            scope="album"
-            albums={[album]}
-            focus={album.coverFocus}
-            current={album.coverImage}
+            scope="gallery"
+            albums={highlights ? [...gallery.albums, highlights] : gallery.albums}
+            focus={gallery.coverFocus}
+            current={gallery.cover}
             disabled={busy}
             save={save}
           />
-        )}
-        upload={(album, section) => (
-          <AlbumUploader
-            key={album.id + ":" + section}
-            slug={slug}
-            album={album}
-            section={section}
-            disabled={busy}
-            store={store}
-            revision={gallery.revision}
-          />
-        )}
-      />
+          <GalleryPresentation gallery={gallery} busy={busy} slug={slug} save={save} />
+        </div>
+      )}
+      <div className="space-y-4" hidden={panel !== "Photos & events"}>
+        <Organizer
+          slug={slug}
+          gallery={gallery}
+          save={save}
+          busy={busy}
+          cover={(album) => (
+            <CoverPicker
+              design={gallery.design}
+              scope="album"
+              albums={[album]}
+              focus={album.coverFocus}
+              current={album.coverImage}
+              disabled={busy}
+              save={save}
+            />
+          )}
+          upload={(album, section) => (
+            <AlbumUploader
+              key={album.id + ":" + section}
+              slug={slug}
+              album={album}
+              section={section}
+              disabled={busy}
+              store={store}
+              revision={gallery.revision}
+            />
+          )}
+        />
+      </div>
     </section>
   );
 }

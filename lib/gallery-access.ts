@@ -41,6 +41,7 @@ type Access = {
   estimatedCreatedAt?: string;
   checkedRevision?: string;
   expiresAt?: string;
+  remainingMs?:number;
   renewedAt?: string;
   versions: Partial<Record<Pin, string>>;
   pins: Partial<Record<Pin, string>>;
@@ -434,12 +435,27 @@ function adminChange(state: Access, project: string, b: Input) {
   }
   if (b.action === "regenerate-pins") return generatePins(state, project);
   if (b.action === "pins") return setPins(state, project, b);
+  if (b.action === "pause-expiry") {
+    const remaining=Date.parse(state.expiresAt??"")-Date.now();
+    if(!(remaining>0))return fail("Choose a future expiration before pausing.",409);
+    state.remainingMs=remaining;
+    delete state.expiresAt;
+    return reply({ok:true});
+  }
+  if (b.action === "resume-expiry") {
+    if(!state.remainingMs)return fail("Expiration is not paused.",409);
+    state.expiresAt=new Date(Date.now()+state.remainingMs).toISOString();
+    delete state.remainingMs;
+    return reply({ok:true});
+  }
   if (b.action !== "expiry") return fail("Invalid action.");
   const next = b.expiresAt;
   if (next !== null && (typeof next !== "string" || !Number.isFinite(Date.parse(next))))
     return fail("Choose a valid expiration date.");
-  if (state.expiresAt && (!next || Date.parse(next) > Math.max(Date.now(), Date.parse(state.expiresAt))))
+  const previous=state.remainingMs ? Date.now()+state.remainingMs : Date.parse(state.expiresAt??"");
+  if (next && Date.parse(next)>Math.max(Date.now(),previous))
     state.renewedAt = new Date().toISOString();
+  delete state.remainingMs;
   state.expiresAt = next ? new Date(next).toISOString() : undefined;
   return reply({ ok: true });
 }
@@ -504,7 +520,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
     const token = new NextRequest(req.url, { headers: req.headers }).cookies.get(key)?.value;
     if (req.method === "GET") {
       const state = permissions ?? await read(project, media && !admin);
-      const dates = { createdAt: index.gallery.createdAt, expiresAt: state.expiresAt, renewedAt: state.renewedAt };
+      const dates = { remainingMs:state.remainingMs, createdAt: index.gallery.createdAt, expiresAt: state.expiresAt, renewedAt: state.renewedAt };
       if (admin && query.has("metadata")) {
         const metadata = new Map<string, { bytes: number; date?: string }>();
         await uploadedKeys(slug, undefined, undefined, metadata);
@@ -612,7 +628,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
     if (admin && b.action === "reveal") return reveal(await read(project), project, b.role);
     if (admin && b.action === "delete-selection") return change(project, async (state,tx) => {
       const position=state.albums.findIndex(a=>a.id===b.album);
-      if(position<0)return fail("Personal album not found.",404);
+      if(position<0)return fail("Personal event not found.",404);
       const [album]=state.albums.splice(position,1);
       const undo=await recoveryStore.stage({slug,title:index.gallery.coupleNames||index.gallery.projectName,
         kind:"Personal album",label:album.name},{project,index:position,album},{db:tx});
@@ -713,11 +729,11 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
       else if (action === "create" && s.email) {
         const name = typeof b.name === "string" && b.name.trim();
         if (!name || name.length > 80 || state.albums.filter((a) => a.email === s.email).length >= 50)
-          return fail("Use a name up to 80 characters. Limit 50 albums.");
+          return fail("Use a name up to 80 characters. Limit 50 events.");
         state.albums.push({ id: randomUUID(), name, email: s.email, photos: [...new Set(ids)] });
       } else if (action === "album" && s.email && typeof add === "boolean") {
         const album = state.albums.find((a) => a.id === b.album && a.email === s.email);
-        if (!album) return fail("Album unavailable.", 403);
+        if (!album) return fail("Event unavailable.", 403);
         album.photos = update(album.photos);
       } else return fail("Access denied.", 403);
       return reply(selections(state, index, s));
@@ -726,8 +742,8 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
       const sent = await getResend()?.emails.send({
         from: (isPetal() ? "Petal Stories" : "Roselanes by Jeev") + " <noreply@roselanesbyjeev.in>",
         to: b.email,
-        subject: studioSubject("Your private album code"),
-        text: "Enter " + code + " to open your personal albums. This code expires in 10 minutes. Do not share it.",
+        subject: studioSubject("Your private event code"),
+        text: "Enter " + code + " to open your personal events. This code expires in 10 minutes. Do not share it.",
       });
       if (!sent || sent.error) return fail("Unable to send the code. Try again later.", 503);
     }

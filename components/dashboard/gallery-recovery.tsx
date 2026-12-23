@@ -121,7 +121,7 @@ export default function RecentlyDeleted({
           {entries.map((e) => (
             <div key={e.id} className="recovery-entry">
               <small>
-                {e.kind}
+                {e.kind.replace("Album","Event").replace("album","event")}
                 {e.kind !== "Gallery" && " · " + e.title}
               </small>
               <strong className="block">{e.label}</strong>

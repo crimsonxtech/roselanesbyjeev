@@ -124,7 +124,7 @@ export default function Lightbox({ photos, startIndex, onClose, onSlideshow }: P
                     </button>
 
                     {!legacy && (
-                        <button className="lb-icon-btn" aria-label="Save to album" onClick={() => choose([photo])}>
+                        <button className="lb-icon-btn" aria-label="Save to event" onClick={() => choose([photo])}>
                             <FolderPlus size={17} />
                         </button>
                     )}

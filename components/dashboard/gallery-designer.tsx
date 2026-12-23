@@ -49,11 +49,11 @@ export default function GalleryDesigner({ gallery, petal, slug, disabled, save }
     ["font", "Heading font", Object.keys(fonts)],
     ["cover", "Cover layout", covers],
     ["grid", "Photo grid", grids],
-    ["cards", "Album crop", cards],
+    ["cards", "Event crop", cards],
     ["corners", "Corners", corners],
   ] as const;
   return (
-    <details className="gallery-panel gallery-designer text-sm" onToggle={(e) => toggle(e.currentTarget.open)}>
+    <details open className="gallery-panel gallery-designer text-sm" onToggle={(e) => toggle(e.currentTarget.open)}>
       <summary>
         Gallery design{" "}
         <span className="ml-2 text-xs font-normal text-neutral-400">

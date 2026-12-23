@@ -122,7 +122,7 @@ export function getPhotoUpload(body: Record<string, unknown>) {
   const project = existing ? body.project : requireProjectSlug(body.project);
   const album = existing ? body.album : albumSlug(body.album);
   if (!isGallerySegment(project) || !isGallerySegment(album) || !isGalleryId(body.id) || !isPhotoMime(body.type)) {
-    throw new GalleryProjectError("Use a valid album name and a JPG, PNG, WebP, or TIFF image.");
+    throw new GalleryProjectError("Use a valid event name and a JPG, PNG, WebP, or TIFF image.");
   }
   const folder = album === HIGHLIGHTS_COLLECTION ? "highlights" : album;
   return { project, existing, keys: photoKeys(project, folder, { id: body.id, type: body.type }), type: body.type };
@@ -285,18 +285,18 @@ export async function optimizePhoto(keys: ReturnType<typeof photoKeys>, type: Ph
 
 export function validateAlbums(input: unknown): AlbumDraft[] {
   if (!Array.isArray(input) || input.length < 1 || input.length > MAX_ALBUMS) {
-    throw new GalleryProjectError(`Add between 1 and ${MAX_ALBUMS} albums.`);
+    throw new GalleryProjectError(`Add between 1 and ${MAX_ALBUMS} events.`);
   }
 
   const albums = new Set<string>();
   const ids = new Set<string>();
   return input.map((album) => {
     const slug = albumSlug(album?.name);
-    if (!slug || albums.has(slug)) throw new GalleryProjectError("Each album needs a unique name.");
+    if (!slug || albums.has(slug)) throw new GalleryProjectError("Each event needs a unique name.");
     albums.add(slug);
     if (!Array.isArray(album.photos) || album.photos.length < 1 ||
         ids.size + album.photos.length > MAX_PROJECT_PHOTOS) {
-      throw new GalleryProjectError(`Add photos to every album. A project can contain up to ${MAX_PROJECT_PHOTOS} photos.`);
+      throw new GalleryProjectError(`Add photos to every event. A project can contain up to ${MAX_PROJECT_PHOTOS} photos.`);
     }
     const photos = album.photos.map((photo: UploadedPhoto) => {
       if (!isGalleryId(photo?.id) || ids.has(photo.id) || !isPhotoMime(photo.type) ||
@@ -311,7 +311,9 @@ export function validateAlbums(input: unknown): AlbumDraft[] {
         capturedAt: photo.capturedAt===null ? null : typeof photo.capturedAt==="string" && Number.isFinite(Date.parse(photo.capturedAt)) ? new Date(photo.capturedAt).toISOString() : undefined,
         modified:photo.modified && Number.isSafeInteger(photo.modified)&&photo.modified>0&&photo.modified<=Date.now()?photo.modified:undefined,width: photo.width, height: photo.height };
     });
-    return { name: album.name.trim(), photos };
+    if (album.coverId !== undefined && !photos.some((photo: UploadedPhoto) => photo.id === album.coverId))
+      throw new GalleryProjectError("Choose a cover from this event.");
+    return { name: album.name.trim(), photos, ...(album.coverId ? {coverId:album.coverId} : {}) };
   });
 }
 
@@ -363,8 +365,9 @@ export async function publishGallery(body: Record<string, unknown>) {
   const albums = drafts.map((draft) => {
     const id = albumSlug(draft.name);
     const photos = draft.photos.map((photo) => galleryPhoto(slug, id, photo, available));
+    const cover = photos.find(photo => photo.id === draft.coverId) ?? photos[0];
     return {
-      id, name: draft.name, thumbnail: photos[0].thumb, coverImage: photos[0].display,
+      id, name: draft.name, thumbnail: cover.thumb, coverImage: cover.display,
       photoCount: photos.length, sections: [{ name: "Photos", photos }],
     };
   });

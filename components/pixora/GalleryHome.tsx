@@ -37,7 +37,7 @@ function AlbumList() {
             />
             <main id="albumsSection">
                 <div className="section-header">
-                    <h2>Albums</h2>
+                    <h2>Events</h2>
                     <span>{String(albums.length).padStart(2, "0")}</span>
                 </div>
                 <div id="albums">

@@ -105,7 +105,7 @@ export function GalleryPresentation({
             } else void save({ action: "layout", layout: "albums" });
           }}
         >
-          <FolderOpen size={17} /> Albums
+          <FolderOpen size={17} /> Events
         </button>
       </div>
       {naming && direct && single ? (
@@ -117,7 +117,7 @@ export function GalleryPresentation({
           }}
         >
           <label className="grid gap-1 min-w-0">
-            Album name
+            Event name
             <input
               autoFocus
               onFocus={(e) => e.target.select()}
@@ -129,7 +129,7 @@ export function GalleryPresentation({
             />
           </label>
           <button className={galleryPrimary} disabled={busy || !name.trim()}>
-            Save album
+            Save event
           </button>
           <button type="button" className={galleryControl} disabled={busy} onClick={() => setNaming(false)}>
             Cancel
@@ -138,9 +138,9 @@ export function GalleryPresentation({
       ) : (
         <p className="text-xs leading-relaxed" role="status">
           {direct
-            ? "Clients see one photo grid. Choose Albums to " +
-              (single ? "show a named album." : "restore your album list.")
-            : "Clients see album covers first. Choose Direct photos to show one grid and keep your albums and tabs."}
+            ? "Clients see one photo grid. Choose Events to " +
+              (single ? "show a named event." : "restore your event list.")
+            : "Clients see event covers first. Choose Direct photos to show one grid and keep your events and tabs."}
         </p>
       )}
     </div>
@@ -208,7 +208,7 @@ export function GalleryShare({
     }
   }
   return (
-    <details
+    <details open
       className="gallery-panel"
       onToggle={(e) => {
         if (!e.currentTarget.open) {

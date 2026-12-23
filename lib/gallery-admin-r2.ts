@@ -100,6 +100,7 @@ export async function listGalleries(cursor?: string) {
     return {
       slug, title: item.gallery.coupleNames || item.gallery.projectName || slug,
       cover: item.gallery.coverImage, albums: item.gallery.albums?.length ?? 0,
+      photos: libraryPhotos(item.gallery).length, layout: item.gallery.layout,
       deleting: item.gallery.deleted === true,
     };
   }));
@@ -340,7 +341,7 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
     if(body.layout==="albums" && albums.length<=1){
       const name=validName(body.name);
       const id=albumSlug(name);
-      if(!id)throw bad("Choose a valid album name.");
+      if(!id)throw bad("Choose a valid event name.");
       if(albums.length)albums[0].name=name;
       else albums.push({id,name,sections:[{name:"Photos",photos:gallery.highlights??[]}]});
     }
@@ -386,8 +387,8 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
   if (body.action === "add-album") {
     const name = validName(body.name);
     const id = albumSlug(name);
-    if (!id || albums.some((item) => item.id === id || albumSlug(item.name) === id)) throw bad("Choose a unique album name.");
-    if (albums.length >= MAX_ALBUMS) throw bad(`A gallery can have up to ${MAX_ALBUMS} albums.`);
+    if (!id || albums.some((item) => item.id === id || albumSlug(item.name) === id)) throw bad("Choose a unique event name.");
+    if (albums.length >= MAX_ALBUMS) throw bad(`A gallery can have up to ${MAX_ALBUMS} events.`);
     albums.push({ id, name, sections: [{ name: "Photos", photos: [] }] });
     return;
   }
@@ -398,7 +399,7 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
 
   const highlights = body.album === HIGHLIGHTS_COLLECTION;
   const albumIndex = albums.findIndex((item) => item.id === body.album);
-  if (albumIndex < 0 && !highlights) throw bad("This album no longer exists.");
+  if (albumIndex < 0 && !highlights) throw bad("This event no longer exists.");
   const album = highlights ? {
     id: HIGHLIGHTS_COLLECTION, name: "Highlights", thumbnail: undefined, coverImage: undefined,
     sections: [{ name: "Highlights", photos: gallery.highlights ??= [] }],
@@ -443,7 +444,7 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
   if (body.action === "rename-album") {
     const name = validName(body.name);
     if (!albumSlug(name) || albums.some((item) => item !== album && albumSlug(item.name) === albumSlug(name))) {
-      throw bad("Choose a unique album name.");
+      throw bad("Choose a unique event name.");
     }
     album.name = name;
     return;
@@ -467,7 +468,7 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
     const from = validIndex(body.section, album.sections.length);
     const tab = album.sections[from];
     if (body.action === "delete-tab") {
-      if(album.sections.length<2)throw bad("Keep one tab in each album.");
+      if(album.sections.length<2)throw bad("Keep one tab in each event.");
       if(tab.photos.length){
         const target=validIndex(body.target,album.sections.length);
         if(target===from)throw bad();
@@ -513,11 +514,11 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
       gallery.coverFocus = readFocus(body.focus);
       gallery.coverImage = photo.display;
       gallery.ogImage = photo.display;
-    } else if (body.scope === "album" && !highlights && albums.length > 1) {
+    } else if (body.scope === "album" && !highlights) {
       albums[albumIndex].coverFocus = readFocus(body.focus);
       album.coverImage = photo.display;
       album.thumbnail = photo.thumb || photo.display;
-    } else throw bad("Choose an album in a multi-album gallery.");
+    } else throw bad("Choose an event.");
     return;
   }
   if (body.action === "order-photos") {

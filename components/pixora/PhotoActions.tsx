@@ -15,7 +15,7 @@ export default function PhotoActions({ photo }: { photo: Photo }) {
     return (
         <div className="photo-actions" onClick={(e) => e.stopPropagation()}>
             {!legacy && (
-                <button className="photo-action-btn" aria-label="Save to album" onClick={() => choose([photo])}>
+                <button className="photo-action-btn" aria-label="Save to event" onClick={() => choose([photo])}>
                     <FolderPlus size={17} />
                 </button>
             )}

@@ -86,7 +86,7 @@ export default function GalleryWatermark({
     });
   }, [gallery]);
   return (
-    <details className="gallery-panel watermark-panel" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details open className="gallery-panel watermark-panel" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         Watermark · {mark.enabled ? "On" : "Off"}
         {draft ? " · Unsaved" : ""}

@@ -41,13 +41,13 @@ export function mergeRecovery(current: Manifest, before: Manifest, after: Manife
   const previous = before.albums ?? [];
   const other = after.albums ?? [];
   const albums = lost(previous, other, (a) => a.id);
-  if (albums.some((a) => now.some((n) => n.id === a.id || n.name === a.name))) throw collision("album");
+  if (albums.some((a) => now.some((n) => n.id === a.id || n.name === a.name))) throw collision("event");
   current.albums = insert(now, previous, albums, (a) => a.id);
   for (const old of previous) {
     const next = other.find((a) => a.id === old.id);
     if (!next || same(next, old)) continue;
     const album = now.find((a) => a.id === old.id);
-    if (!album) throw collision("album");
+    if (!album) throw collision("event");
     if (same(album, next)) {
       current.albums[current.albums.indexOf(album)] = old;
       continue;

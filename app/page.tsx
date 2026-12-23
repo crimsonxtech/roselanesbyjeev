@@ -40,7 +40,7 @@ async function renderStudio(sibling: string) {
       <main className="relative z-[1] min-h-screen">
         <HeroSection content={content.hero} />
         {images.length > 0 && <PortfolioSection images={images.map(toPortfolioDTO)} />}
-        <QuoteSection instagram={instagram} />
+        <QuoteSection content={content.quote} instagram={instagram} />
         {testimonials.length > 0 && (
           <TestimonialsSection
             testimonials={testimonials.map((t) => ({

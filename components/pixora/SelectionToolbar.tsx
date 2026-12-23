@@ -76,7 +76,7 @@ export default function SelectionToolbar({
                         className="toolbar-btn"
                         disabled={!selectedCount}
                         onClick={onSave}
-                        aria-label="Save selected to album"
+                        aria-label="Save selected to event"
                     >
                         <FolderPlus />
                     </button>
@@ -85,7 +85,7 @@ export default function SelectionToolbar({
                             className="toolbar-btn"
                             disabled={!selectedCount}
                             onClick={onRemove}
-                            aria-label="Remove from my album"
+                            aria-label="Remove from my event"
                         >
                             <FolderMinus />
                         </button>

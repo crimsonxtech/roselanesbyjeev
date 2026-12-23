@@ -234,7 +234,28 @@ export function parseContact(input: unknown): ContactContent {
   };
 }
 
-const PARSERS = { hero: parseHero, about: parseAbout, contact: parseContact } as const;
+function parseQuote(input:unknown):SiteContentMap["quote"] {
+  const o=obj(input), d=defaults().quote;
+  function choices(key:"budgets"|"events"|"services"|"extras"|"times",max=100){
+    const raw=o[key];
+    if(raw===undefined)return d[key];
+    if(!Array.isArray(raw)||raw.length>30)throw new ValidationError("Use up to 30 options for "+key+".");
+    const values=raw.map(item=>{
+      if(typeof item!=="string" || item.trim().length>max)throw new ValidationError("Each option in "+key+" must be text up to "+max+" characters.");
+      return item.trim();
+    }).filter(Boolean);
+    if(!values.length&&key!=="extras")throw new ValidationError("Enter at least one option for "+key+".");
+    if(new Set(values.map(v=>v.toLowerCase())).size!==values.length)throw new ValidationError("Remove duplicate entries from "+key+".");
+    if(values.some(v=>["__custom__","Select an event"].includes(v)))throw new ValidationError("Choose a different option name in "+key+".");
+    return values;
+  }
+  return {title:str(o,"title","Title",d.title,50),subtitle:str(o,"subtitle","Subtitle",d.subtitle,100),
+    generate:str(o,"generate","Generate button",d.generate,28),send:str(o,"send","Send button",d.send,28),
+    confirmation:str(o,"confirmation","Confirmation",d.confirmation,400),
+    budgets:choices("budgets"),events:choices("events"),times:choices("times",50),services:choices("services"),extras:choices("extras")};
+}
+
+const PARSERS = { quote:parseQuote, hero: parseHero, about: parseAbout, contact: parseContact } as const;
 
 export function parseSection(
   section: SectionKey,

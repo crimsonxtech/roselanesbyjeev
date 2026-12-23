@@ -27,7 +27,7 @@ async function ClientAlbum({ params }: { params: Params }) {
 
     return (
         <PixoraRoot>
-            <GalleryProvider client={safeDecode(client)} errorTitle="Unable to load album">
+            <GalleryProvider client={safeDecode(client)} errorTitle="Unable to load event">
                 <AlbumView key={albumId} albumId={albumId} />
             </GalleryProvider>
         </PixoraRoot>

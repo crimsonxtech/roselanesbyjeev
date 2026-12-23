@@ -1,3 +1,4 @@
+import {familyServices} from "../studios";
 import { DEFAULTS, type SiteContentMap } from "../site-content";
 
 const artwork = (name: string, alt: string) => {
@@ -6,6 +7,13 @@ const artwork = (name: string, alt: string) => {
 };
 
 export const petalDefaults: SiteContentMap = {
+  quote: {
+    ...DEFAULTS.quote, subtitle:"Maternity, Newborn & Family Photography",
+    confirmation:"Thanks for reaching out to Petal Stories. We've received your quote request and will be in touch with you soon.",
+    budgets:["Under ₹25,000", "₹25,000 – ₹50,000", "Above ₹50,000", "Open to suggestions"],
+    events:["Maternity", "Newborn", "Baby milestone", "Birthday", "Family"],
+    services: familyServices, extras:["Photo album", "Framed prints", "Extra portraits"],
+  },
   hero: {
     tagline: "Maternity, newborn & family photography",
     headlineItalic: "Little",

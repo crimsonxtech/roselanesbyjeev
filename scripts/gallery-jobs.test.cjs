@@ -217,6 +217,13 @@ test("gallery and album covers stay independent across reordering and deletion",
     assert.equal(gallery.coverImage,"first");
     assert.equal(gallery.albums[0].thumbnail,"first-thumb");
     await assert.rejects(edit({action:"set-cover",scope:"gallery",index:99}));
+    gallery.albums = [{id:"one",coverImage:"first",sections:[{photos}]}];
+    await edit({action:"set-cover",scope:"album",index:1,focus:albumFocus});
+    assert.equal(gallery.albums[0].coverImage,"second");
+    assert.equal(gallery.albums[0].thumbnail,"second-thumb");
+    assert.equal(gallery.coverImage,"first");
+    assert.deepEqual(gallery.albums[0].sections[0].photos,photos);
+    assert.deepEqual(gallery.albums[0].coverFocus,albumFocus);
   }
 });
 
@@ -389,4 +396,22 @@ test("custom links stay separate from titles and public access is opt-in across 
     assert.equal(published, "/custom-link", job.error);
     assert.deepEqual(changes, petal ? [{action:"visibility",visibility:"public",projectId:job.id}] : []);
   }
+});
+
+test("event covers persist in drafts and must come from the same event", async () => {
+  setup();
+  const {validateAlbums}=load("@/lib/gallery-project-r2.ts");
+  const store=new GalleryJobs(false,"admin");
+  const job=makeJob("Reception",2);
+  const event=job.albums[0];
+  const photos=event.photos.map(p=>p.result={id:p.id,type:p.type,width:600,height:400,name:p.file.name});
+  event.coverId=photos[1].id;
+  store.jobs.push(job);
+  store.update(job);
+  assert.equal(new GalleryJobs(false,"admin").jobs[0].albums[0].coverId,photos[1].id);
+  const input={name:event.name,photos,coverId:event.coverId};
+  const [saved]=validateAlbums([input]);
+  assert.equal(saved.coverId,photos[1].id);
+  assert.deepEqual(saved.photos.map(p=>p.id),photos.map(p=>p.id));
+  assert.throws(()=>validateAlbums([{...input,coverId:crypto.randomUUID()}]),/cover from this event/);
 });

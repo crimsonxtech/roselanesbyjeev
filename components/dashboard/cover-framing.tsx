@@ -68,10 +68,10 @@ export default function CoverFraming({
       {album && (
         <div className="frame-options">
           <button type="button" aria-pressed={card} onClick={() => setCard(true)}>
-            Album card
+            Event card
           </button>
           <button type="button" aria-pressed={!card} onClick={() => setCard(false)}>
-            Album banner
+            Event banner
           </button>
         </div>
       )}

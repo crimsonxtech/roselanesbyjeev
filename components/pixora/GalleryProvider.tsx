@@ -13,6 +13,7 @@ import { getAllPhotos, photoKey } from "./lib/gallery";
 type Data = Selections & {
     createdAt?: string;
     expiresAt?: string;
+    remainingMs?:number;
     renewedAt?: string;
     revision: string;
     legacy: boolean;
@@ -127,7 +128,7 @@ export default function GalleryProvider({
             const result = await api();
             if (result && id === version.current) {
                 revision.current = result.revision || "";
-                set((prev) => (result.gallery ? result : { ...prev, ...result }));
+                set((prev) => (result.gallery ? result : { ...prev, expiresAt:undefined, remainingMs:undefined, ...result }));
                 lock(false);
                 setError("");
             }
@@ -229,7 +230,7 @@ export default function GalleryProvider({
         isHidden,
         choose: (photos) => {
             if (preview) return toast("Preview only");
-            if (data.legacy) return toast("Ask the photographer to enable private albums.");
+            if (data.legacy) return toast("Ask the photographer to enable private events.");
             warn("");
             choose(photos);
         },
@@ -268,7 +269,7 @@ export default function GalleryProvider({
             } else {
                 await save({ ...body, ids: choice?.map(photoKey) });
                 choose(undefined);
-                toast("Album saved");
+                toast("Event saved");
             }
         } catch (e) {
             warn((e as Error).message);
@@ -305,7 +306,7 @@ export default function GalleryProvider({
             {choice && (
                 <dialog
                     className="pin-modal-box personal"
-                    aria-label="My albums"
+                    aria-label="My events"
                     ref={(el) => {
                         if (el && !el.open) el.showModal();
                     }}
@@ -315,10 +316,10 @@ export default function GalleryProvider({
                     <button className="pin-modal-close" aria-label="Close" onClick={() => choose(undefined)}>
                         ✕
                     </button>
-                    <h2>{choice.length ? "Save to album" : "My albums"}</h2>
+                    <h2>{choice.length ? "Save to event" : "My events"}</h2>
                     <p>
                         {data.email ||
-                            "Verify your email to open your private albums. The photographer can see your selections."}
+                            "Verify your email to open your private events. The photographer can see your selections."}
                     </p>
                     {data.email &&
                         data.albums.map((a) =>
@@ -347,7 +348,7 @@ export default function GalleryProvider({
                         }}
                     >
                         {data.email ? (
-                            <input required name="name" maxLength={80} placeholder="New album name" />
+                            <input required name="name" maxLength={80} placeholder="New event name" />
                         ) : sent ? (
                             <input
                                 name="code"
@@ -360,7 +361,7 @@ export default function GalleryProvider({
                             <input required type="email" name="email" placeholder="Email address" />
                         )}
                         <button disabled={busy} className="pin-modal-btn">
-                            {busy ? "Please wait…" : data.email ? "Create album" : sent ? "Verify code" : "Email me a code"}
+                            {busy ? "Please wait…" : data.email ? "Create event" : sent ? "Verify code" : "Email me a code"}
                         </button>
                     </form>
                     {sent && !data.email && <button onClick={() => send(false)}>Change email or resend</button>}

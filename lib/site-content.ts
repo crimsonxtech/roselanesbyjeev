@@ -1,6 +1,11 @@
 // Pure data + types: safe to import from client components.
 
-export type SectionKey = "hero" | "about" | "contact";
+export type QuoteContent = {
+  title: string; subtitle: string; generate: string; send: string; confirmation: string;
+  budgets: string[]; events: string[]; times: string[]; services: string[]; extras: string[];
+};
+
+export type SectionKey = "quote" | "hero" | "about" | "contact";
 
 export type SiteImage = {
   /** Main (display) file, an R2 path relative to R2_BASE_PATH. Empty for the original images that predate the dashboard. */
@@ -75,9 +80,10 @@ export type SiteContentMap = {
   hero: HeroContent;
   about: AboutContent;
   contact: ContactContent;
+  quote: QuoteContent;
 };
 
-export const SECTION_KEYS: SectionKey[] = ["hero", "about", "contact"];
+export const SECTION_KEYS: SectionKey[] = ["hero", "about", "contact", "quote"];
 export const isSectionKey = (v: string): v is SectionKey => (SECTION_KEYS as string[]).includes(v);
 
 /** Files created from the dashboard: site/<id>/image.webp (single file) or site/<id>/display.webp (thumb + display pair). */
@@ -107,6 +113,16 @@ const legacy = (url: string, alt: string, width: number, height: number): SiteIm
 
 /** Exactly what the website showed before these sections became editable. */
 export const DEFAULTS: SiteContentMap = {
+  quote: {
+    title:"Request a Quote", subtitle:"Luxé Wedding & Lifestyle Photography",
+    generate:"Generate Quote",send:"Send Request",
+    confirmation:"Thanks for reaching out to Roselanes by Jeev. We've received your quote request and will be in touch with you soon.",
+    budgets:["3.5 lakhs - 5 lakhs","5 lakhs - 7 lakhs","7 lakhs - 10 lakhs"],
+    events:["Wedding","Pre-Wedding","Bride ceremony","Groom ceremony","Haldi","Groom haldi","Bride haldi","Engagement","Reception","Sangeet","Mehendi"],
+    times:["Morning","Afternoon","Evening","Night"],
+    services:["Traditional Photography","LED Wall","Traditional Videography","Instant Reels","Candid Photography","Drone Coverage","Cinematic Videography"],
+    extras:["Print albums","Extra Cinematic Trailer Edited Video","Extra Coverage of Event"],
+  },
   hero: {
     tagline: "Luxé wedding and lifestyle photography",
     headlineItalic: "A",

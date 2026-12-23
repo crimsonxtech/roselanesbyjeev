@@ -1,4 +1,5 @@
 "use client";
+import { usePhotoSelection } from "../use-photo-selection";
 import { memo, useRef, useLayoutEffect, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   DndContext,
@@ -16,7 +17,7 @@ import {
   type CollisionDetection,
 } from "@dnd-kit/core";
 import { arrayMove } from "@dnd-kit/sortable";
-import { Pencil, Trash2, Plus, FolderPlus, X } from "lucide-react";
+import { Scan, Expand, Pencil, Trash2, Plus, FolderPlus, X } from "lucide-react";
 import type { Album, Photo } from "@/components/pixora/lib/types";
 import {
   HIGHLIGHTS_COLLECTION as HI,
@@ -109,8 +110,8 @@ function AddChip({ label, busy, save }: { label: string; busy: boolean; save: Sa
   return open ? (
     <InlineName label={label} busy={busy} save={save} close={() => set(false)} />
   ) : (
-    <button className={galleryControl} title={label} aria-label={label} disabled={busy} onClick={() => set(true)}>
-      <Plus size={18} />
+    <button className={galleryControl+" add-collection"} title={label} aria-label={label} disabled={busy} onClick={() => set(true)}>
+      <Plus size={16} /><span>{label}</span>
     </button>
   );
 }
@@ -196,7 +197,8 @@ const PhotoRow = memo(function PhotoRow({ row, columns, height, items, children 
 });
 
 // Render a small window of rows and keep the drag source mounted during auto-scroll.
-function PhotoGrid({ items, active, details, children }: {
+function PhotoGrid({ items, active, details, children, begin }: {
+  begin: React.MouseEventHandler<HTMLDivElement>;
   items: Item[];
   active?: number;
   details: boolean;
@@ -252,7 +254,7 @@ function PhotoGrid({ items, active, details, children }: {
     if (index >= 0) indices.add(Math.floor(index / columns));
   }
   return (
-    <div ref={grid} className="gallery-photo-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5"
+    <div ref={grid} onMouseDownCapture={begin} onDragStart={e=>e.preventDefault()} className="gallery-photo-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5"
       style={{ height: rows * height }}>
       {[...indices].map(row => (
         <PhotoRow key={row} row={row} columns={columns} height={height} items={items}>
@@ -266,6 +268,7 @@ function Tile({
   entry,
   checked,
   toggle,
+  pickIndex,
   preview,
   edit,
   remove,
@@ -275,7 +278,8 @@ function Tile({
 }: {
   entry: Item;
   checked: boolean;
-  toggle: () => void;
+  toggle: (shift:boolean) => void;
+  pickIndex:number;
   preview: () => void;
   edit: () => void;
   remove: () => void;
@@ -287,15 +291,17 @@ function Tile({
   const name = imageLabel(p);
   const { drag, drop } = useTile({ kind: "photo", i, name, photo: p }, busy);
   return (
-    <article ref={drop.setNodeRef} className="organizer-photo" data-over={drop.isOver} data-active={checked}>
+    <article data-pick={pickIndex} ref={drop.setNodeRef} className="organizer-photo" data-over={drop.isOver} data-active={checked}>
       <button
         className="drag-hit block w-full"
         disabled={busy}
         {...drag.listeners}
         {...drag.attributes}
         ref={drag.setNodeRef}
-        onClick={preview}
-        aria-label={"Preview " + name}
+        onClick={event=>toggle(event.shiftKey)}
+        onDoubleClick={preview}
+        aria-pressed={checked}
+        aria-label={"Select photo " + name}
       >
         <PhotoPreview
           className="aspect-square w-full rounded-xl object-cover"
@@ -309,11 +315,12 @@ function Tile({
         className="absolute left-2 top-2 size-5"
         type="checkbox"
         checked={checked}
-        onChange={toggle}
+        onChange={e=>toggle((e.nativeEvent as MouseEvent).shiftKey)}
         aria-label={"Select " + name}
       />
       <div className="photo-tools">
-        <button title="Add to album or tab" onClick={folder}>
+        <button title="Preview photo" onClick={preview}><Expand size={15}/></button>
+        <button title="Add to event or tab" onClick={folder}>
           <FolderPlus size={15} />
         </button>
         <button title="Edit title" onClick={edit}>
@@ -465,7 +472,20 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         : value(b) - value(a),
     );
   }, [list, metadata, sort, byCapture, dates, pendingDates, pending]);
-  const picks = shown.filter((p) => selected.includes(p.position));
+  const [boxMode,setBoxMode]=useState(false);
+  const selection=usePhotoSelection(shown.map(item=>item.position),selected,select,list);
+  const displayIndex=useMemo(()=>new Map(shown.map((item,i)=>[item.position,i])),[shown]);
+  const selectedIds=new Set(selected);
+  const picks = shown.filter((p) => selectedIds.has(p.position));
+  function clearSelection(){selection.clear();setBoxMode(false)}
+  useEffect(()=>{
+    if(!selected.length&&!boxMode)return;
+    function escape(e:KeyboardEvent){
+      if(e.key==="Escape"&&!dragging&&!document.querySelector("dialog[open]")&&!e.defaultPrevented)clearSelection();
+    }
+    document.addEventListener("keydown",escape);
+    return ()=>document.removeEventListener("keydown",escape);
+  });
   const batch = (entry: Item) => (selected.includes(entry.position) ? picks : [entry]);
   const inTab = album && album.id !== HI && tab !== undefined && !isPlaceholderTab(album.sections[tab]?.name);
   async function returnToAll(entries:Item[]){
@@ -478,7 +498,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
   const removing = album && removal?.revision === gallery.revision ? album.sections[removal.section] : undefined;
   async function finishRemoval(mode:"detach"|"delete") {
     if(!album || !removal || !removing || busy)return;
-    if(mode==="delete" && !confirm("Delete "+removal.indices.length+" photo(s) from "+album.name+" and all its tabs? Files used in other albums will be kept. You can undo this for 5 minutes."))return;
+    if(mode==="delete" && !confirm("Delete "+removal.indices.length+" photo(s) from "+album.name+" and all its tabs? Files used in other events will be kept. You can undo this for 5 minutes."))return;
     const ok=await save({action:"tab-photos",album:album.id,section:removal.section,indices:removal.indices,mode,deleteTab:removal.whole});
     askRemoval(undefined);
     if(ok && removal.whole)switchTo(album.id);
@@ -498,7 +518,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     if (
       mode === "remove" &&
       !confirm(
-        `Remove ${entries.length} photo(s) from ${tab !== undefined ? "this tab" : album ? "this album" : "the whole gallery"}? You can restore these photos for 5 minutes before unshared files are deleted.`,
+        `Remove ${entries.length} photo(s) from ${tab !== undefined ? "this tab" : album ? "this event" : "the whole gallery"}? You can restore these photos for 5 minutes before unshared files are deleted.`,
       )
     )
       return;
@@ -601,11 +621,16 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         drag(undefined);
       }}
     >
-      <p className="text-xs opacity-80">
-        Drag to move photos. Hover over an album to choose a tab, or drop on the album for its first tab. The folder
-        button adds copies. Drop on All to remove photos from the current tab and keep them in the album.
-      </p>
+
       <div className="organizer-bar space-y-2" data-dragging={!!dragging}>
+        {picks.length>0&&<div className="pick-bar">
+          <button title="Clear selection (Esc)" aria-label="Clear selection" onClick={clearSelection}><X size={17}/></button>
+          <strong>{picks.length} selected</strong>
+          <button type="button" onClick={()=>setBoxMode(!boxMode)}>{boxMode?"Move photos":"Select area"}</button>
+            <button disabled={busy} onClick={()=>openFolder(picks)}>Add to event</button>
+            <DownloadPhotos photos={picks.map(e=>e.photo)} name={album?.name||gallery.name} label="Download ZIP"/>
+            <button disabled={busy} onClick={()=>organize("remove",picks)}>Delete selected</button>
+        </div>}
         {pending && (
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Unsaved photo order">
             <span className="text-sm">Unsaved order</span>
@@ -618,7 +643,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         )}
         <div className="organizer-row">
           <button className={galleryControl} aria-pressed={!album} onClick={() => switchTo()}>
-            All images ({total})
+            All photos ({total})
           </button>
           {gallery.albums.map((a, i) => (
             <Chip
@@ -630,7 +655,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
               edit={(name) => save({ action: "rename-album", name, album: a.id })}
               remove={async () => {
                 if (
-                  confirm("Delete " + a.name + " and its unshared photos? You can restore this album for 5 minutes.") &&
+                  confirm("Delete " + a.name + " and its unshared photos? You can restore this event for 5 minutes.") &&
                   (await save({ action: "delete-album", album: a.id }))
                 )
                   switchTo();
@@ -643,7 +668,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
             </button>
           )}
           <AddChip
-            label="Add album"
+            label="Add event"
             busy={busy}
             save={async (name) => {
               const ok = await save({ action: "add-album", name });
@@ -679,22 +704,19 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
           )
         )}
       </div>
-      {album && album.id !== HI && gallery.albums.length > 1 && cover(album)}
-      {album && upload(album, tab ?? 0)}
-      <div className="flex flex-wrap items-center gap-2">
+      {album&&<div className="event-tools">
+        {album.id !== HI && cover(album)}
+        {upload(album, tab ?? 0)}
+        {album.id!==HI&&(gallery.layout==="direct"||(!gallery.layout&&gallery.albums.length===1))&&(
+          <small className="muted w-full">Event covers appear in Events view. Change the direct gallery cover in Project settings.</small>
+        )}
+      </div>}
+      <div className="photo-controls flex flex-wrap items-center gap-2">
         <strong>
           {album?.name || "All images"} · {shown.length} photos
         </strong>
         {!showTabs && addTab}
-        <button
-          className={galleryControl}
-          title="Add selected to album or tab"
-          aria-label="Add selected to album or tab"
-          disabled={busy || !picks.length}
-          onClick={() => openFolder(picks)}
-        >
-          <FolderPlus size={17} />
-        </button>
+        <button className={galleryControl+" inline-flex items-center gap-2"} aria-pressed={boxMode} onClick={()=>setBoxMode(!boxMode)}><Scan size={16}/>{boxMode?"Move photos":"Drag to select"}</button>
         <select
           className={galleryInput}
           aria-label="Sort photos"
@@ -722,37 +744,26 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
           <>
             <button
               className={galleryControl}
-              onClick={() => select(selected.length === list.length ? [] : list.map((p) => p.position))}
+              onClick={() => selected.length === list.length ? clearSelection() : select(list.map((p) => p.position))}
             >
               {selected.length === list.length ? "Clear selection" : "Select all"}
             </button>
-            <DownloadPhotos
-              photos={(picks.length ? picks : shown).map((e) => e.photo)}
-              name={album?.name || gallery.name}
-              label={picks.length ? "ZIP (" + picks.length + ")" : "Download all ZIP"}
-            />
+            <DownloadPhotos photos={shown.map(e=>e.photo)} name={album?.name||gallery.name} label="Download all ZIP"/>
           </>
         )}
-        {!!picks.length && (
-          <button className={galleryControl} disabled={busy} onClick={() => organize("remove", picks)}>
-            Delete selected ({picks.length})
-          </button>
-        )}
+        <small className="muted w-full">{boxMode?"Draw a box across photos. Switch to Move photos to reorder.":"Click to select · Shift-click for a range · Drag to move · Double-click to preview"}</small>
       </div>
       {byCapture && <p className="text-sm" role="status">{pendingDates.length ? "Reading camera dates · "+checked+" of "+pendingDates.length : "Photos without a capture date appear last. Save order to apply this to the gallery."}</p>}
       {message && <p>{message}</p>}
-      <PhotoGrid items={shown} active={dragging?.kind === "photo" ? dragging.i : undefined} details={byCapture||!!metadata}>
+      <PhotoGrid begin={event=>{if(!busy)selection.begin(event,boxMode)}} items={shown} active={dragging?.kind === "photo" ? dragging.i : undefined} details={byCapture||!!metadata}>
         {(e) => (
           <Tile key={e.position}
             entry={e}
             busy={busy}
-            checked={selected.includes(e.position)}
+            checked={selectedIds.has(e.position)}
+            pickIndex={displayIndex.get(e.position)!}
             meta={byCapture ? {bytes:0,capture:e.photo.capturedAt ?? dates.get(identity(e.photo))} : metadata?.get(identity(e.photo))}
-            toggle={() =>
-              select((prev) =>
-                prev.includes(e.position) ? prev.filter((n) => n !== e.position) : [...prev, e.position],
-              )
-            }
+            toggle={shift=>selection.toggle(e.position,shift)}
             preview={() => preview(e.photo)}
             edit={() => rename(e)}
             remove={() => organize("remove", [e])}
@@ -779,8 +790,8 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
           <h3 id="tab-removal-title">{removal.whole ? "Delete tab" : "Remove photos from"} “{removing.name}”?</h3>
           {removal.indices.length > 0 && <p>
             {removal.indices.length} selected. {removal.whole ? "The tab will be deleted either way. " : ""}
-            Keep the photos in All or delete them from this album and all its tabs. You can undo deletion for 5 minutes.
-            Other albums will keep their copies.
+            Keep the photos in All or delete them from this event and all its tabs. You can undo deletion for 5 minutes.
+            Other events will keep their copies.
           </p>}
           <div className="flex flex-wrap gap-2">
             <button className={galleryControl} disabled={busy} onClick={()=>askRemoval(undefined)}>Cancel</button>
@@ -788,7 +799,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
               {removal.whole ? (removal.indices.length ? "Remove tab, keep photos in All" : "Delete empty tab") : "Remove from this tab"}
             </button>
             {!!removal.indices.length && <button className={galleryControl+" text-red-500"} disabled={busy}
-              onClick={()=>finishRemoval("delete")}>Delete from album</button>}
+              onClick={()=>finishRemoval("delete")}>Delete from event</button>}
           </div>
         </dialog>
       )}
@@ -804,7 +815,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
             <X />
           </button>
           <h3>Add {folder.length} photo(s) to…</h3>
-          <p className="mb-3 text-sm">{inTab ? "Choose All in this album to remove the selection from this tab. Other destinations add a copy." : "The original stays in its current location."}</p>
+          <p className="mb-3 text-sm">{inTab ? "Choose All in this event to remove the selection from this tab. Other destinations add a copy." : "The original stays in its current location."}</p>
           {gallery.albums.map((a) => (
             <div key={a.id} className="mb-4">
               <strong>{a.name}</strong>

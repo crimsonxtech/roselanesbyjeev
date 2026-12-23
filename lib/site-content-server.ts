@@ -12,6 +12,7 @@ export async function getSiteContent(): Promise<SiteContentMap> {
   const rows = await studioDb().siteContent.findMany({ where: { section: { in: SECTION_KEYS } } });
   const bySection = new Map<string, unknown>(rows.map((r) => [r.section, r.data]));
   return {
+    quote: resolveSection("quote",bySection.get("quote")),
     hero: resolveSection("hero", bySection.get("hero")),
     about: resolveSection("about", bySection.get("about")),
     contact: resolveSection("contact", bySection.get("contact")),

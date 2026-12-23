@@ -1,5 +1,5 @@
 "use client";
-import { familyServices } from "@/lib/studios";
+import type {QuoteContent} from "@/lib/site-content";
 import { usePetal } from "@/components/studio-context";
 
 import * as React from "react";
@@ -84,54 +84,7 @@ const chipAdd =
    CATALOGS
    ========================================================== */
 
-const BUDGET_OPTIONS = [
-  "3.5 lakhs - 5 lakhs",
-  "5 lakhs - 7 lakhs",
-  "7 lakhs - 10 lakhs",
-] as const;
-
-const WEDDING_EVENTS = [
-  "Select an event",
-  "Wedding",
-  "Pre-Wedding",
-  "Bride ceremony",
-  "Groom ceremony",
-  "Haldi",
-  "Groom haldi",
-  "Bride haldi",
-  "Engagement",
-  "Reception",
-  "Sangeet",
-  "Mehendi",
-] as const;
-
 const CUSTOM_EVENT_VALUE = "__custom__";
-
-const TIME_OF_DAY_OPTIONS = [
-  "Morning",
-  "Afternoon",
-  "Evening",
-  "Night",
-] as const;
-
-const WEDDING_SERVICES = [
-  "Traditional Photography",
-  "LED Wall",
-
-  "Traditional Videography",
-  "Instant Reels",
-  
-  "Candid Photography",
-  "Drone Coverage",
-  
-  "Cinematic Videography",
-];
-
-const WEDDING_ADDONS = [
-  "Albums",
-  "Extra Cinematic Trailer Edited Video",
-  "Extra Coverage of Event",
-];
 
 /* ==========================================================
    TYPES
@@ -418,10 +371,10 @@ function Stepper({
    MAIN COMPONENT
    ========================================================== */
 
-export function QuoteSection({ instagram }: { instagram?: { url: string; handle: string } }) {
+export function QuoteSection({ content, instagram }: { content:QuoteContent; instagram?: { url: string; handle: string } }) {
   const petal = usePetal();
-  const SERVICE_CATALOG = petal ? familyServices : WEDDING_SERVICES;
-  const ADDON_CATALOG = petal ? ["Photo album", "Framed prints", "Extra portraits"] : WEDDING_ADDONS;
+  const SERVICE_CATALOG = content.services;
+  const ADDON_CATALOG = content.extras;
   const [isOpen, setIsOpen] = React.useState(false);
   const [mounted, setMounted] = React.useState(false);
   const [success, setSuccess] = React.useState(false);
@@ -648,6 +601,7 @@ export function QuoteSection({ instagram }: { instagram?: { url: string; handle:
       openModal();
     }
 
+    if(new URLSearchParams(location.search).get("quote")==="open")openModal();
     document.addEventListener("click", handleClick);
     return () => document.removeEventListener("click", handleClick);
   }, []);
@@ -1384,10 +1338,10 @@ export function QuoteSection({ instagram }: { instagram?: { url: string; handle:
                     id="quoteTitle"
                     className="font-serif text-[1.3rem] font-normal leading-[1.15] text-[var(--cream)] sm:text-[1.45rem]"
                   >
-                    Request a Quote
+                    {content.title}
                   </h2>
                   <p className="mt-1 text-[.68rem] uppercase tracking-[0.1em] text-[var(--secondary-light)]">
-                    {petal ? "Maternity, Newborn & Family Photography" : "Luxé Wedding & Lifestyle Photography"}
+                    {content.subtitle}
                   </p>
                 </div>
               </div>
@@ -1522,7 +1476,7 @@ export function QuoteSection({ instagram }: { instagram?: { url: string; handle:
 </SelectTrigger>
 
                         <SelectContent className="quote-options">
-                          {(petal ? ["Under ₹25,000", "₹25,000 – ₹50,000", "Above ₹50,000", "Open to suggestions"] : BUDGET_OPTIONS).map((option) => (
+                          {content.budgets.map((option) => (
                             <SelectItem key={option} value={option}>
                               {option}
                             </SelectItem>
@@ -1615,7 +1569,7 @@ export function QuoteSection({ instagram }: { instagram?: { url: string; handle:
 
               <div className="mb-4 flex flex-col gap-3.5">
                 {events.map((ev, index) => (
-                  <EventCard
+                  <EventCard content={content}
                     key={ev.id}
                     event={ev}
                     index={index}
@@ -1907,7 +1861,7 @@ export function QuoteSection({ instagram }: { instagram?: { url: string; handle:
                     onClick={generateQuote}
                     className="!min-h-[42px] !min-w-0 !px-5 normal-case !text-[.72rem]"
                   >
-                    Generate Quote
+                    {content.generate}
                   </Button>
                 ) : (
                   <Button
@@ -1917,7 +1871,7 @@ export function QuoteSection({ instagram }: { instagram?: { url: string; handle:
                     className="!min-h-[42px] !min-w-0 !px-5 normal-case !text-[.72rem]"
                   >
                     <Send className="mr-2 size-3.5" />
-                    {sending ? "Sending…" : "Send Request"}
+                    {sending ? "Sending…" : content.send}
                   </Button>
                 )}
               </div>
@@ -1943,9 +1897,7 @@ export function QuoteSection({ instagram }: { instagram?: { url: string; handle:
             </h3>
 
             <p className="max-w-[42ch] text-[.92rem] leading-[1.7] text-[var(--cream)]/70">
-              Thanks for reaching out to {petal ? "Petal Stories" : "Roselanes by Jeev"}. We&apos;ve
-              received your quote request and will be in touch with you
-              soon.
+              {content.confirmation}
             </p>
 
             <div className="my-1 h-px w-11 bg-[var(--secondary)]" />
@@ -2084,6 +2036,7 @@ function QuoteSectionHeading({
    ========================================================== */
 
 function EventCard({
+  content,
   event,
   index,
   cardRef,
@@ -2107,6 +2060,7 @@ function EventCard({
   onCustomServiceDraftChange,
   onAddCustomService,
 }: {
+  content: QuoteContent;
   event: EventItem;
   index: number;
   cardRef?: (node: HTMLDivElement | null) => void;
@@ -2130,9 +2084,8 @@ function EventCard({
   onCustomServiceDraftChange: (value: string) => void;
   onAddCustomService: () => void;
 }) {
-  const petal = usePetal();
-  const EVENT_TYPES = petal ? ["Select an event", "Maternity", "Newborn", "Baby milestone", "Birthday", "Family"] : WEDDING_EVENTS;
-  const SERVICE_CATALOG = petal ? familyServices : WEDDING_SERVICES;
+  const EVENT_TYPES = ["Select an event", ...content.events];
+  const SERVICE_CATALOG = content.services;
 
   const selectValue = event.isCustomType ? CUSTOM_EVENT_VALUE : event.type;
   /* The date field is a native <input type="date">: the browser provides
@@ -2309,7 +2262,7 @@ function EventCard({
                 </SelectTrigger>
 
                 <SelectContent className="quote-options">
-                  {TIME_OF_DAY_OPTIONS.map((t) => (
+                  {content.times.map((t) => (
                     <SelectItem key={t} value={t}>
                       {t}
                     </SelectItem>

@@ -249,6 +249,18 @@ test(
         assert.equal(pages.get(storagePrefix(slug)), 2);
         assert.deepEqual(renewed.favorites, ids);
         assert.deepEqual(renewed.hidden, ids);
+        const earlier="2090-02-01T12:00:00.000Z";
+        assert.equal((await admin({action:"expiry",expiresAt:earlier})).status,200);
+        assert.equal((await admin({action:"pause-expiry"})).status,200);
+        const paused=await (await call(client)).json();
+        assert.ok(paused.remainingMs>0);
+        assert.equal(paused.expiresAt,undefined);
+        assert.equal((await admin({action:"pause-expiry"})).status,409);
+        assert.equal((await admin({action:"resume-expiry"})).status,200);
+        const resumed=await (await call(client)).json();
+        assert.ok(Date.parse(resumed.expiresAt)>=Date.parse(earlier));
+        assert.equal(resumed.remainingMs,undefined);
+        assert.equal((await admin({action:"resume-expiry"})).status,409);
         await admin({ action: "expiry", expiresAt: null });
         assert.equal((await (await call(client)).json()).expiresAt, undefined);
         await call(client, { action: "hidden", ids, add: false });

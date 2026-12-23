@@ -1,6 +1,11 @@
 import { withStudio } from "@/lib/studio-server";
 import { studioOrigin, isPetalHost } from "@/lib/studios";
 import "./dashboard.css";
+import "./console.css";
+import Link from "next/link";
+import { ConsoleHome } from "@/components/dashboard/console-home";
+import { portfolioTabs, consoleUrl } from "@/components/dashboard/console-links";
+import { QuoteEditor } from "@/components/dashboard/quote-editor";
 import { StudioProvider, StudioOriginProvider } from "@/components/studio-context";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
@@ -28,16 +33,26 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ studio?: string; section?: string; view?: string }>;
+  searchParams: Promise<{
+    studio?: string;
+    section?: string;
+    view?: string;
+    project?: string;
+    job?: string;
+    create?: string;
+  }>;
 }) {
   const requestHeaders = await headers();
   const host = requestHeaders.get("host") ?? "";
-  const { section, view, studio } = await searchParams;
+  const { section, view, studio, project, job, create } = await searchParams;
   if (isPetalHost(host)) {
     const url = new URL("/dashboard", studioOrigin(false, host));
     url.searchParams.set("studio", "petalstories");
     if (section) url.searchParams.set("section", section);
     if (view) url.searchParams.set("view", view);
+    if (project) url.searchParams.set("project", project);
+    if (job) url.searchParams.set("job", job);
+    if (create) url.searchParams.set("create", create);
     redirect(url.href);
   }
   const session = await auth.api.getSession({ headers: requestHeaders });
@@ -45,46 +60,85 @@ export default async function DashboardPage({
   const petal = studio === "petalstories";
   const origin = studioOrigin(petal, host);
 
-  const active = section === "portfolio" || section === "gallery" ? section : "studio";
-
-  const portfolioView =
-    view === "gallery"
-      ? "gallery"
-      : view === "testimonials"
-        ? "testimonials"
-        : view === "about"
-          ? "about"
-          : view === "contact"
-            ? "contact"
-            : "home";
-
+  const active =
+    section &&
+    [
+      "analytics",
+      "portfolio",
+      "gallery",
+      "studio",
+      "notifications",
+      "settings",
+      "docs",
+      "help",
+      "store",
+      "storage",
+      "billing",
+      "marketplace",
+    ].includes(section)
+      ? section
+      : "dashboard";
+  const portfolioView = view && Object.hasOwn(portfolioTabs, view) ? (view as keyof typeof portfolioTabs) : "home";
+  const canManage = isGalleryAdmin(session.user.email);
   return (
     <div data-dashboard className="admin" data-brand={petal ? "petal" : "rose"}>
       <StudioProvider value={petal}>
         <StudioOriginProvider value={origin}>
           <DashboardTabs
             active={active}
+            user={session.user.id}
+            canManage={canManage}
             view={portfolioView}
             petal={petal}
             name={session.user.name || session.user.email}
             origin={origin}
           />
-          <main className="workspace" key={active + portfolioView}>
-            {active === "studio" && (await withStudio(petal, StudioSection))}
+          <main className="workspace" key={JSON.stringify([active, portfolioView, project, job, create, petal])}>
+            {!["portfolio", "studio", "gallery"].includes(active) &&
+              (await withStudio(petal, () =>
+                ConsoleHome({ section: active, name: session.user.name || session.user.email, petal, canManage }),
+              ))}
+            {active === "studio" && (
+              <>
+                {petal && (
+                  <a className="console-action mb-4" target="_blank" rel="noreferrer" href={origin + "/admin"}>
+                    Prepare client quotation ↗
+                  </a>
+                )}
+                {await withStudio(petal, StudioSection)}
+              </>
+            )}
             {active === "gallery" &&
-              (isGalleryAdmin(session.user.email) ? (
-                <GalleryProjects user={session.user.id} petal={petal} origin={origin} />
+              (canManage ? (
+                <GalleryProjects
+                  initial={{ project, job, create: create === "1" }}
+                  user={session.user.id}
+                  petal={petal}
+                  origin={origin}
+                />
               ) : (
                 <section className="no-access">
                   <h1>Client galleries</h1>
-                  <p>
-                    Ask your studio administrator for gallery access to create and share private collections.
-                  </p>
+                  <p>Ask your studio administrator for gallery access to create and share private collections.</p>
                 </section>
               ))}
 
-            {active === "portfolio" &&
-              (await withStudio(petal, () => PortfolioSection({ view: portfolioView })))}
+            {active === "portfolio" && (
+              <>
+                <nav className="portfolio-switch" aria-label="Website sections">
+                  {Object.entries(portfolioTabs).map(([key, label]) => (
+                    <Link
+                      key={key}
+                      aria-current={portfolioView === key ? "page" : undefined}
+                      href={consoleUrl(petal, "portfolio", { view: key })}
+                    >
+                      {label}
+                    </Link>
+                  ))}
+                </nav>
+                {await withStudio(petal, () => PortfolioSection({ view: portfolioView }))}
+              </>
+            )}
           </main>
         </StudioOriginProvider>
       </StudioProvider>
@@ -104,7 +158,7 @@ async function StudioSection() {
   return <KanbanBoard quotes={quotes} />;
 }
 
-async function PortfolioSection({ view }: { view: "home" | "gallery" | "testimonials" | "about" | "contact" }) {
+async function PortfolioSection({ view }: { view: keyof typeof portfolioTabs }) {
   return (
     <>
       {view === "home" && (await HomeView())}
@@ -112,6 +166,12 @@ async function PortfolioSection({ view }: { view: "home" | "gallery" | "testimon
       {view === "testimonials" && (await TestimonialsView())}
       {view === "about" && (await AboutView())}
       {view === "contact" && (await ContactView())}
+      {view === "quote" && (
+        <>
+          <h1>Quote form</h1>
+          <QuoteEditor initial={await getSection("quote")} />
+        </>
+      )}
     </>
   );
 }
