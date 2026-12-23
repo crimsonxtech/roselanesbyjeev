@@ -265,7 +265,7 @@ export class GalleryJobs {
       }));
       if (albums.some(a => !a.photos.length)) throw Error("Each album needs at least one ready photo.");
       const { path } = await request<{ path: string }>(galleryEndpoint, "POST", {
-        name: job.name, link: job.link || undefined, projectId: job.id, albums,
+        layout:job.direct===undefined?undefined:job.direct?"direct":"albums", name: job.name, link: job.link || undefined, projectId: job.id, albums,
       }, this.petal);
       if (job.publicAccess) {
         await request(galleryEndpoint + path + "/access", "POST", {action:"visibility", visibility:"public", projectId:job.id}, this.petal);

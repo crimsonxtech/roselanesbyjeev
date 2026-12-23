@@ -200,7 +200,7 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
       </div>
       {!target && <div className="flex flex-wrap items-center gap-3">
         {!job.direct && <button className={control} disabled={running || albums.length >= MAX_ALBUMS}
-          onClick={() => { albums.push(newAlbum()); store.update(job); }}>Add album</button>}
+          onClick={() => { job.direct=false; albums.push(newAlbum()); store.update(job); }}>Add album</button>}
         <button type="button" className={control} disabled={!ready} onClick={()=>{try{previewDraft(job,store.petal)}catch(e){job.error=(e as Error).message;store.update(job)}}}>Preview ready photos</button>
         <button className={galleryPrimary} disabled={running || ready !== all.length || albums.some(a => !a.photos.length)}
           onClick={() => publish(false)}>Publish gallery</button>

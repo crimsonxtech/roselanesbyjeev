@@ -65,6 +65,7 @@ test(
     const pages = new Map();
     t.mock.method(global, "fetch", async (url, options) => {
       assert.match(String(url), /api.resend.com/);
+      assert.match(JSON.parse(options.body).from, /<noreply@roselanesbyjeev\.in>$/);
       code = JSON.parse(options.body).text.match(/\d{6}/)[0];
       return Response.json({ id: "mock" });
     });
@@ -377,4 +378,56 @@ test("watermark changes only project settings and never writes a photo", async (
     await update({ ...mark, enabled: false });
     assert.deepEqual(gallery, { ...previous, watermark: { ...mark, enabled: false } });
   }
+});
+
+test("published links and reversible layouts preserve album IDs, tabs and photos", async (t) => {
+  const { requireGallery } = load("@/lib/gallery-admin-r2.ts");
+  const { manifestKey } = load("@/lib/gallery-project-r2.ts");
+  const objects = new Map();
+  t.mock.method(galleryStorage(), "send", async (cmd) => {
+    const { Key, Prefix, Body, Metadata, IfNoneMatch, IfMatch } = cmd.input;
+    if (cmd.constructor.name === "ListObjectsV2Command")
+      return { Contents: [...objects.keys()].filter((key) => key.startsWith(Prefix)).map((Key) => ({ Key })) };
+    const old = objects.get(Key);
+    if (cmd.constructor.name === "GetObjectCommand") {
+      assert.ok(old);
+      return { ...old, Body: { transformToString: async () => old.Body } };
+    }
+    assert.equal(cmd.constructor.name, "PutObjectCommand");
+    if (old) assert.equal(IfMatch, old.ETag);
+    else assert.equal(IfNoneMatch, "*");
+    const ETag = require("node:crypto").randomUUID();
+    objects.set(Key, { Body, Metadata, ETag });
+    return { ETag };
+  });
+  for (const petal of [false, true])
+    await withStudio(petal, async () => {
+      const slug = "Legacy-Event";
+      const album = { id: "day", name: "Day", sections: [{ name: "Party", photos: [{ display: "photo" }] }] };
+      objects.set(manifestKey(slug), {
+        ETag: "1",
+        Metadata: { "project-id": "abc" },
+        Body: JSON.stringify({ projectName: "Party", albums: [album] }),
+      });
+      const edit = async (body) => editGallery(slug, { ...body, revision: objects.get(manifestKey(slug)).ETag });
+      await edit({ action: "link", link: "Family Party" });
+      await edit({ action: "link", link: "event-2" });
+      const direct = await edit({ action: "layout", layout: "direct" });
+      assert.deepEqual(direct.albums, [album]);
+      const named = await edit({ action: "layout", layout: "albums", name: "Celebration" });
+      assert.deepEqual(named.albums, [{ ...album, name: "Celebration" }]);
+      for (const url of [slug, "family-party", "event-2"]) {
+        const item = await requireGallery(url, true);
+        assert.equal(item.slug, slug);
+        assert.equal(item.metadata["project-id"], "abc");
+        assert.equal(item.gallery.layout, "albums");
+      }
+      await assert.rejects(requireGallery("family-party"));
+      objects.set(manifestKey("occupied"), { ETag: "2", Body: "{}" });
+      await assert.rejects(edit({ action: "link", link: "occupied" }), /taken/);
+      await edit({ action: "add-album", name: "Second" });
+      const before = (await requireGallery(slug)).gallery.albums;
+      await edit({ action: "layout", layout: "direct" });
+      assert.deepEqual((await edit({ action: "layout", layout: "albums" })).albums, before);
+    });
 });

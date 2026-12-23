@@ -33,6 +33,9 @@ export interface Album {
 }
 
 export interface Gallery {
+    layout?: "direct" | "albums";
+    links?: string[];
+
     watermark?: Watermark;
     coverFocus?: CoverFocus;
     allOrder?:string[];

@@ -10,10 +10,11 @@ import { isPetalHost, studioOrigin } from "./studios";
 type Page = { client: string; album?: string };
 
 export async function galleryPreview(petal: boolean, params: Page) {
-  const client = safeDecode(params.client);
+  const requested = safeDecode(params.client);
   const id = params.album && safeDecode(params.album);
-  if (!isGallerySegment(client) || (id && !isGallerySegment(id))) return;
-  const item=await withStudio(petal,()=>requireGallery(client));
+  if (!isGallerySegment(requested) || (id && !isGallerySegment(id))) return;
+  const item=await withStudio(petal,()=>requireGallery(requested,true));
+  const client=item.slug;
   const {gallery}=item;
   if (gallery.passwordProtected) return;
   const album = gallery.albums?.find(item => item.id === id);
@@ -30,9 +31,9 @@ export async function galleryMetadata(host: string, params: Page): Promise<Metad
   const title = studio + " | Pixora";
   const preview = await galleryPreview(petal, params).catch(() => undefined);
   if (!preview) return { title };
-  const { client, id, cover, name } = preview;
+  const { id, cover, name } = preview;
   const origin = studioOrigin(petal, host).replace("https://roselanesbyjeev.in", "https://www.roselanesbyjeev.in");
-  const path = "/" + encodeURIComponent(client);
+  const path = "/" + encodeURIComponent(safeDecode(params.client));
   const image = new URL("/api/gallery-preview" + path, origin);
   if (id) image.searchParams.set("album", id);
   image.searchParams.set("v", createHash("sha256").update(cover).digest("hex").slice(0, 16));

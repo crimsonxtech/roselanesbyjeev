@@ -59,6 +59,9 @@ export type GalleryListItem = {
 };
 
 export type GalleryEdit = {
+    layout?: "direct" | "albums";
+    links?: string[];
+
   watermark?: Watermark;
   allOrder?:string[];
   revision: string;
@@ -71,6 +74,8 @@ export type GalleryEdit = {
 };
 
 export type GalleryOperation =
+  | { action:"link"; link:string }
+  | { action:"layout"; layout:"direct"|"albums"; name?:string }
   | { action: "watermark"; watermark: Watermark }
   | {action:"organize"; mode:"move"|"copy"|"remove"|"order"; source?:string; tab?:number; indices:number[]; destination?:string; target?:number}
   | { action: "add-tab" | "rename-tab"; album: string; section: number; name: string }

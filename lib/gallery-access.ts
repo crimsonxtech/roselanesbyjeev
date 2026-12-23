@@ -24,7 +24,8 @@ import {
 import { getAllPhotos } from "@/components/pixora/lib/gallery";
 import type { Gallery, Photo } from "@/components/pixora/lib/types";
 import { getResend } from "./resend";
-import { sender, studioSubject } from "./studio-email";
+import { isPetal } from "./studio-server";
+import { studioSubject } from "./studio-email";
 
 type Role = "guest" | "client";
 type Pin = Role | "download";
@@ -179,7 +180,7 @@ function indexGallery(slug: string, item: Awaited<ReturnType<typeof requireGalle
     }
   }
   return {
-    project,
+    project, slug,
     photos,
     urls,
     manifest: item.key,
@@ -202,7 +203,8 @@ async function indexFor(slug: string, media: boolean, original: boolean) {
     );
     if (current.ETag === hit.index.revision) return hit.index;
   }
-  const index = indexGallery(slug, await requireGallery(slug));
+  const item = await requireGallery(slug,true);
+  const index = indexGallery(item.slug, item);
   if (cache.size >= 8) cache.delete(cache.keys().next().value!);
   cache.set(key, { index, until: Date.now() + 15000 });
   return index;
@@ -332,6 +334,8 @@ export function visibleGallery(
   const highlights = convert(gallery.highlights ?? []);
   return {
     watermark: gallery.watermark?.enabled ? gallery.watermark : undefined,
+    layout:gallery.layout,
+    allOrder:gallery.allOrder?.flatMap(url=>{const id=urls.get(url);return id && !hidden.has(id)?[id]:[]}),
     projectName: gallery.projectName,
     coupleNames: gallery.coupleNames,
     albums,
@@ -411,7 +415,7 @@ function adminChange(state: Access, project: string, b: Input) {
 }
 export async function accessRequest(req: Request, raw: string, admin = false) {
   try {
-    const slug = requireGalleryFolder(raw);
+    const requested = requireGalleryFolder(raw);
     if ((admin || req.method !== "GET") && !(await ready()))
       return fail(
         admin
@@ -423,7 +427,9 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
     const media = req.method === "GET" && query.has("photo");
     // Downloads must see a newly enabled watermark even during the media cache window.
     const original = media && query.get("kind") === "original";
-    const index = await indexFor(slug, media || query.has("since"), original);
+    const index = await indexFor(requested, media || query.has("since"), original);
+    const slug=index.slug;
+    if(admin && slug!==requested)return fail("Use the original project in the dashboard.",404);
     const { project, photos } = index;
     const key = "pixora-" + digest(project).slice(0, 24);
     const token = new NextRequest(req.url, { headers: req.headers }).cookies.get(key)?.value;
@@ -636,7 +642,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
     });
     if (b.action === "send" && result.ok) {
       const sent = await getResend()?.emails.send({
-        from: sender(),
+        from: (isPetal() ? "Petal Stories" : "Roselanes by Jeev") + " <noreply@roselanesbyjeev.in>",
         to: b.email,
         subject: studioSubject("Your private album code"),
         text: "Enter " + code + " to open your personal albums. This code expires in 10 minutes. Do not share it.",

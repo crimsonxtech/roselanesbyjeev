@@ -36,7 +36,16 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     const { toast } = usePixoraUI();
 
     const isFavoritesView = albumId === "favorites";
-    const album = isFavoritesView ? undefined : (gallery.albums ?? []).find((a) => a.id === albumId);
+    const direct = projectHome && gallery.layout === "direct";
+    const combined = useMemo(() => {
+        if (!direct) return;
+        const photos = ordered([
+            ...(gallery.albums ?? []).flatMap(a => ordered(a.sections.flatMap(s => s.photos), a.allOrder, photoKey)),
+            ...(gallery.highlights ?? []),
+        ], gallery.allOrder, photoKey);
+        return { id:"", name:gallery.projectName, sections:[{name:"Photos",photos}] } as import("./lib/types").Album;
+    }, [direct,gallery]);
+    const album = combined ?? (isFavoritesView ? undefined : (gallery.albums ?? []).find((a) => a.id === albumId));
 
     const params = useSearchParams();
     const collection = isFavoritesView ? params.get("collection") : null;
@@ -68,7 +77,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     const source = params.get("from");
     const initial = isFavoritesView && source ? (gallery.albums ?? []).findIndex((a) => a.id === source) + 1 : 0;
     const [sectionIndex, setSectionIndex] = useState(initial);
-    const hideTabs = sections.length <= 1;
+    const hideTabs = direct || sections.length <= 1;
     const albumName = isFavoritesView
         ? hiddenView
             ? "Hidden from guests"

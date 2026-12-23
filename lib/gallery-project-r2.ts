@@ -364,7 +364,7 @@ export async function publishGallery(body: Record<string, unknown>) {
       photoCount: photos.length, sections: [{ name: "Photos", photos }],
     };
   });
-  const gallery: Gallery = { createdAt:new Date().toISOString(),projectName: name, coverImage: albums[0].coverImage, albums };
+  const gallery: Gallery = { layout:body.layout==="albums"||body.layout==="direct"?body.layout:undefined, createdAt:new Date().toISOString(),projectName: name, coverImage: albums[0].coverImage, albums };
 
   try {
     await galleryStorage().send(new PutObjectCommand({

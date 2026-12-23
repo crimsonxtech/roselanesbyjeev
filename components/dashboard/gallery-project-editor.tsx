@@ -1,5 +1,6 @@
 "use client";
 import { imageLabel } from "@/lib/gallery-library";
+import {GalleryPresentation} from "./gallery-sharing";
 import GalleryAccess from "./gallery-access";
 import GalleryWatermark from "./gallery-watermark";
 import type { GalleryJobs, Job } from "./gallery-jobs";
@@ -347,6 +348,7 @@ function AlbumUploader({
 }
 
 export function GalleryProjectEditor({
+  origin,
   store,
   slug,
   gallery,
@@ -354,6 +356,7 @@ export function GalleryProjectEditor({
   onBusy,
   disabled,
 }: {
+  origin:string;
   slug: string;
   store: GalleryJobs;
   gallery: GalleryEdit;
@@ -391,7 +394,8 @@ export function GalleryProjectEditor({
 
   return (
     <section className="space-y-5">
-      <GalleryAccess key={slug} slug={slug} gallery={gallery} />
+      <GalleryPresentation gallery={gallery} busy={busy} slug={slug} save={save}/>
+      <GalleryAccess url={new URL("/"+encodeURIComponent(gallery.links?.[0]||slug),origin).href} studio={store.petal?"Petal Stories":"Roselanes by Jeev"} key={slug} slug={slug} gallery={gallery} />
       <GalleryWatermark gallery={gallery} disabled={busy} save={save} />
       {error && (
         <p role="alert" className="rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">
@@ -431,7 +435,7 @@ export function GalleryProjectEditor({
           disabled={busy}
           save={save}
         />
-        <p className="mt-2 break-all text-xs text-neutral-400">Client link /{slug}</p>
+        <p className="mt-2 break-all text-xs text-neutral-400">Client link /{gallery.links?.[0]||slug}</p>
       </div>
       <Organizer
         slug={slug}

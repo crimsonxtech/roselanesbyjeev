@@ -1,5 +1,6 @@
 "use client";
 import { Eye, EyeOff } from "lucide-react";
+import {GalleryShare} from "./gallery-sharing";
 import { imageLabel } from "@/lib/gallery-library";
 import { useState, useEffect } from "react";
 import { getAllPhotos } from "@/components/pixora/lib/gallery";
@@ -107,7 +108,7 @@ function PinField({
     </div>
   );
 }
-export default function GalleryAccess({ slug, gallery }: { slug: string; gallery: GalleryEdit }) {
+export default function GalleryAccess({ url,studio,slug, gallery }: { url:string;studio:string;slug: string; gallery: GalleryEdit }) {
   const path = galleryEndpoint + "/" + encodeURIComponent(slug) + "/access";
   const [data, set] = useState<Info>();
   const [message, notify] = useState("");
@@ -148,6 +149,7 @@ export default function GalleryAccess({ slug, gallery }: { slug: string; gallery
     <div className="space-y-3 text-sm">
       {data && (
         <>
+          <GalleryShare key={url+generation+data.publicAccess+gallery.revision} path={path} url={url} studio={studio} title={gallery.name} open={!!data.publicAccess} configured={data.configured}/>
           <div className="gallery-panel flex flex-wrap gap-3 items-center">
             <button
               role="switch"

@@ -40,7 +40,7 @@ export function previewDraft(job: Job, petal: boolean) {
       : [];
   });
   if (!albums.length || !project) return;
-  const gallery: Gallery = { projectName: job.name, coverImage: albums[0].coverImage, albums };
+  const gallery: Gallery = { layout:job.direct===undefined?undefined:job.direct?"direct":"albums", projectName: job.name, coverImage: albums[0].coverImage, albums };
   const tab = window.open("about:blank", "_blank");
   if (!tab) throw Error("Allow popups to preview the draft.");
   try {

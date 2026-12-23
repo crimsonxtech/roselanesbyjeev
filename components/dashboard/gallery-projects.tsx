@@ -129,7 +129,7 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
   async function copyLink() {
     if (!active) return;
     try {
-      await navigator.clipboard.writeText(new URL(`/${encodeURIComponent(active.slug)}`, origin).href);
+      await navigator.clipboard.writeText(new URL(`/${encodeURIComponent(active.gallery.links?.[0] || active.slug)}`, origin).href);
       setCopied(true);
     } catch {
       setError("Could not copy the link. Open the gallery to copy its address.");
@@ -281,7 +281,7 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   <a href={`/dashboard/preview?project=${encodeURIComponent(active.slug)}&studio=${store.petal?"petalstories":"roselanesbyjeev"}`} className={galleryPrimary} target="_blank" rel="noreferrer">Preview gallery</a>
-                  <a href={`${origin}/${encodeURIComponent(active.slug)}`} className={`${galleryControl} inline-flex items-center gap-2`} target="_blank" rel="noreferrer">
+                  <a href={`${origin}/${encodeURIComponent(active.gallery.links?.[0] || active.slug)}`} className={`${galleryControl} inline-flex items-center gap-2`} target="_blank" rel="noreferrer">
                     <ExternalLink className="size-4" aria-hidden="true" /> View gallery
                   </a>
                   <button type="button" className={galleryControl} onClick={copyLink}>{copied ? "Link copied" : "Copy link"}</button>
@@ -289,7 +289,7 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
                   <button type="button" className="ml-auto rounded-md border border-red-900 px-3 py-2 text-sm text-red-300 hover:bg-red-950/50 disabled:opacity-50"
                     disabled={busy || locked(active.slug)} onClick={() => removeGallery(active.slug, active.gallery.name, active.gallery.revision)}>Delete gallery</button>
                 </div>
-                <GalleryProjectEditor store={store} key={active.slug} slug={active.slug} gallery={active.gallery} onChange={change} onBusy={setEditorBusy} disabled={locked(active.slug) || Boolean(label || pendingDelete)} />
+                <GalleryProjectEditor origin={origin} store={store} key={active.slug} slug={active.slug} gallery={active.gallery} onChange={change} onBusy={setEditorBusy} disabled={locked(active.slug) || Boolean(label || pendingDelete)} />
               </>
             ) : !label && (
               <div className="grid h-full min-h-52 place-items-center rounded-xl border border-dashed border-neutral-800 p-6 text-center text-sm text-neutral-400">

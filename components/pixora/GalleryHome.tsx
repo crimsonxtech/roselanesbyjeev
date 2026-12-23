@@ -16,7 +16,8 @@ import ScrollTopButton from "./ScrollTopButton";
 export default function GalleryHome() {
     const { gallery } = useGallery();
     const albums = gallery.albums ?? [];
-    return albums.length === 1 ? <AlbumView albumId={albums[0].id} projectHome /> : <AlbumList />;
+    if (gallery.layout === "direct") return <AlbumView albumId="" projectHome />;
+    return gallery.layout !== "albums" && albums.length === 1 ? <AlbumView albumId={albums[0].id} projectHome /> : <AlbumList />;
 }
 
 function AlbumList() {

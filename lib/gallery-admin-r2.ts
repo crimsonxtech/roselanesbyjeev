@@ -12,6 +12,7 @@ import {
 
 type StoredGallery = Gallery & { ogImage?: string; deleted?: boolean; pendingRemoval?: string[] };
 type Snapshot = {
+  slug: string;
   key: string;
   revision: string;
   gallery: StoredGallery;
@@ -42,14 +43,21 @@ function isManifest(gallery: unknown): gallery is StoredGallery {
     );
 }
 
-async function snapshot(slug: string): Promise<Snapshot | null> {
+async function snapshot(slug: string, allowLink=false): Promise<Snapshot | null> {
   const keys = [...new Set([manifestKey(slug), storagePrefix(slug) + "gallery.json"])];
   for (const key of keys) {
     try {
       const response = await galleryStorage().send(new GetObjectCommand({ Bucket: galleryBucket, Key: key }));
       const gallery: unknown = JSON.parse(await response.Body!.transformToString());
+      if (response.Metadata?.["gallery-link"] === "1") {
+        const target = (gallery as {target?: string})?.target;
+        if (!allowLink || !isGallerySegment(target) || target === slug) return null;
+        const original = await snapshot(target);
+        // Only links confirmed by the original manifest are active.
+        return original?.gallery.links?.includes(slug) ? original : null;
+      }
       if (!isManifest(gallery) || !response.ETag) throw bad("This folder has an invalid Pixora gallery file.");
-      return { key, gallery, revision: response.ETag, metadata: response.Metadata ?? {} };
+      return { slug, key, gallery, revision: response.ETag, metadata: response.Metadata ?? {} };
     } catch (error) {
       if (httpStatus(error) !== 404) throw error;
     }
@@ -97,6 +105,7 @@ export async function listGalleries(cursor?: string) {
 function summary(item: Snapshot): GalleryEdit {
   return {
     revision: item.revision,
+    layout:item.gallery.layout, links:item.gallery.links,
     allOrder:item.gallery.allOrder,
     name: item.gallery.coupleNames || item.gallery.projectName,
     cover: item.gallery.coverImage,
@@ -108,8 +117,8 @@ function summary(item: Snapshot): GalleryEdit {
   };
 }
 
-export async function requireGallery(slug: string) {
-  const item = await snapshot(slug);
+export async function requireGallery(slug: string, allowLink=false) {
+  const item = await snapshot(slug,allowLink);
   if (!item || item.gallery.deleted) throw new GalleryProjectError("Gallery not found.", 404);
   return item;
 }
@@ -278,6 +287,45 @@ function readFocus(value: unknown) {
 
 async function applyEdit(slug: string, gallery: StoredGallery, body: Record<string, unknown>) {
   const albums = gallery.albums ??= [];
+  if (body.action === "link") {
+    const link = projectSlug(body.link);
+    if (!link || link === slug) throw bad("Choose a different gallery link.");
+    const links = gallery.links ?? [];
+    if (!links.includes(link)) {
+      const taken = new GalleryProjectError("This gallery link is taken. Choose a different link.",409);
+      const page = await galleryStorage().send(new ListObjectsV2Command({
+        Bucket:galleryBucket,Prefix:storagePrefix(link),MaxKeys:1
+      }));
+      if (page.Contents?.length) {
+        // A previous conditional manifest write may have lost a revision race.
+        const existing = await galleryStorage().send(new GetObjectCommand({
+          Bucket:galleryBucket,Key:manifestKey(link)
+        })).catch(error=>{if(httpStatus(error)===404)throw taken;throw error});
+        if(existing.Metadata?.["gallery-link"]!=="1" || JSON.parse(await existing.Body!.transformToString()).target!==slug)throw taken;
+      } else {
+        try {
+          await galleryStorage().send(new PutObjectCommand({
+            Bucket:galleryBucket,Key:manifestKey(link),IfNoneMatch:"*",Metadata:{"gallery-link":"1"},
+            Body:JSON.stringify({target:slug}),ContentType:"application/json",CacheControl:"no-store"
+          }));
+        } catch(error){ if(httpStatus(error)===412)throw taken;throw error }
+      }
+    }
+    gallery.links=[link,...links.filter(x=>x!==link)];
+    return;
+  }
+  if (body.action === "layout") {
+    if(body.layout!=="direct" && body.layout!=="albums")throw bad();
+    if(body.layout==="albums" && albums.length<=1){
+      const name=validName(body.name);
+      const id=albumSlug(name);
+      if(!id)throw bad("Choose a valid album name.");
+      if(albums.length)albums[0].name=name;
+      else albums.push({id,name,sections:[{name:"Photos",photos:gallery.highlights??[]}]});
+    }
+    gallery.layout=body.layout;
+    return;
+  }
   if (body.action === "watermark") {
     try {
       gallery.watermark = await validateWatermark(body.watermark);
