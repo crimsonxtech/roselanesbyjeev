@@ -317,10 +317,11 @@ test("multi-photo transfers and shared references preserve gallery originals", a
           { id: "two", name: "Two", sections: [{ name: "C", photos: [p("z")] }] },
         ],
       };
-      const run = (mode, indices, source, tab, destination, target) =>
+      const run = (mode, indices, source, tab, destination, target, sortBy) =>
         editGallery("project", {
           revision: String(rev),
           action: "organize",
+          sortBy,
           mode,
           indices,
           source,
@@ -343,6 +344,16 @@ test("multi-photo transfers and shared references preserve gallery originals", a
       await run("remove", [1], "one", 1);
       assert.equal(names("two"), "baz");
       await run("order", [2, 1, 0], "two");
+      assert.equal(manifest.albums[1].sortBy, "custom");
+      const saved = await run("order", [1, 2, 0], "two", undefined, undefined, undefined, "name");
+      assert.equal(saved.albums[1].sortBy, "name");
+      assert.equal(names("two"), "abz");
+      const tabOrder = await run("order", [1, 0, 2], "two", 0, undefined, undefined, "date");
+      assert.equal(tabOrder.albums[1].sections[0].sortBy, "date");
+      assert.equal(tabOrder.albums[1].sortBy, "name");
+      await run("order", [1, 0, 2], "two", 0);
+      assert.equal(manifest.albums[1].sections[0].sortBy, "custom");
+      await run("order", [2, 0, 1], "two");
       assert.equal(names("two"), "zab");
       assert.equal(names("two", 0), "baz");
       await assert.rejects(run("order", [1, 1], "one", 0));
@@ -458,4 +469,12 @@ test("published links and reversible layouts preserve album IDs, tabs and photos
       await edit({ action: "layout", layout: "direct" });
       assert.deepEqual((await edit({ action: "layout", layout: "albums" })).albums, before);
     });
+});
+
+test("only implicit album filters are hidden", () => {
+  const { hasGalleryTabs } = load("@/lib/gallery-library.ts");
+  const tabs = (...names) => hasGalleryTabs({ sections: names.map(name => ({ name, photos: [] })) });
+  for (const name of ["Photos", "default", " DEFAULT ", ""]) assert.equal(tabs(name), false);
+  assert.equal(tabs("Ceremony"), true);
+  assert.equal(tabs("Photos", "Reception"), true);
 });

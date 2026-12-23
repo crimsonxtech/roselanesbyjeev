@@ -1,5 +1,5 @@
 import { validateWatermark } from "./gallery-watermark-server";
-import {groups,identity,libraryPhotos} from "./gallery-library";
+import {gallerySorts,groups,identity,libraryPhotos} from "./gallery-library";
 import { studioPrefix } from "./studio-server";
 import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { PIXORA_CONFIG } from "@/components/pixora/lib/config";
@@ -105,6 +105,7 @@ export async function listGalleries(cursor?: string) {
 function summary(item: Snapshot): GalleryEdit {
   return {
     revision: item.revision,
+    sortBy:item.gallery.sortBy, highlightsSort:item.gallery.highlightsSort,
     layout:item.gallery.layout, links:item.gallery.links,
     allOrder:item.gallery.allOrder,
     name: item.gallery.coupleNames || item.gallery.projectName,
@@ -230,6 +231,10 @@ function organize(g:StoredGallery,b:Record<string,unknown>){
  const keys=new Set(picks.map(identity));
  if(b.mode==="order"){
    if(picks.length!==list.length)throw bad();
+   const sortBy=gallerySorts.find(value=>value===b.sortBy) ?? "custom";
+   if(from?.id===HIGHLIGHTS_COLLECTION)g.highlightsSort=sortBy;
+   else if(tab===undefined)(from??g).sortBy=sortBy;
+   else if(from?.sections[tab])from.sections[tab].sortBy=sortBy;
    if(tab!==undefined){
      if(!from?.sections[tab])throw bad();
      if(from.id===HIGHLIGHTS_COLLECTION)g.highlights=picks;
@@ -261,6 +266,8 @@ function organize(g:StoredGallery,b:Record<string,unknown>){
  }
  if(dest){
    const addedAt=new Date().toISOString();
+   dest.sortBy="custom";
+   dest.sections[target].sortBy="custom";
    dest.sections[target].photos.unshift(...picks.map(p=>({...p,addedAt})));
    dest.allOrder=[...keys,...libraryPhotos(g,dest.id).map(l=>identity(l.photo)).filter(k=>!keys.has(k))];
    changed.add(dest);

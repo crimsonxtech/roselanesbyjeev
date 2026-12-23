@@ -15,7 +15,10 @@ export interface Photo {
     favorite?: boolean;
 }
 
+import type { GallerySort } from "@/lib/gallery-library";
+
 export interface Section {
+    sortBy?: GallerySort;
     name: string;
     photos: Photo[];
 }
@@ -23,6 +26,7 @@ export interface Section {
 export type CoverFocus = { x: number; y: number };
 
 export interface Album {
+    sortBy?: GallerySort;
     coverFocus?: CoverFocus;
     allOrder?:string[];
     id: string;
@@ -34,6 +38,8 @@ export interface Album {
 }
 
 export interface Gallery {
+    sortBy?: GallerySort;
+    highlightsSort?: GallerySort;
     layout?: "direct" | "albums";
     links?: string[];
 

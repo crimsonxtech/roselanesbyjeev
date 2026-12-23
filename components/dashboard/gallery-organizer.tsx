@@ -24,7 +24,7 @@ import {
   type GalleryEdit,
   type GalleryOperation,
 } from "@/lib/gallery-project";
-import { libraryPhotos, identity, groups, type Location } from "@/lib/gallery-library";
+import { hasGalleryTabs, type GallerySort, libraryPhotos, identity, groups, type Location } from "@/lib/gallery-library";
 import { imageLabel } from "@/lib/gallery-library";
 import { PhotoPreview } from "./photo-preview";
 import { DownloadPhotos } from "./gallery-download";
@@ -335,7 +335,11 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
   const [source, setSource] = useState<string | undefined>(albums[0]?.id);
   const album = albums.find((a) => a.id === source);
   const [tab, setTab] = useState<number>();
-  const [sort, setSort] = useState("custom");
+  const showTabs = album && album.id !== HI && hasGalleryTabs(album);
+  const savedSort = !album ? gallery.sortBy : album.id === HI ? gallery.highlightsSort :
+    tab === undefined ? album.sortBy : album.sections[tab]?.sortBy;
+  // The stored sequence is authoritative until the admin previews another sort.
+  const [sort, setSort] = useState<GallerySort | "">();
   const [selected, select] = useState<number[]>([]);
   const [dragging, drag] = useState<Drag>();
   const [hovered, hover] = useState<Album>();
@@ -377,7 +381,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
       }
       setDates(prev=>new Map([...prev,...collected]));
     }
-    scan().catch(e=>{if(active){setSort("custom");notify(errorText(e))}});
+    scan().catch(e=>{if(active){setSort(undefined);notify(errorText(e))}});
     return ()=>{active=false};
   },[pendingDates,gallery,slug]);
   const total = useMemo(() => libraryPhotos(gallery).length, [gallery]);
@@ -413,7 +417,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     setSource(id);
     setTab(section);
     select([]);
-    setSort("custom");
+    setSort(undefined);
   }
   const shown = useMemo(() => {
     const value = (p: Photo) => {
@@ -425,7 +429,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
       }
       return Date.parse(p.addedAt || meta?.date || "") || 0;
     };
-    if (sort === "custom" || pendingDates.length) return list;
+    if (!sort || sort === "custom" || pendingDates.length) return list;
     return [...list].sort(({ photo: a }, { photo: b }) =>
       sort === "name"
         ? (a.name || a.originalFilename || "").localeCompare(b.name || b.originalFilename || "", undefined, {
@@ -441,6 +445,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     entries: Item[],
     destination?: string,
     target?: number,
+    sortBy?: GallerySort,
   ) {
     if (!entries.length || busy) return;
     if (
@@ -453,6 +458,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     if (
       await save({
         action: "organize",
+        sortBy,
         mode,
         indices: entries.map((p) => p.position),
         source,
@@ -463,7 +469,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     ) {
       select([]);
       openFolder([]);
-      setSort("custom");
+      setSort(undefined);
       if (destination) switchTo(destination, target);
     }
   }
@@ -498,12 +504,24 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         const target = rest.findIndex((e) => e.position === b.i);
         if (target < 0) return;
         rest.splice(target + Number(shown.indexOf(list[a.i]) < shown.indexOf(list[b.i])), 0, ...entries);
-        await organize("order", rest);
+        await organize("order", rest, undefined, undefined, "custom");
       } else if (b.kind === "album") await organize(source ? "move" : "copy", entries, gallery.albums[b.i].id, 0);
       else if (over.data.current?.album || album)
         await organize(source ? "move" : "copy", entries, over.data.current?.album || album?.id, b.i);
     }
   }
+  const addTab = album && album.id !== HI && (
+    <AddChip
+      key={album.id}
+      label="Add tab"
+      busy={busy}
+      save={async (name) => {
+        const ok = await save({ action: "add-tab", name, album: album.id, section: 0 });
+        if (ok) switchTo(album.id, album.sections.length);
+        return ok;
+      }}
+    />
+  );
   return (
     <DndContext
       id="gallery-organizer"
@@ -567,7 +585,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
             }}
           />
         </div>
-        {dragging?.kind === "photo" && hovered && hovered !== album ? (
+        {dragging?.kind === "photo" && hovered && hovered !== album && hasGalleryTabs(hovered) ? (
           <div className="organizer-row">
             <strong>{hovered.name} →</strong>
             {hovered.sections.map((_, i) => (
@@ -575,8 +593,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
             ))}
           </div>
         ) : (
-          album &&
-          album.id !== HI && (
+          showTabs && (
             <div className="organizer-row">
               <button className={galleryControl} aria-pressed={tab === undefined} onClick={() => switchTo(album.id)}>
                 All
@@ -603,16 +620,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
                   }}
                 />
               ))}
-              <AddChip
-                key={album.id}
-                label="Add tab"
-                busy={busy}
-                save={async (name) => {
-                  const ok = await save({ action: "add-tab", name, album: album.id, section: 0 });
-                  if (ok) switchTo(album.id, album.sections.length);
-                  return ok;
-                }}
-              />
+              {addTab}
             </div>
           )
         )}
@@ -623,6 +631,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         <strong>
           {album?.name || "All images"} · {shown.length} photos
         </strong>
+        {!showTabs && addTab}
         <button
           className={galleryControl}
           title="Add selected to album or tab"
@@ -635,18 +644,19 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         <select
           className={galleryInput}
           aria-label="Sort photos"
-          value={sort}
-          onChange={(e) => {notify(""); setSort(e.target.value)}}
+          value={sort ?? savedSort ?? ""}
+          onChange={(e) => {notify(""); setSort(e.target.value as GallerySort | "")}}
         >
-          <option value="custom">Custom order</option>
+          <option value="">Saved order</option>
+          {savedSort === "custom" && <option value="custom">Custom order</option>}
           <option value="date">Date taken · newest first</option>
           <option value="oldest">Date taken · oldest first</option>
           <option value="name">Name · A–Z</option>
           <option value="recent">Recently added</option>
           <option value="size">Size · largest first</option>
         </select>
-        {sort !== "custom" && shown.length > 0 && (
-          <button disabled={busy || !!pendingDates.length} className={galleryControl} onClick={() => organize("order", shown)}>
+        {sort && sort !== "custom" && shown.length > 0 && (
+          <button disabled={busy || !!pendingDates.length || ((sort==="size" || sort==="recent") && list.some(entry=>!metadata?.has(identity(entry.photo))))} className={galleryControl} onClick={() => organize("order", shown, undefined, undefined, sort)}>
             Save order
           </button>
         )}

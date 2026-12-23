@@ -1,6 +1,14 @@
 import type { Album, Photo } from "@/components/pixora/lib/types";
 import { HIGHLIGHTS_COLLECTION } from "./gallery-project";
 
+export function hasGalleryTabs(album: Album) {
+  return album.sections.length > 1 ||
+    (album.sections.length === 1 && !/^(photos|default)?$/i.test((album.sections[0].name || "").trim()));
+}
+
+export const gallerySorts = ["custom", "date", "oldest", "name", "recent", "size"] as const;
+export type GallerySort = typeof gallerySorts[number];
+
 export type Library = { albums?: Album[]; highlights?: Photo[]; allOrder?: string[] };
 export type Location = { album: string; section: number; index: number; photo: Photo };
 export function identity(p: Photo) {

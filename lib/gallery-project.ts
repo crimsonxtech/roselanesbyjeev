@@ -59,6 +59,8 @@ export type GalleryListItem = {
 };
 
 export type GalleryEdit = {
+  sortBy?: import("./gallery-library").GallerySort;
+  highlightsSort?: import("./gallery-library").GallerySort;
     layout?: "direct" | "albums";
     links?: string[];
 
@@ -77,7 +79,7 @@ export type GalleryOperation =
   | { action:"link"; link:string }
   | { action:"layout"; layout:"direct"|"albums"; name?:string }
   | { action: "watermark"; watermark: Watermark }
-  | {action:"organize"; mode:"move"|"copy"|"remove"|"order"; source?:string; tab?:number; indices:number[]; destination?:string; target?:number}
+  | {action:"organize"; sortBy?:import("./gallery-library").GallerySort; mode:"move"|"copy"|"remove"|"order"; source?:string; tab?:number; indices:number[]; destination?:string; target?:number}
   | { action: "add-tab" | "rename-tab"; album: string; section: number; name: string }
   | { action: "delete-tab"; target?:number; album: string; section: number }
   | { action: "move-tab" | "move-photo"; album: string; section: number; target: number; index?: number }

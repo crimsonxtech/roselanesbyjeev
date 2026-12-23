@@ -4,7 +4,7 @@ import { usePixoraUI } from "./PixoraRoot";
 import GalleryCover from "./GalleryCover";
 import { Play } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { ordered } from "@/lib/gallery-library";
+import { hasGalleryTabs, ordered } from "@/lib/gallery-library";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGallery } from "./GalleryProvider";
@@ -77,7 +77,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     const source = params.get("from");
     const initial = isFavoritesView && source ? (gallery.albums ?? []).findIndex((a) => a.id === source) + 1 : 0;
     const [sectionIndex, setSectionIndex] = useState(initial);
-    const hideTabs = direct || sections.length <= 1;
+    const hideTabs = direct || !album || !hasGalleryTabs(album);
     const albumName = isFavoritesView
         ? hiddenView
             ? "Hidden from guests"
@@ -286,8 +286,8 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                         />
                     )}
 
-                    {!isFavoritesView && (
-                        <div id="sectionTabs" style={{ display: hideTabs ? "none" : "flex" }}>
+                    {!isFavoritesView && !hideTabs && (
+                        <div id="sectionTabs" style={{ display: "flex" }}>
                             {sections.map((section, i) => (
                                 <button
                                     key={section.name + i}
