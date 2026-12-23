@@ -367,6 +367,21 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     () => libraryPhotos(gallery, source, tab).map((l, position) => ({ ...l, position })),
     [gallery, source, tab],
   );
+  const [draft, setDraft] = useState<{base: Item[]; items: Item[]}>();
+  const pending = draft?.base === list ? draft.items : undefined;
+  useEffect(() => {
+    if (!pending) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pending]);
+  function cancelOrder() {
+    setDraft(undefined);
+    setSort(undefined);
+  }
   const byCapture = sort==="date" || sort==="oldest";
   const [dates,setDates]=useState<Map<string,string|null>>(new Map());
   const [checked,setChecked]=useState(0);
@@ -423,12 +438,15 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     };
   }, [gallery, slug, sort, metadata]);
   function switchTo(id?: string, section?: number) {
+    if (pending && !confirm("Discard the unsaved photo order?")) return;
+    setDraft(undefined);
     setSource(id);
     setTab(section);
     select([]);
     setSort(undefined);
   }
   const shown = useMemo(() => {
+    if (pending) return pending;
     const value = (p: Photo) => {
       const meta = metadata?.get(identity(p));
       if (sort === "size") return meta?.bytes ?? 0;
@@ -446,7 +464,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
           })
         : value(b) - value(a),
     );
-  }, [list, metadata, sort, byCapture, dates, pendingDates]);
+  }, [list, metadata, sort, byCapture, dates, pendingDates, pending]);
   const picks = shown.filter((p) => selected.includes(p.position));
   const batch = (entry: Item) => (selected.includes(entry.position) ? picks : [entry]);
   const inTab = album && album.id !== HI && tab !== undefined && !isPlaceholderTab(album.sections[tab]?.name);
@@ -498,7 +516,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     ) {
       select([]);
       openFolder([]);
-      setSort(undefined);
+      cancelOrder();
       if (destination) {
         const section=gallery.albums.find(a=>a.id===destination)?.sections[target??0];
         switchTo(destination, isPlaceholderTab(section?.name)?undefined:target);
@@ -516,6 +534,10 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     if (!over || over.id === active.id || busy) return;
     const a = active.data.current as Drag,
       b = over.data.current as Drag;
+    if (pending && (a.kind !== "photo" || b.kind !== "photo")) {
+      notify("Save or cancel your photo order before moving items elsewhere.");
+      return;
+    }
     if (a.kind === "album" && b.kind === "album") {
       await save({
         action: "order-albums",
@@ -538,7 +560,8 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         const target = rest.findIndex((e) => e.position === b.i);
         if (target < 0) return;
         rest.splice(target + Number(shown.indexOf(list[a.i]) < shown.indexOf(list[b.i])), 0, ...entries);
-        await organize("order", rest, undefined, undefined, "custom");
+        setSort("custom");
+        setDraft({base:list, items:rest});
       } else if (b.kind === "album") await organize(source ? "move" : "copy", entries, gallery.albums[b.i].id, 0);
       else if (over.data.current?.album || album)
         await organize(source ? "move" : "copy", entries, over.data.current?.album || album?.id, b.i);
@@ -583,6 +606,16 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         button adds copies. Drop on All to remove photos from the current tab and keep them in the album.
       </p>
       <div className="organizer-bar space-y-2" data-dragging={!!dragging}>
+        {pending && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Unsaved photo order">
+            <span className="text-sm">Unsaved order</span>
+            <button disabled={busy} className={galleryPrimary}
+              onClick={() => organize("order", shown, undefined, undefined, "custom")}>
+              Save order
+            </button>
+            <button disabled={busy} className={galleryControl} onClick={cancelOrder}>Cancel</button>
+          </div>
+        )}
         <div className="organizer-row">
           <button className={galleryControl} aria-pressed={!album} onClick={() => switchTo()}>
             All images ({total})
@@ -665,17 +698,21 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         <select
           className={galleryInput}
           aria-label="Sort photos"
+          disabled={busy || !!pending}
           value={sort ?? savedSort ?? ""}
           onChange={(e) => {notify(""); setSort(e.target.value as GallerySort | "")}}
         >
           <option value="">Saved order</option>
-          {savedSort === "custom" && <option value="custom">Custom order</option>}
+          <option value="custom">Custom order</option>
           <option value="date">Date taken · newest first</option>
           <option value="oldest">Date taken · oldest first</option>
           <option value="name">Name · A–Z</option>
           <option value="recent">Recently added</option>
           <option value="size">Size · largest first</option>
         </select>
+        {!pending && (sort ?? savedSort) === "custom" && (
+          <span className="text-xs">Drag photos to rearrange, then save the order.</span>
+        )}
         {sort && sort !== "custom" && shown.length > 0 && (
           <button disabled={busy || !!pendingDates.length || ((sort==="size" || sort==="recent") && list.some(entry=>!metadata?.has(identity(entry.photo))))} className={galleryControl} onClick={() => organize("order", shown, undefined, undefined, sort)}>
             Save order
