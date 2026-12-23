@@ -370,6 +370,23 @@ test("multi-photo transfers and shared references preserve gallery originals", a
       assert.equal(manifest.albums[0].sections.length, 1);
       assert.equal(names().length, 5);
       assert.equal(names("one", 0), "bdc");
+      const tabPhotos = (indices, mode, deleteTab = false) =>
+        editGallery("project", {
+          revision: String(rev), action: "tab-photos", album: "one", section: 0, indices, mode, deleteTab,
+        });
+      const previous = names("one");
+      await tabPhotos([1], "detach");
+      assert.equal(names("one", 0), "bc");
+      assert.equal(names("one"), previous);
+      await assert.rejects(tabPhotos([0], "delete", true));
+      await tabPhotos([0], "delete");
+      assert.equal(names("one", 0), "c");
+      assert.ok(!names("one").includes("b"));
+      assert.equal(names("two"), "zab");
+      await tabPhotos([0], "detach", true);
+      assert.equal(manifest.albums[0].sections.length, 1);
+      assert.equal(manifest.albums[0].sections[0].name, "Photos");
+      assert.equal(names().length, 5);
     });
 });
 

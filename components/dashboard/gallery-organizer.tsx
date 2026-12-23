@@ -346,6 +346,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
   const hoverTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
   const [view, preview] = useState<Photo>();
+  const [removal, askRemoval] = useState<{section:number; indices:number[]; whole:boolean; revision:string}>();
   const [folder, openFolder] = useState<Item[]>([]);
   const [metadata, setMeta] = useState<Map<string, Meta>>();
   const [message, notify] = useState("");
@@ -440,6 +441,14 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
   }, [list, metadata, sort, byCapture, dates, pendingDates]);
   const picks = shown.filter((p) => selected.includes(p.position));
   const batch = (entry: Item) => (selected.includes(entry.position) ? picks : [entry]);
+  const removing = album && removal?.revision === gallery.revision ? album.sections[removal.section] : undefined;
+  async function finishRemoval(mode:"detach"|"delete") {
+    if(!album || !removal || !removing || busy)return;
+    if(mode==="delete" && !confirm("Permanently delete "+removal.indices.length+" photo(s) from "+album.name+" and all its tabs? Files used in other albums will be kept. This cannot be undone."))return;
+    const ok=await save({action:"tab-photos",album:album.id,section:removal.section,indices:removal.indices,mode,deleteTab:removal.whole});
+    askRemoval(undefined);
+    if(ok && removal.whole)switchTo(album.id);
+  }
   async function organize(
     mode: "order" | "move" | "copy" | "remove",
     entries: Item[],
@@ -448,6 +457,10 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     sortBy?: GallerySort,
   ) {
     if (!entries.length || busy) return;
+    if(mode==="remove" && album && album.id!==HI && tab!==undefined && !isPlaceholderTab(album.sections[tab]?.name)){
+      askRemoval({section:tab,indices:entries.map(e=>e.position),whole:false,revision:gallery.revision});
+      return;
+    }
     if (
       mode === "remove" &&
       !confirm(
@@ -606,19 +619,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
                   d={{ kind: "tab", i, name: s.name || "Photos" }}
                   onOpen={() => switchTo(album.id, i)}
                   edit={(name) => save({ action: "rename-tab", name, album: album.id, section: i })}
-                  remove={async () => {
-                    if (album.sections.length === 1) {
-                      alert("Keep at least one tab. You can rename this one.");
-                      return;
-                    }
-                    const base = album.sections.findIndex(section => isPlaceholderTab(section.name));
-                    const target = base >= 0 ? base : i === 0 ? 1 : 0;
-                    const msg = s.photos.length
-                      ? "Delete " + s.name + " and keep its photos in " + (base >= 0 ? "All" : album.sections[target].name) + "?"
-                      : "Delete empty tab " + s.name + "?";
-                    if (confirm(msg) && (await save({ action: "delete-tab", album: album.id, section: i, target })))
-                      switchTo(album.id);
-                  }}
+                  remove={() => askRemoval({section:i,indices:s.photos.map((_,index)=>index),whole:true,revision:gallery.revision})}
                 />
               ))}
               {addTab}
@@ -716,6 +717,25 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
           </div>
         )}
       </DragOverlay>
+      {removal && removing && (
+        <dialog className="organizer-modal space-y-4" aria-labelledby="tab-removal-title"
+          ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={()=>askRemoval(undefined)}>
+          <h3 id="tab-removal-title">{removal.whole ? "Delete tab" : "Remove photos from"} “{removing.name}”?</h3>
+          {removal.indices.length > 0 && <p>
+            {removal.indices.length} selected. {removal.whole ? "The tab will be deleted either way. " : ""}
+            Keep the photos in All or permanently delete them from this album and all its tabs.
+            Other albums will keep their copies.
+          </p>}
+          <div className="flex flex-wrap gap-2">
+            <button className={galleryControl} disabled={busy} onClick={()=>askRemoval(undefined)}>Cancel</button>
+            <button className={galleryPrimary} disabled={busy} onClick={()=>finishRemoval("detach")}>
+              {removal.whole ? (removal.indices.length ? "Delete tab, keep photos" : "Delete empty tab") : "Remove from tab"}
+            </button>
+            {!!removal.indices.length && <button className={galleryControl+" text-red-500"} disabled={busy}
+              onClick={()=>finishRemoval("delete")}>Delete permanently</button>}
+          </div>
+        </dialog>
+      )}
       {!!folder.length && (
         <dialog
           className="organizer-modal"

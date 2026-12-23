@@ -76,6 +76,7 @@ export type GalleryEdit = {
 };
 
 export type GalleryOperation =
+  | {action:"tab-photos"; album:string; section:number; indices:number[]; mode:"detach"|"delete"; deleteTab:boolean}
   | { action:"link"; link:string }
   | { action:"layout"; layout:"direct"|"albums"; name?:string }
   | { action: "watermark"; watermark: Watermark }

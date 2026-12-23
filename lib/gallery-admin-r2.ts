@@ -376,6 +376,41 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
   } satisfies Album : albums[albumIndex];
   if (highlights && (body.action === "rename-album" || body.action === "delete-album")) throw bad();
 
+  if (body.action === "tab-photos") {
+    if (highlights || !Array.isArray(body.indices) || typeof body.deleteTab !== "boolean") throw bad();
+    const i = validIndex(body.section, album.sections.length);
+    const section = album.sections[i];
+    if (isPlaceholderTab(section.name)) throw bad();
+    const selected = new Set(body.indices.map(index => identity(section.photos[validIndex(index, section.photos.length)])));
+    if (body.deleteTab && section.photos.some(photo => !selected.has(identity(photo)))) throw bad();
+    const all = libraryPhotos(gallery, album.id);
+    let removed: ReturnType<typeof organize>;
+    if (body.mode === "detach") {
+      // Preserve the current All sequence even when the last reference moves to the base section.
+      album.allOrder ??= all.map(entry => identity(entry.photo));
+      const picked = section.photos.filter(photo => selected.has(identity(photo)));
+      section.photos = section.photos.filter(photo => !selected.has(identity(photo)));
+      const retained = new Set(libraryPhotos(gallery, album.id).map(entry => identity(entry.photo)));
+      let base = album.sections.find(s => isPlaceholderTab(s.name));
+      for (const photo of picked) {
+        if (retained.has(identity(photo))) continue;
+        if (!base) {
+          base = {name:"Photos", photos:[]};
+          album.sections.push(base);
+        }
+        base.photos.push(photo);
+        retained.add(identity(photo));
+      }
+    } else if (body.mode === "delete" && selected.size) {
+      const indices = all.flatMap((entry, index) => selected.has(identity(entry.photo)) ? [index] : []);
+      removed = organize(gallery, {mode:"remove", source:album.id, indices});
+    } else throw bad();
+    if (body.deleteTab) {
+      album.sections.splice(i, 1);
+      if (!album.sections.length) album.sections.push({name:"Photos",photos:[]});
+    }
+    return removed;
+  }
   if (body.action === "rename-album") {
     const name = validName(body.name);
     if (!albumSlug(name) || albums.some((item) => item !== album && albumSlug(item.name) === albumSlug(name))) {

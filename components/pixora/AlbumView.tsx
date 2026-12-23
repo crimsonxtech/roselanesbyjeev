@@ -4,6 +4,7 @@ import { usePixoraUI } from "./PixoraRoot";
 import GalleryCover from "./GalleryCover";
 import { Play } from "lucide-react";
 import { useSearchParams } from "next/navigation";
+import type { Album } from "./lib/types";
 import { isPlaceholderTab, ordered } from "@/lib/gallery-library";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -43,7 +44,19 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
             ...(gallery.albums ?? []).flatMap(a => ordered(a.sections.flatMap(s => s.photos), a.allOrder, photoKey)),
             ...(gallery.highlights ?? []),
         ], gallery.allOrder, photoKey);
-        return { id:"", name:gallery.projectName, sections:[{name:"Photos",photos}] } as import("./lib/types").Album;
+        const tabs = (gallery.albums ?? []).flatMap(a =>
+            a.sections.filter(s => !isPlaceholderTab(s.name)).map(section => ({ section, albumName: a.name })),
+        );
+        const names = new Map<string, number>();
+        for (const {section} of tabs) {
+            const key = section.name.trim().toLowerCase();
+            names.set(key, (names.get(key) ?? 0) + 1);
+        }
+        const sections = tabs.map(({ section, albumName }) => ({
+            name: names.get(section.name.trim().toLowerCase()) === 1 ? section.name : albumName + " · " + section.name,
+            photos: section.photos,
+        }));
+        return { id:"", name:gallery.projectName, sections:[{name:"Photos",photos}, ...sections] } as Album;
     }, [direct,gallery]);
     const album = combined ?? (isFavoritesView ? undefined : (gallery.albums ?? []).find((a) => a.id === albumId));
 
@@ -77,7 +90,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     const source = params.get("from");
     const initial = isFavoritesView && source ? (gallery.albums ?? []).findIndex((a) => a.id === source) + 1 : 0;
     const [sectionIndex, setSectionIndex] = useState(initial);
-    const hideTabs = direct || sections.length <= 1;
+    const hideTabs = sections.length <= 1;
     const albumName = isFavoritesView
         ? hiddenView
             ? "Hidden from guests"
