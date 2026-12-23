@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { usePetal } from "@/components/studio-context";
 import Preloader from "./Preloader";
 import PinGate from "./PinGate";
 import PinModal from "./PinModal";
@@ -7,8 +8,18 @@ import { usePixoraUI } from "./PixoraRoot";
 import type { Gallery, Photo, Selections } from "./lib/types";
 import { getAllPhotos, photoKey } from "./lib/gallery";
 
-type Data = Selections & { revision: string; legacy: boolean; gallery: Gallery; download: boolean };
+type Data = Selections & {
+    createdAt?: string;
+    expiresAt?: string;
+    renewedAt?: string;
+    revision: string;
+    legacy: boolean;
+    gallery: Gallery;
+    download: boolean;
+};
 type Context = Data & {
+    path: (album?: string, filters?: Record<string, string>) => string;
+    preview?: "guest" | "couple";
     client: string;
     isFavorite: (photo: Photo) => boolean;
     isHidden: (photo: Photo) => boolean;
@@ -27,15 +38,22 @@ export function useGallery() {
 }
 export default function GalleryProvider({
     client,
+    draft,
+    preview,
     showPreloader = false,
     errorTitle = "Gallery unavailable",
     children,
 }: {
+    preview?: "guest" | "couple";
     client: string;
+    draft?: boolean;
     showPreloader?: boolean;
     errorTitle?: string;
     children: React.ReactNode;
 }) {
+    const petal = usePetal();
+    const studio = petal ? "petalstories" : "roselanesbyjeev";
+    const [expired, expire] = useState(false);
     const [data, set] = useState<Data>();
     const [error, setError] = useState("");
     const [locked, lock] = useState(false);
@@ -50,16 +68,40 @@ export default function GalleryProvider({
     const pending = useRef(Promise.resolve());
     const api = useCallback(
         async (body?: object) => {
+            if (preview && draft) {
+                const raw = sessionStorage.getItem("gallery-draft:" + studio + ":" + client);
+                if (!raw) throw Error("Open this draft from Client galleries.");
+                return {
+                    revision: "draft",
+                    gallery: JSON.parse(raw),
+                    legacy: false,
+                    download: false,
+                    couple: preview === "couple",
+                    favorites: [],
+                    hidden: [],
+                    albums: [],
+                };
+            }
             const res = await fetch(
-                "/api/galleries/" +
-                    encodeURIComponent(client) +
-                    (!body && revision.current ? "?since=" + revision.current : ""),
+                preview
+                    ? `/api/dashboard/gallery/${encodeURIComponent(client)}/access?preview=${preview}&studio=${studio}`
+                    : "/api/galleries/" +
+                          encodeURIComponent(client) +
+                          (!body && revision.current ? "?since=" + revision.current : ""),
                 body
                     ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
                     : { cache: "no-store" },
             );
             const result = await res.json();
-            if (res.status === 401) {
+            if (res.status === 410) {
+                expire(true);
+                revision.current = "";
+                set(undefined);
+                if (body) throw Error("Gallery expired");
+                return;
+            }
+            if (res.ok) expire(false);
+            if (res.status === 401 && !preview) {
                 revision.current = "";
                 lock(true);
                 set(undefined);
@@ -72,7 +114,7 @@ export default function GalleryProvider({
             if (!res.ok) throw Error(result.error);
             return result;
         },
-        [client],
+        [client, preview, studio, draft],
     );
     const refresh = useCallback(async () => {
         const id = ++version.current;
@@ -105,6 +147,28 @@ export default function GalleryProvider({
         const result = await api(body);
         if (result && version.current === id) set((prev) => prev && { ...prev, ...result });
     }
+    useEffect(() => {
+        if (!data?.expiresAt || preview) return;
+        const ms = Date.parse(data.expiresAt) - Date.now();
+        if (ms > 2147483647) return;
+        const timer = setTimeout(() => void refresh(), Math.max(0, ms) + 100);
+        return () => clearTimeout(timer);
+    }, [preview, refresh, data]);
+    if (expired)
+        return (
+            <main className="expired-gallery">
+                <img
+                    alt={petal ? "Petal Stories" : "Roselanes by Jeev"}
+                    src={petal ? "/petalstories/logo.svg" : "/pixora/assets/logo.png"}
+                />
+                <h1>Your gallery has expired.</h1>
+                <p>
+                    Contact {petal ? "Petal Stories" : "Roselanes by Jeev"} to renew your gallery and enjoy your memories
+                    again.
+                </p>
+                <a href="/#contact">Contact the studio →</a>
+            </main>
+        );
     const loading = !data && !locked && !error;
     if (!data)
         return (
@@ -127,16 +191,33 @@ export default function GalleryProvider({
     const isFavorite = (p: Photo) => favorites.has(photoKey(p));
     const isHidden = (p: Photo) => hidden.has(photoKey(p));
     const update: Context["update"] = (action, photos, add, album) => {
+        if (preview) return toast("Preview only");
         pending.current = pending.current
             .then(() => save({ action, ids: photos.map(photoKey), add, album }))
             .catch((e) => toast(e.message));
     };
     const value: Context = {
         ...data,
+        preview,
+        path: (album, filters = {}) => {
+            const qs = new URLSearchParams(filters);
+            if (preview) {
+                if (draft) qs.set("draft", "1");
+                qs.set("project", client);
+                qs.set("studio", studio);
+                qs.set("role", filters.role || preview);
+                if (album) qs.set("album", album);
+                return "/dashboard/preview?" + qs;
+            }
+            return (
+                "/" + encodeURIComponent(client) + (album ? "/" + encodeURIComponent(album) : "") + (qs.size ? "?" + qs : "")
+            );
+        },
         client,
         isFavorite,
         isHidden,
         choose: (photos) => {
+            if (preview) return toast("Preview only");
             if (data.legacy) return toast("Ask the photographer to enable private albums.");
             warn("");
             choose(photos);
@@ -153,11 +234,13 @@ export default function GalleryProvider({
         toggleFavorite: (p) => update("favorites", [p], !isFavorite(p)),
         update,
         ensureAuthorized: () =>
-            data.legacy
-                ? (toast("Ask the photographer to set a download PIN."), Promise.resolve(false))
-                : data.download
-                  ? Promise.resolve(true)
-                  : new Promise((resolve) => ask({ resolve })),
+            preview
+                ? (toast("Preview only"), Promise.resolve(false))
+                : data.legacy
+                  ? (toast("Ask the photographer to set a download PIN."), Promise.resolve(false))
+                  : data.download
+                    ? Promise.resolve(true)
+                    : new Promise((resolve) => ask({ resolve })),
     };
     async function submit(body: Record<string, unknown>) {
         if (busy) return;
@@ -184,6 +267,14 @@ export default function GalleryProvider({
     }
     return (
         <GalleryContext.Provider key={data.revision} value={value}>
+            {preview && (
+                <a
+                    className="preview-switch"
+                    href={value.path(undefined, { role: preview === "guest" ? "couple" : "guest" })}
+                >
+                    {preview === "guest" ? "Guest preview · View as couple" : "Couple preview · View as guest"}
+                </a>
+            )}
             {children}
             {request && (
                 <PinModal

@@ -305,13 +305,13 @@ export function validateAlbums(input: unknown): AlbumDraft[] {
         throw new GalleryProjectError("The project contains an invalid photo.");
       }
       ids.add(photo.id);
-      return { id: photo.id, type: photo.type, name: photo.name, width: photo.width, height: photo.height };
+      return { id: photo.id, type: photo.type, name: photo.name, modified:photo.modified && Number.isSafeInteger(photo.modified)&&photo.modified>0&&photo.modified<=Date.now()?photo.modified:undefined,width: photo.width, height: photo.height };
     });
     return { name: album.name.trim(), photos };
   });
 }
 
-export async function uploadedKeys(slug: string, album?: string, originals?: Map<string, { bytes: number; etag?: string }>) {
+export async function uploadedKeys(slug: string, album?: string, originals?: Map<string, { bytes: number; etag?: string }>, metadata?:Map<string,{bytes:number;date?:string}>) {
   const keys = new Set<string>();
   const prefix = storagePrefix(slug) + (album ? `${album}/` : "");
   let token: string | undefined;
@@ -322,6 +322,7 @@ export async function uploadedKeys(slug: string, album?: string, originals?: Map
     for (const item of page.Contents ?? []) {
       if (!item.Key || !item.Size) continue;
       keys.add(item.Key);
+      metadata?.set(item.Key,{bytes:item.Size,date:item.LastModified?.toISOString()});
       if (item.Key.includes("/original/")) {
         originals?.set(item.Key, { bytes: item.Size, etag: item.ETag?.replaceAll('"', "") });
       }
@@ -337,7 +338,7 @@ export function galleryPhoto(slug: string, album: string, photo: UploadedPhoto, 
     throw new GalleryProjectError("Some photos are missing from storage. Retry their uploads.");
   }
   return {
-    id: photo.id, name: photo.name.replace(/\.[^.]+$/, ""), originalFilename: photo.name,
+    id: photo.id, modified:photo.modified, name: photo.name.replace(/\.[^.]+$/, ""), originalFilename: photo.name,
     original: cdnUrl(keys.original), thumb: cdnUrl(keys.thumb), display: cdnUrl(keys.display),
     width: photo.width, height: photo.height,
   };
@@ -362,7 +363,7 @@ export async function publishGallery(body: Record<string, unknown>) {
       photoCount: photos.length, sections: [{ name: "Photos", photos }],
     };
   });
-  const gallery: Gallery = { projectName: name, coverImage: albums[0].coverImage, albums };
+  const gallery: Gallery = { createdAt:new Date().toISOString(),projectName: name, coverImage: albums[0].coverImage, albums };
 
   try {
     await galleryStorage().send(new PutObjectCommand({

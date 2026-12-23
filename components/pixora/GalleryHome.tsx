@@ -4,7 +4,7 @@ import { usePetal } from "@/components/studio-context";
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Heart } from "lucide-react";
+
 import { useGallery } from "./GalleryProvider";
 import AlbumView from "./AlbumView";
 import FavoritesLink from "./FavoritesLink";
@@ -20,19 +20,16 @@ export default function GalleryHome() {
 
 function AlbumList() {
     const petal = usePetal();
-    const { client, gallery, couple, hidden, getFavorites } = useGallery();
+    const { gallery, path } = useGallery();
     const router = useRouter();
 
     const albums = gallery.albums ?? [];
 
-    const favorites = getFavorites();
-    const cover = favorites[0]?.thumb || gallery.coverImage;
-
-    const openAlbum = (id: string) => router.push(`/${encodeURIComponent(client)}/${encodeURIComponent(id)}`);
+    const openAlbum = (id: string) => router.push(path(id));
 
     return (
         <>
-            <FavoritesLink client={client} count={favorites.length} />
+            <FavoritesLink home />
             <div className="hero-wrapper">
                 <header id="hero">
                     <div id="heroBg" className="hero-bg" style={{ backgroundImage: `url(${gallery.coverImage})` }} />
@@ -73,27 +70,6 @@ function AlbumList() {
                     </div>
 
                     <div id="albums" className="card-row">
-                        {couple && (
-                            <>
-                                <Link
-                                    className="album-card favorites-album"
-                                    href={`/${encodeURIComponent(client)}/favorites`}
-                                >
-                                    {cover && <img src={cover} alt="" />}
-                                    <Heart className="favorites-emblem" aria-hidden />
-                                    <div className="album-card-fade" />
-                                    <div className="album-card-name">Favourites ({favorites.length})</div>
-                                </Link>
-                                <Link
-                                    className="album-card favorites-album"
-                                    href={`/${encodeURIComponent(client)}/favorites?collection=hidden`}
-                                >
-                                    {hidden.length > 0 && <img src={getFavorites(hidden)[0]?.thumb} alt="" />}
-                                    <div className="album-card-fade" />
-                                    <div className="album-card-name">Hidden from guests ({hidden.length})</div>
-                                </Link>
-                            </>
-                        )}
                         {albums.map((album) => (
                             <div
                                 key={album.id}

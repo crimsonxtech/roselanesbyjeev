@@ -3,6 +3,7 @@
 import { albumSlug, MAX_ALBUMS, MAX_PROJECT_PHOTOS, projectSlug } from "@/lib/gallery-project";
 import { galleryControl as control, galleryEndpoint, galleryInput, galleryPrimary, photoStatus, prepareGalleryFiles } from "./gallery-upload";
 import { matchOriginals, addUnique, newAlbum, type GalleryJobs, type Job, type UploadAlbum } from "./gallery-jobs";
+import {previewDraft} from "./gallery-draft-preview";
 import { PhotoPreview } from "./photo-preview";
 import { GalleryFilePicker } from "./gallery-file-picker";
 import { LocalGalleryPreview } from "./local-gallery-preview";
@@ -178,6 +179,7 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
       {!target && <div className="flex flex-wrap items-center gap-3">
         <button className={control} disabled={running || albums.length >= MAX_ALBUMS}
           onClick={() => { albums.push(newAlbum()); store.update(job); }}>Add album</button>
+        <button type="button" className={control} disabled={!ready} onClick={()=>{try{previewDraft(job,store.petal)}catch(e){job.error=(e as Error).message;store.update(job)}}}>Preview ready photos</button>
         <button className={galleryPrimary} disabled={running || ready !== all.length || albums.some(a => !a.photos.length)}
           onClick={() => publish(false)}>Publish gallery</button>
         <span className="text-sm">{ready} of {all.length} photos ready</span>

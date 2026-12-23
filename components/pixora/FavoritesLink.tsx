@@ -1,30 +1,73 @@
 import Link from "next/link";
-import { LogOut, EyeOff, Heart, FolderHeart } from "lucide-react";
+import { useState } from "react";
+import { LogOut, EyeOff, Heart, FolderHeart, Info } from "lucide-react";
+import { usePetal } from "@/components/studio-context";
 import { useGallery } from "./GalleryProvider";
-export default function FavoritesLink({ client }: { client: string; count: number; active?: boolean }) {
-    const { legacy, couple, choose, logout, favorites, hidden } = useGallery();
-    if (legacy) return null;
-    const base = "/" + encodeURIComponent(client) + "/favorites";
+import { getAllPhotos, photoKey } from "./lib/gallery";
+export default function FavoritesLink({ home, from }: { home?: boolean; from?: string }) {
+    const { legacy, couple, choose, logout, favorites, hidden, path, preview, gallery, createdAt, expiresAt, renewedAt } =
+        useGallery();
+    const petal = usePetal();
+    const [info, setInfo] = useState(false);
+    const filter: Record<string, string> = from ? { from } : {};
+    const date = (value: string) => new Date(value).toLocaleString();
+    if (legacy && !home) return null;
     return (
-        <nav className="favorites-link" aria-label="Gallery selections">
-            {couple && (
-                <>
-                    <Link href={base} aria-label="Favourites">
-                        <Heart size={17} />
-                        <span>Favourites</span> {favorites.length}
-                    </Link>
-                    <Link href={base + "?collection=hidden"} aria-label="Hidden from guests">
-                        <EyeOff size={17} />
-                        <span>Hidden</span> {hidden.length}
-                    </Link>
-                </>
+        <>
+            <nav className="favorites-link" aria-label="Gallery selections">
+                {couple && (
+                    <>
+                        <Link href={path("favorites", filter)} aria-label="Favourites">
+                            <Heart size={17} />
+                            <span>Favourites</span> {favorites.length}
+                        </Link>
+                        <Link href={path("favorites", { ...filter, collection: "hidden" })} aria-label="Hidden from guests">
+                            <EyeOff size={17} />
+                            <span>Hidden</span> {hidden.length}
+                        </Link>
+                    </>
+                )}
+                {!legacy && (
+                    <button onClick={() => choose([])} aria-label="My albums">
+                        <FolderHeart size={18} /> My albums
+                    </button>
+                )}
+                {home && (
+                    <button onClick={() => setInfo(true)} aria-label="Gallery information">
+                        <Info size={18} />
+                    </button>
+                )}
+                {!legacy && !preview && (
+                    <button onClick={logout} aria-label="Sign out">
+                        <LogOut size={16} />
+                    </button>
+                )}
+            </nav>
+            {info && (
+                <dialog
+                    ref={(el) => {
+                        if (el && !el.open) el.showModal();
+                    }}
+                    onCancel={() => setInfo(false)}
+                    className="pin-modal-box personal"
+                    aria-label="Gallery information"
+                >
+                    <button className="pin-modal-close" aria-label="Close" onClick={() => setInfo(false)}>
+                        ✕
+                    </button>
+                    <h2>{gallery.coupleNames || gallery.projectName}</h2>
+                    <p>{petal ? "Petal Stories" : "Roselanes by Jeev"}</p>
+                    <p>
+                        {new Set(getAllPhotos(gallery).map(photoKey)).size} photos · {gallery.albums?.length ?? 0} albums
+                    </p>
+                    <p>Created · {createdAt ? date(createdAt) : "Date unavailable"}</p>
+                    <p>
+                        {expiresAt && Date.parse(expiresAt) <= Date.now() ? "Expired" : "Active"} ·{" "}
+                        {expiresAt ? "Expires " + date(expiresAt) : "No expiration"}
+                    </p>
+                    {renewedAt && <p>Last renewed · {date(renewedAt)}</p>}
+                </dialog>
             )}
-            <button onClick={() => choose([])} aria-label="My albums">
-                <FolderHeart size={18} /> My albums
-            </button>
-            <button onClick={logout} aria-label="Sign out">
-                <LogOut size={16} />
-            </button>
-        </nav>
+        </>
     );
 }

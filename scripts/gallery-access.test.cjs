@@ -145,6 +145,26 @@ test(
         assert.ok(!JSON.stringify(filtered).includes(first.id));
         assert.deepEqual((await (await call(couple)).json()).favorites, ids);
         assert.equal((await (await call("", null, "", true)).json()).albums[0].email, "user@example.org");
+        const admin = async (body) => call("", body, "", true);
+        const guestPreview = await (await call("", null, "?preview=guest", true)).json();
+        assert.equal(guestPreview.gallery.albums[0].photoCount, 1);
+        assert.equal((await call("", null, "?preview=couple")).status, 401);
+        const personal = filtered.albums[0].id;
+        assert.equal((await call(owner, { action: "delete-selection", album: personal })).status, 400);
+        assert.equal((await admin({ action: "delete-selection", album: personal })).status, 200);
+        assert.equal((await (await call(owner)).json()).albums.length, 0);
+        assert.equal((await admin({ action: "expiry", expiresAt: "2020-01-01T00:00:00Z" })).status, 200);
+        assert.equal((await call(couple)).status, 410);
+        assert.equal((await call(guest, null, "?kind=display&photo=" + second.id)).status, 410);
+        assert.equal((await call("", { action: "login", pin: pins.guest })).status, 410);
+        assert.equal((await call("", null, "?preview=couple", true)).status, 200);
+        await admin({ action: "expiry", expiresAt: "2099-01-01T00:00:00Z" });
+        const renewed = await (await call(couple)).json();
+        assert.ok(renewed.renewedAt);
+        assert.deepEqual(renewed.favorites, ids);
+        assert.deepEqual(renewed.hidden, ids);
+        await admin({ action: "expiry", expiresAt: null });
+        assert.equal((await (await call(couple)).json()).expiresAt, undefined);
         await call(couple, { action: "hidden", ids, add: false });
         await call("", { action: "pins", download: "4444" }, "", true);
         assert.equal((await call(downloader, null, original)).status, 403);
@@ -154,3 +174,84 @@ test(
       });
   },
 );
+
+test("multi-photo transfers and shared references preserve gallery originals", async (t) => {
+  let manifest,
+    rev = 1;
+  t.mock.method(galleryStorage(), "send", async (cmd) => {
+    if (cmd.constructor.name === "GetObjectCommand")
+      return { ETag: String(rev), Body: { transformToString: async () => JSON.stringify(manifest) } };
+    assert.equal(cmd.constructor.name, "PutObjectCommand");
+    assert.equal(cmd.input.IfMatch, String(rev));
+    manifest = JSON.parse(cmd.input.Body);
+    return { ETag: String(++rev) };
+  });
+  const { libraryPhotos } = load("@/lib/gallery-library.ts");
+  for (const petal of [true, false])
+    await withStudio(petal, async () => {
+      const base = "https://cdn.roselanesbyjeev.in/" + storagePrefix("project");
+      const p = (n) => ({
+        name: n,
+        original: base + "original/" + n + ".jpg",
+        display: base + "display/" + n + ".webp",
+        thumb: base + "thumb/" + n + ".webp",
+      });
+      manifest = {
+        projectName: "X",
+        coverImage: p("a").display,
+        albums: [
+          {
+            id: "one",
+            name: "One",
+            sections: [
+              { name: "A", photos: [p("a"), p("b"), p("c")] },
+              { name: "B", photos: [p("d")] },
+            ],
+          },
+          { id: "two", name: "Two", sections: [{ name: "C", photos: [p("z")] }] },
+        ],
+      };
+      const run = (mode, indices, source, tab, destination, target) =>
+        editGallery("project", {
+          revision: String(rev),
+          action: "organize",
+          mode,
+          indices,
+          source,
+          tab,
+          destination,
+          target,
+        });
+      const names = (...args) =>
+        libraryPhotos(manifest, ...args)
+          .map((l) => l.photo.name)
+          .join("");
+      await run("move", [1, 0], "one", 0, "two", 0);
+      assert.equal(names("two", 0), "baz");
+      assert.equal(names("one"), "cd");
+      assert.equal(manifest.coverImage, p("a").display);
+      await run("copy", [0, 1], "two", 0, "one", 1);
+      assert.equal(names("one"), "bacd");
+      assert.equal(names("one", 1), "bad");
+      assert.equal(names().length, 5);
+      await run("remove", [1], "one", 1);
+      assert.equal(names("two"), "baz");
+      await run("order", [2, 1, 0], "two");
+      assert.equal(names("two"), "zab");
+      assert.equal(names("two", 0), "baz");
+      await assert.rejects(run("order", [1, 1], "one", 0));
+      await assert.rejects(run("move", [99], "one", 0, "two", 0));
+      await assert.rejects(run("move", [0], "one", 0, "bad", 0));
+      assert.equal(names().length, 5);
+      await editGallery("project", {
+        action: "delete-tab",
+        album: "one",
+        section: 1,
+        target: 0,
+        revision: String(rev),
+      });
+      assert.equal(manifest.albums[0].sections.length, 1);
+      assert.equal(names().length, 5);
+      assert.equal(names("one", 0), "bdc");
+    });
+});

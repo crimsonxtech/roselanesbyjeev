@@ -2634,3 +2634,10 @@ background-position:200px;
         cursor: text !important;
     }
 }
+.pixora-root .expired-gallery {min-height:100dvh;display:grid;justify-items:center;align-content:center;gap:22px;padding:32px;text-align:center;background:var(--primary-darkest);color:var(--cream);}
+.pixora-root .expired-gallery img {width:min(50vw,220px);}
+.pixora-root .expired-gallery h1 {font:clamp(32px,5vw,68px)/1.1 Georgia,serif;}
+.pixora-root .expired-gallery a,.pixora-root .preview-switch {border-radius:50px;background:var(--secondary-light);color:var(--primary-darkest);padding:12px 20px;}
+.pixora-root .preview-switch {position:fixed;bottom:12px;left:12px;z-index:1050;font-size:13px;}
+.pixora-root #sectionTabs {overflow-x:auto;max-width:100%;justify-content:safe center;}
+.pixora-root #sectionTabs button {flex-shrink:0;}

@@ -1,3 +1,4 @@
+import {groups,identity,libraryPhotos} from "./gallery-library";
 import { studioPrefix } from "./studio-server";
 import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { PIXORA_CONFIG } from "@/components/pixora/lib/config";
@@ -95,6 +96,7 @@ export async function listGalleries(cursor?: string) {
 function summary(item: Snapshot): GalleryEdit {
   return {
     revision: item.revision,
+    allOrder:item.gallery.allOrder,
     name: item.gallery.coupleNames || item.gallery.projectName,
     cover: item.gallery.coverImage,
     albums: item.gallery.albums ?? [],
@@ -200,8 +202,70 @@ function galleryCover(gallery: StoredGallery, oldCover: ReadonlySet<string>) {
   if (gallery.ogImage && oldCover.has(gallery.ogImage)) gallery.ogImage = gallery.coverImage;
 }
 
+// Indexes refer to the revision checked by editGallery. Only the manifest changes
+// during transfers. The existing media cleanup protects all remaining references.
+function organize(g:StoredGallery,b:Record<string,unknown>){
+ const source=b.source,tab=b.tab;
+ if(source!==undefined&&typeof source!=="string" || tab!==undefined&&(typeof tab!=="number"||source===undefined))throw bad();
+ const albums=groups(g);
+ const from=albums.find(a=>a.id===source);
+ if(source!==undefined&&!from)throw bad();
+ const list=libraryPhotos(g,source,tab);
+ if(!Array.isArray(b.indices)||!b.indices.length||new Set(b.indices).size!==b.indices.length)throw bad();
+ const picks=b.indices.map(i=>list[validIndex(i,list.length)].photo);
+ const keys=new Set(picks.map(identity));
+ if(b.mode==="order"){
+   if(picks.length!==list.length)throw bad();
+   if(tab!==undefined){
+     if(!from?.sections[tab])throw bad();
+     if(from.id===HIGHLIGHTS_COLLECTION)g.highlights=picks;
+     else from.sections[tab].photos=picks;
+   }else (from??g).allOrder=picks.map(identity);
+   return;
+ }
+ let dest:Album|undefined;
+ let target=0;
+ if(b.mode==="move"||b.mode==="copy"){
+   dest=albums.find(a=>a.id===b.destination);
+   if(!dest||dest.id===HIGHLIGHTS_COLLECTION)throw bad();
+   if(!dest.sections.length)dest.sections.push({name:"Photos",photos:[]});
+   target=validIndex(b.target,dest.sections.length);
+ }else if(b.mode!=="remove")throw bad();
+ const changed=new Set<Album>();
+ for(const a of albums){
+   a.sections.forEach((section,i)=>{
+     const inScope=(!from||from===a)&&(tab===undefined||tab===i);
+     if((a===dest&&i===target)||(inScope&&b.mode!=="copy")){
+       const next=section.photos.filter(p=>!keys.has(identity(p)));
+       if(next.length!==section.photos.length){
+         section.photos=next;
+         if(a.id===HIGHLIGHTS_COLLECTION)g.highlights=next;
+         changed.add(a);
+       }
+     }
+   })
+ }
+ if(dest){
+   const addedAt=new Date().toISOString();
+   dest.sections[target].photos.unshift(...picks.map(p=>({...p,addedAt})));
+   dest.allOrder=[...keys,...libraryPhotos(g,dest.id).map(l=>identity(l.photo)).filter(k=>!keys.has(k))];
+   changed.add(dest);
+ }
+ for(const a of changed){
+   if(a.id===HIGHLIGHTS_COLLECTION)continue;
+   updateCover(a);
+   if(a.allOrder)a.allOrder=libraryPhotos(g,a.id).map(l=>identity(l.photo));
+ }
+ if(g.allOrder)g.allOrder=libraryPhotos(g).map(l=>identity(l.photo));
+ const retained=new Set(libraryPhotos(g).map(l=>identity(l.photo)));
+ const removed=picks.filter(p=>!retained.has(identity(p)));
+ galleryCover(g,new Set(removed.map(p=>p.display)));
+ return removed.flatMap(photoUrls);
+}
+
 async function applyEdit(slug: string, gallery: StoredGallery, body: Record<string, unknown>) {
   const albums = gallery.albums ??= [];
+  if(body.action==="organize")return organize(gallery,body);
   if (body.action === "rename") {
     const name = validName(body.name);
     gallery.coupleNames = name;
@@ -255,20 +319,25 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
     const from = validIndex(body.section, album.sections.length);
     const tab = album.sections[from];
     if (body.action === "delete-tab") {
-      if (tab.photos.length || album.sections.length < 2) throw bad("Keep one tab and move photos before deleting a tab.");
+      if(album.sections.length<2)throw bad("Keep one tab in each album.");
+      if(tab.photos.length){
+        const target=validIndex(body.target,album.sections.length);
+        if(target===from)throw bad();
+        organize(gallery,{mode:"move",source:album.id,tab:from,indices:tab.photos.map((_,i)=>i),destination:album.id,target});
+      }
       album.sections.splice(from, 1);
     } else {
       const to = validIndex(body.target, album.sections.length);
       if (from === to) throw bad();
       if (body.action === "move-tab") album.sections.splice(to, 0, ...album.sections.splice(from, 1));
-      else album.sections[to].photos.push(...tab.photos.splice(validIndex(body.index, tab.photos.length), 1));
+      else album.sections[to].photos.unshift(...tab.photos.splice(validIndex(body.index, tab.photos.length), 1));
     }
     return;
   }
   if (body.action === "add-photos") {
     const [{ photos }] = validateAlbums([{ name: "Photos", photos: body.photos }]);
     const all = albums.flatMap(photosOf).concat(gallery.highlights ?? []);
-    if (all.length + photos.length > MAX_PROJECT_PHOTOS) throw bad(`A gallery can have up to ${MAX_PROJECT_PHOTOS} photos.`);
+    if (new Set(all.map(identity)).size + photos.length > MAX_PROJECT_PHOTOS) throw bad(`A gallery can have up to ${MAX_PROJECT_PHOTOS} photos.`);
     const ids = new Set(all.map((photo) => photo.id));
     if (photos.some((photo) => ids.has(photo.id))) throw bad("These photos are already in this gallery.");
     const folder = highlights ? "highlights" : album.id;
@@ -281,7 +350,7 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
     const index = body.section === undefined ? 0 : validIndex(body.section, album.sections.length);
     const section = album.sections[index] ?? { name: "Photos", photos: [] };
     if (!album.sections[index]) album.sections.push(section);
-    section.photos.push(...inserted);
+    section.photos.push(...inserted.map(p=>({...p,addedAt:new Date().toISOString()})));
 
     if (!highlights) updateCover(album);
     galleryCover(gallery, new Set());

@@ -1,19 +1,21 @@
 "use client";
 import { useState, useEffect } from "react";
 import { getAllPhotos } from "@/components/pixora/lib/gallery";
-import type { Selections } from "@/components/pixora/lib/types";
+import { DownloadPhotos } from "./gallery-download";
+import type { Photo, Selections } from "@/components/pixora/lib/types";
 import type { GalleryEdit } from "@/lib/gallery-project";
 import { PhotoPreview, previewSource } from "./photo-preview";
-import {
-  galleryEndpoint,
-  request,
-  galleryInput,
-  galleryPrimary,
-  galleryControl,
-  errorText,
-} from "./gallery-upload";
+import { galleryEndpoint, request, galleryInput, galleryPrimary, galleryControl, errorText } from "./gallery-upload";
 
-type Info = Selections & { revision: string; configured: boolean; legacy: boolean; ids: string[] };
+type Info = Selections & {
+  createdAt?: string;
+  expiresAt?: string;
+  renewedAt?: string;
+  revision: string;
+  configured: boolean;
+  legacy: boolean;
+  ids: string[];
+};
 export default function GalleryAccess({ slug, gallery }: { slug: string; gallery: GalleryEdit }) {
   const path = galleryEndpoint + "/" + encodeURIComponent(slug) + "/access";
   const [data, set] = useState<Info>();
@@ -36,104 +38,206 @@ export default function GalleryAccess({ slug, gallery }: { slug: string; gallery
     return <p>Gallery changed. Reload the gallery to see current selections.</p>;
   const photos = getAllPhotos({ ...gallery, projectName: gallery.name, coverImage: gallery.cover || "" });
   const byId = new Map(data?.ids.map((id, i) => [id, photos[i]]));
+  async function change(body: object) {
+    wait(true);
+    notify("");
+    try {
+      await request(path, "POST", body);
+      set(await request<Info>(path));
+      notify("Changes saved.");
+    } catch (e) {
+      notify(errorText(e));
+    } finally {
+      wait(false);
+    }
+  }
+  const expiry = data?.expiresAt ? new Date(data.expiresAt) : undefined;
   return (
-    <div className="space-y-3 rounded-xl border p-4 text-sm">
-      <h3 className="font-semibold">Gallery access &amp; selections</h3>
+    <div className="space-y-3 text-sm">
       {data && (
         <>
-          {data.legacy && (
-            <p>This older gallery is still viewable by link. Save all three PINs to turn on private access.</p>
-          )}
-          <p>
-            {data.configured
-              ? "Leave a PIN empty to keep it. Changing a PIN revokes that access."
-              : "Set all three PINs before sharing. Use different 4–8 digit numbers."}
-          </p>
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const form = e.currentTarget;
-              wait(true);
-              try {
-                await request(path, "POST", { action: "pins", ...Object.fromEntries(new FormData(form)) });
-                set({ ...data, configured: true, legacy: false });
-                form.reset();
-                notify("PINs saved. Share them privately.");
-              } catch (e) {
-                notify(errorText(e));
-              } finally {
-                wait(false);
-              }
-            }}
-          >
-            {["couple", "guest", "download"].map((name) => (
-              <label className="grid gap-1 capitalize" key={name}>
-                {name} PIN
+          <details className="gallery-panel">
+            <summary>Gallery PINs {data.configured ? "" : "· Set up access"}</summary>
+            {data.legacy && (
+              <p>This older gallery is still viewable by link. Save all three PINs to turn on private access.</p>
+            )}
+            <p>
+              {data.configured
+                ? "Leave a PIN empty to keep it. Changing a PIN revokes that access."
+                : "Set all three PINs before sharing. Use different 4–8 digit numbers."}
+            </p>
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                wait(true);
+                try {
+                  await request(path, "POST", { action: "pins", ...Object.fromEntries(new FormData(form)) });
+                  set({ ...data, configured: true, legacy: false });
+                  form.reset();
+                  notify("PINs saved. Share them privately.");
+                } catch (e) {
+                  notify(errorText(e));
+                } finally {
+                  wait(false);
+                }
+              }}
+            >
+              {["couple", "guest", "download"].map((name) => (
+                <label className="grid gap-1 capitalize" key={name}>
+                  {name} PIN
+                  <input
+                    className={galleryInput + " w-36"}
+                    name={name}
+                    autoComplete="off"
+                    required={!data.configured}
+                    inputMode="numeric"
+                    pattern="[0-9]{4,8}"
+                    maxLength={8}
+                    placeholder={data.configured ? "Unchanged" : "4–8 digits"}
+                  />
+                </label>
+              ))}
+              <button className={galleryPrimary} disabled={busy}>
+                Save PINs
+              </button>
+            </form>
+          </details>
+          <details className="gallery-panel">
+            <summary>
+              Expiration ·{" "}
+              {expiry
+                ? expiry.getTime() <= Date.now()
+                  ? "Expired"
+                  : "Until " + expiry.toLocaleString()
+                : "No expiration"}
+            </summary>
+            <p>
+              Created · {data.createdAt ? new Date(data.createdAt).toLocaleString() : "Date unavailable"}{" "}
+              {data.renewedAt && " · Last renewed " + new Date(data.renewedAt).toLocaleString()}
+            </p>
+            <form
+              key={data.expiresAt || "none"}
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const time = new Date(String(new FormData(e.currentTarget).get("date")));
+                if (time.getTime() <= Date.now() && !confirm("Expire this gallery immediately?")) return;
+                void change({ action: "expiry", expiresAt: time.toISOString() });
+              }}
+            >
+              <label className="grid gap-1">
+                Expires in {Intl.DateTimeFormat().resolvedOptions().timeZone}
                 <input
-                  className={galleryInput + " w-36"}
-                  name={name}
-                  autoComplete="off"
-                  required={!data.configured}
-                  inputMode="numeric"
-                  pattern="[0-9]{4,8}"
-                  maxLength={8}
-                  placeholder={data.configured ? "Unchanged" : "4–8 digits"}
+                  className={galleryInput}
+                  type="datetime-local"
+                  name="date"
+                  required
+                  defaultValue={
+                    expiry ? new Date(+expiry - expiry.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ""
+                  }
                 />
               </label>
-            ))}
-            <button className={galleryPrimary} disabled={busy}>
-              Save PINs
+              <button className={galleryPrimary} disabled={busy}>
+                {expiry && +expiry <= Date.now() ? "Renew gallery" : "Save expiration"}
+              </button>
+              {expiry && (
+                <button
+                  type="button"
+                  className={galleryControl}
+                  disabled={busy}
+                  onClick={() => change({ action: "expiry", expiresAt: null })}
+                >
+                  Remove expiration
+                </button>
+              )}
+            </form>
+          </details>
+          <details className="gallery-panel">
+            <summary>
+              Selections · {data.favorites.length} favourites · {data.hidden.length} hidden · {data.albums.length}{" "}
+              personal albums
+            </summary>
+            <button
+              className={galleryControl}
+              onClick={() =>
+                request<Info>(path)
+                  .then(set)
+                  .catch((e) => notify(errorText(e)))
+              }
+            >
+              Refresh selections
             </button>
-          </form>
-          <button
-            className={galleryControl}
-            onClick={() =>
-              request<Info>(path)
-                .then(set)
-                .catch((e) => notify(errorText(e)))
-            }
-          >
-            Refresh selections
-          </button>
-          {[
-            { id: "fav", name: "Couple favourites", email: "", photos: data.favorites },
-            { id: "hidden", name: "Hidden from guests", email: "", photos: data.hidden },
-            ...data.albums,
-          ].map((a) => (
-            <details key={a.id}>
-              <summary className="cursor-pointer break-words">
-                {a.name} ({a.photos.length}) {a.email && " · " + a.email}
-              </summary>
-              <div className="mt-3 grid max-h-96 grid-cols-3 gap-3 overflow-auto md:grid-cols-6">
-                {a.photos.map((id) => {
-                  const p = byId.get(id);
-                  return (
-                    p && (
-                      <a
-                        key={id}
-                        href={previewSource(p.display)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="break-all text-xs"
-                      >
-                        <PhotoPreview
-                          loading="lazy"
-                          src={p.thumb}
-                          className="aspect-square w-full rounded-lg object-cover"
-                          alt={p.name || "Selected photo"}
-                        />
-                        {p.originalFilename || p.name}
-                      </a>
-                    )
-                  );
-                })}
-              </div>
-            </details>
-          ))}
+            {[
+              { id: "fav", name: "Favourites", email: "", photos: data.favorites },
+              { id: "hidden", name: "Hidden from guests", email: "", photos: data.hidden },
+              ...data.albums,
+            ].map((a) => (
+              <details key={a.id}>
+                <summary className="cursor-pointer break-words">
+                  {a.name} ({a.photos.length}) {a.email && " · " + a.email}
+                </summary>
+                <Selection name={a.name} photos={a.photos.flatMap((id) => byId.get(id) ?? [])} />
+                {a.email && (
+                  <button
+                    disabled={busy}
+                    className={galleryControl}
+                    onClick={() => {
+                      if (confirm("Delete " + a.name + " by " + a.email + "? Original photos will be kept."))
+                        void change({ action: "delete-selection", album: a.id });
+                    }}
+                  >
+                    Delete personal album
+                  </button>
+                )}
+              </details>
+            ))}
+          </details>
         </>
       )}
       <p role="status">{message}</p>
+    </div>
+  );
+}
+
+function Selection({ name, photos }: { name: string; photos: Photo[] }) {
+  const [selected, set] = useState<string[]>([]);
+  const picks = photos.filter((p) => selected.includes(p.display));
+  return (
+    <div className="my-3 space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <DownloadPhotos name={name} photos={photos} label="Download all ZIP" />
+        <DownloadPhotos name={name} photos={picks} label={"Download selected (" + picks.length + ")"} />
+      </div>
+      <div className="grid max-h-96 grid-cols-2 gap-3 overflow-auto md:grid-cols-4 xl:grid-cols-5">
+        {photos.map((p) => (
+          <div className="min-w-0" key={p.display}>
+            <a href={previewSource(p.display)} target="_blank" rel="noreferrer">
+              <PhotoPreview
+                loading="lazy"
+                src={p.thumb}
+                className="aspect-square w-full rounded-lg object-cover"
+                alt={p.name || "Selected photo"}
+              />
+            </a>
+            <div className="flex items-center justify-between">
+              <label className="min-w-0 break-all">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(p.display)}
+                  onChange={(e) =>
+                    set(e.target.checked ? [...selected, p.display] : selected.filter((id) => id !== p.display))
+                  }
+                />{" "}
+                {p.name || p.originalFilename}
+              </label>
+              <DownloadPhotos name={name} label="Download original" photos={[p]} icon />
+            </div>
+            <p className="break-all text-xs opacity-75">{p.originalFilename || p.original?.split("/").pop()}</p>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -1,0 +1,646 @@
+"use client";
+import { useRef, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  KeyboardSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  pointerWithin,
+  closestCenter,
+  type DragEndEvent,
+  type CollisionDetection,
+} from "@dnd-kit/core";
+import { arrayMove } from "@dnd-kit/sortable";
+import { Pencil, Trash2, Plus, FolderPlus, X } from "lucide-react";
+import type { Album, Photo } from "@/components/pixora/lib/types";
+import {
+  HIGHLIGHTS_COLLECTION as HI,
+  albumSlug,
+  type GalleryEdit,
+  type GalleryOperation,
+} from "@/lib/gallery-project";
+import { libraryPhotos, identity, groups, type Location } from "@/lib/gallery-library";
+import { PhotoPreview } from "./photo-preview";
+import { DownloadPhotos } from "./gallery-download";
+import { request, galleryEndpoint, galleryControl, galleryPrimary, galleryInput, errorText } from "./gallery-upload";
+
+type Props = {
+  slug: string;
+  gallery: GalleryEdit;
+  busy: boolean;
+  save: (op: GalleryOperation) => Promise<boolean>;
+  cover: (a: Album) => ReactNode;
+  upload: (a: Album, i: number) => ReactNode;
+};
+type Meta = { bytes: number; date?: string };
+type Drag = { kind: "photo" | "album" | "tab"; i: number; name: string; photo?: Photo };
+type Item = Location & { position: number };
+const collision: CollisionDetection = (args) => {
+  const type = args.active.data.current?.kind;
+  const filtered = {
+    ...args,
+    droppableContainers: args.droppableContainers.filter((d) => type === "photo" || d.data.current?.kind === type),
+  };
+  return args.pointerCoordinates ? pointerWithin(filtered) : closestCenter(filtered);
+};
+function useTile(d: Drag, busy: boolean) {
+  const id = d.kind + ":" + d.i;
+  const drag = useDraggable({ id, data: d, disabled: busy });
+  const drop = useDroppable({ id, data: d, disabled: busy });
+  return { drag, drop };
+}
+type SaveName = (name: string) => Promise<boolean>;
+function InlineName({
+  initial = "",
+  label,
+  busy,
+  save,
+  close,
+}: {
+  initial?: string;
+  label: string;
+  busy: boolean;
+  save: SaveName;
+  close: () => void;
+}) {
+  return (
+    <form
+      className="flex gap-1"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const name = String(new FormData(e.currentTarget).get("name")).trim();
+        if (name && (initial === name || (await save(name)))) close();
+      }}
+    >
+      <input
+        className={galleryInput + " w-40"}
+        autoFocus
+        name="name"
+        aria-label={label}
+        defaultValue={initial}
+        placeholder={label}
+        maxLength={90}
+        required
+        onFocus={(e) => e.currentTarget.select()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") close();
+        }}
+      />
+      <button disabled={busy} className={galleryPrimary}>
+        Save
+      </button>
+      <button type="button" className={galleryControl} aria-label="Cancel" onClick={close}>
+        <X size={16} />
+      </button>
+    </form>
+  );
+}
+function AddChip({ label, busy, save }: { label: string; busy: boolean; save: SaveName }) {
+  const [open, set] = useState(false);
+  return open ? (
+    <InlineName label={label} busy={busy} save={save} close={() => set(false)} />
+  ) : (
+    <button className={galleryControl} title={label} aria-label={label} disabled={busy} onClick={() => set(true)}>
+      <Plus size={18} />
+    </button>
+  );
+}
+function Chip({
+  d,
+  active,
+  busy,
+  onOpen,
+  edit,
+  remove,
+}: {
+  d: Drag;
+  active: boolean;
+  busy: boolean;
+  onOpen: () => void;
+  edit: SaveName;
+  remove: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const { drag, drop } = useTile(d, busy);
+  if (editing)
+    return (
+      <InlineName
+        initial={d.name}
+        label={"Rename " + d.name}
+        busy={busy}
+        save={edit}
+        close={() => setEditing(false)}
+      />
+    );
+  return (
+    <div className="organizer-chip" ref={drop.setNodeRef} data-over={drop.isOver} data-active={active}>
+      <button
+        className="drag-hit"
+        disabled={busy}
+        ref={drag.setNodeRef}
+        {...drag.listeners}
+        {...drag.attributes}
+        onClick={onOpen}
+        title={d.name}
+      >
+        {d.name}
+      </button>
+      <div className="chip-actions">
+        <button disabled={busy} aria-label={"Rename " + d.name} onClick={() => setEditing(true)}>
+          <Pencil size={14} />
+        </button>
+        <button disabled={busy} aria-label={"Delete " + d.name} onClick={remove}>
+          <Trash2 size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
+function Destination({ album, i }: { album: Album; i: number }) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: "destination:" + album.id + ":" + i,
+    data: { kind: "tab", i, album: album.id },
+  });
+  return (
+    <div ref={setNodeRef} className="organizer-chip px-4 py-2" data-over={isOver}>
+      {album.sections[i].name}
+    </div>
+  );
+}
+function Tile({
+  entry,
+  checked,
+  toggle,
+  preview,
+  edit,
+  remove,
+  folder,
+  busy,
+  meta,
+}: {
+  entry: Item;
+  checked: boolean;
+  toggle: () => void;
+  preview: () => void;
+  edit: () => void;
+  remove: () => void;
+  folder: () => void;
+  busy: boolean;
+  meta?: Meta;
+}) {
+  const { photo: p, position: i } = entry;
+  const name = p.name || p.originalFilename || "Photo";
+  const { drag, drop } = useTile({ kind: "photo", i, name, photo: p }, busy);
+  return (
+    <article ref={drop.setNodeRef} className="organizer-photo" data-over={drop.isOver} data-active={checked}>
+      <button
+        className="drag-hit w-full"
+        disabled={busy}
+        {...drag.listeners}
+        {...drag.attributes}
+        ref={drag.setNodeRef}
+        onClick={preview}
+        aria-label={"Preview " + name}
+      >
+        <PhotoPreview
+          className="aspect-square w-full rounded-xl object-cover"
+          src={p.thumb || p.display}
+          alt={name}
+          draggable={false}
+          loading="lazy"
+        />
+      </button>
+      <input
+        className="absolute left-2 top-2 size-5"
+        type="checkbox"
+        checked={checked}
+        onChange={toggle}
+        aria-label={"Select " + name}
+      />
+      <div className="photo-tools">
+        <button title="Add to album or tab" onClick={folder}>
+          <FolderPlus size={15} />
+        </button>
+        <button title="Edit title" onClick={edit}>
+          <Pencil size={15} />
+        </button>
+        <button title="Delete photo" onClick={remove}>
+          <Trash2 size={15} />
+        </button>
+      </div>
+      <div className="flex items-center justify-between gap-1 px-1">
+        <span className="min-w-0 truncate text-sm" title={name}>
+          {name}
+        </span>
+        <DownloadPhotos icon label="Download original" photos={[p]} name={name} />
+      </div>
+      {meta && (
+        <small>
+          {(meta.bytes / 1048576).toFixed(1)} MB {meta.date && " · " + new Date(meta.date).toLocaleDateString()}
+        </small>
+      )}
+    </article>
+  );
+}
+export default function Organizer({ slug, gallery, save, busy, cover, upload }: Props) {
+  const albums = groups(gallery);
+  const [source, setSource] = useState<string | undefined>(albums[0]?.id);
+  const album = albums.find((a) => a.id === source);
+  const [tab, setTab] = useState<number>();
+  const [sort, setSort] = useState("custom");
+  const [selected, select] = useState<number[]>([]);
+  const [dragging, drag] = useState<Drag>();
+  const [hovered, hover] = useState<Album>();
+  const hoverTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  const [view, preview] = useState<Photo>();
+  const [folder, openFolder] = useState<Item[]>([]);
+  const [metadata, setMeta] = useState<Map<string, Meta>>();
+  const [message, notify] = useState("");
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 280, tolerance: 7 } }),
+    useSensor(KeyboardSensor),
+  );
+  const list = useMemo(
+    () => libraryPhotos(gallery, source, tab).map((l, position) => ({ ...l, position })),
+    [gallery, source, tab],
+  );
+  const total = useMemo(() => libraryPhotos(gallery).length, [gallery]);
+  useEffect(() => {
+    let active = true;
+    select([]);
+    openFolder([]);
+    notify("");
+    const all = [...gallery.highlights, ...gallery.albums.flatMap((a) => a.sections.flatMap((s) => s.photos))];
+    if (metadata && all.every((p) => metadata.has(identity(p)))) return;
+    request<{ files: (Meta | null)[]; revision: string }>(
+      galleryEndpoint + "/" + encodeURIComponent(slug) + "/access?metadata=1",
+    )
+      .then((res) => {
+        if (!active || res.revision !== gallery.revision) return;
+        const map = new Map<string, Meta>();
+        res.files.forEach((file, i) => {
+          if (file && all[i]) map.set(identity(all[i]), file);
+        });
+        setMeta(map);
+      })
+      .catch((e) => {
+        if (active) notify("File dates and sizes unavailable. " + errorText(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [gallery, slug]);
+  function switchTo(id?: string, section?: number) {
+    setSource(id);
+    setTab(section);
+    select([]);
+    setSort("custom");
+  }
+  const shown = useMemo(() => {
+    const value = (p: Photo) => {
+      const meta = metadata?.get(identity(p));
+      if (sort === "size") return meta?.bytes ?? 0;
+      if (sort === "date" && p.modified) return p.modified;
+      return Date.parse((sort === "recent" ? p.addedAt : p.date) || meta?.date || "") || 0;
+    };
+    if (sort === "custom") return list;
+    return [...list].sort(({ photo: a }, { photo: b }) =>
+      sort === "name"
+        ? (a.name || a.originalFilename || "").localeCompare(b.name || b.originalFilename || "", undefined, {
+            numeric: true,
+          })
+        : value(b) - value(a),
+    );
+  }, [list, metadata, sort]);
+  const picks = shown.filter((p) => selected.includes(p.position));
+  const batch = (entry: Item) => (selected.includes(entry.position) ? picks : [entry]);
+  async function organize(
+    mode: "order" | "move" | "copy" | "remove",
+    entries: Item[],
+    destination?: string,
+    target?: number,
+  ) {
+    if (!entries.length || busy) return;
+    if (
+      mode === "remove" &&
+      !confirm(
+        `Remove ${entries.length} photo(s) from ${tab !== undefined ? "this tab" : album ? "this album" : "the whole gallery"}? Files with no remaining references will be deleted.`,
+      )
+    )
+      return;
+    if (
+      await save({
+        action: "organize",
+        mode,
+        indices: entries.map((p) => p.position),
+        source,
+        tab,
+        destination,
+        target,
+      })
+    ) {
+      select([]);
+      openFolder([]);
+      setSort("custom");
+      if (destination) switchTo(destination, target);
+    }
+  }
+  function rename(item: Item) {
+    const name = prompt("Photo title", item.photo.name || "")?.trim();
+    if (name)
+      void save({ action: "rename-photo", name, index: item.index, section: item.section, album: item.album });
+  }
+  async function end({ active, over }: DragEndEvent) {
+    window.clearTimeout(hoverTimer.current);
+    drag(undefined);
+    if (!over || over.id === active.id || busy) return;
+    const a = active.data.current as Drag,
+      b = over.data.current as Drag;
+    if (a.kind === "album" && b.kind === "album") {
+      await save({
+        action: "order-albums",
+        order: arrayMove(
+          gallery.albums.map((x) => x.id),
+          a.i,
+          b.i,
+        ),
+      });
+    } else if (a.kind === "tab" && b.kind === "tab" && album) {
+      const next = arrayMove(album.sections, a.i, b.i);
+      if (await save({ action: "move-tab", album: album.id, section: a.i, target: b.i }))
+        switchTo(album.id, tab === undefined ? undefined : next.indexOf(album.sections[tab]));
+    } else if (a.kind === "photo") {
+      const entries = batch(list[a.i]);
+      if (b.kind === "photo") {
+        const rest = shown.filter((e) => !entries.includes(e));
+        const target = rest.findIndex((e) => e.position === b.i);
+        if (target < 0) return;
+        rest.splice(target + Number(shown.indexOf(list[a.i]) < shown.indexOf(list[b.i])), 0, ...entries);
+        await organize("order", rest);
+      } else if (b.kind === "album") await organize(source ? "move" : "copy", entries, gallery.albums[b.i].id, 0);
+      else if (over.data.current?.album || album)
+        await organize(source ? "move" : "copy", entries, over.data.current?.album || album?.id, b.i);
+    }
+  }
+  return (
+    <DndContext
+      id="gallery-organizer"
+      sensors={sensors}
+      collisionDetection={collision}
+      onDragStart={(e) => {
+        hover(undefined);
+        drag(e.active.data.current as Drag);
+      }}
+      onDragOver={({ active, over }) => {
+        window.clearTimeout(hoverTimer.current);
+        if (active.data.current?.kind === "photo" && over?.data.current?.kind === "album") {
+          const next = gallery.albums[over.data.current.i];
+          hoverTimer.current = window.setTimeout(() => hover(next), 300);
+        }
+      }}
+      onDragEnd={end}
+      onDragCancel={() => {
+        window.clearTimeout(hoverTimer.current);
+        drag(undefined);
+      }}
+    >
+      <p className="text-xs opacity-80">
+        Drag to move photos. Hover over an album to choose a tab, or drop on the album for its first tab. The folder
+        button and All images add copies without uploading again.
+      </p>
+      <div className="organizer-bar space-y-2" data-dragging={!!dragging}>
+        <div className="organizer-row">
+          <button className={galleryControl} aria-pressed={!album} onClick={() => switchTo()}>
+            All images ({total})
+          </button>
+          {gallery.albums.map((a, i) => (
+            <Chip
+              key={a.id}
+              active={a === album}
+              busy={busy}
+              d={{ kind: "album", i, name: a.name }}
+              onOpen={() => switchTo(a.id)}
+              edit={(name) => save({ action: "rename-album", name, album: a.id })}
+              remove={async () => {
+                if (
+                  confirm("Delete " + a.name + " and its unshared photos?") &&
+                  (await save({ action: "delete-album", album: a.id }))
+                )
+                  switchTo();
+              }}
+            />
+          ))}
+          {gallery.highlights.length > 0 && (
+            <button className={galleryControl} aria-pressed={source === HI} onClick={() => switchTo(HI, 0)}>
+              Highlights
+            </button>
+          )}
+          <AddChip
+            label="Add album"
+            busy={busy}
+            save={async (name) => {
+              const ok = await save({ action: "add-album", name });
+              if (ok) switchTo(albumSlug(name));
+              return ok;
+            }}
+          />
+        </div>
+        {dragging?.kind === "photo" && hovered && hovered !== album ? (
+          <div className="organizer-row">
+            <strong>{hovered.name} →</strong>
+            {hovered.sections.map((_, i) => (
+              <Destination album={hovered} i={i} key={hovered.id + i} />
+            ))}
+          </div>
+        ) : (
+          album &&
+          album.id !== HI && (
+            <div className="organizer-row">
+              <button className={galleryControl} aria-pressed={tab === undefined} onClick={() => switchTo(album.id)}>
+                All
+              </button>
+              {album.sections.map((s, i) => (
+                <Chip
+                  key={album.id + ":" + i + ":" + s.name}
+                  active={tab === i}
+                  busy={busy}
+                  d={{ kind: "tab", i, name: s.name || "Photos" }}
+                  onOpen={() => switchTo(album.id, i)}
+                  edit={(name) => save({ action: "rename-tab", name, album: album.id, section: i })}
+                  remove={async () => {
+                    if (album.sections.length === 1) {
+                      alert("Keep at least one tab. You can rename this one.");
+                      return;
+                    }
+                    const target = i === 0 ? 1 : 0;
+                    const msg = s.photos.length
+                      ? "Delete " + s.name + " and keep its photos in " + album.sections[target].name + "?"
+                      : "Delete empty tab " + s.name + "?";
+                    if (confirm(msg) && (await save({ action: "delete-tab", album: album.id, section: i, target })))
+                      switchTo(album.id);
+                  }}
+                />
+              ))}
+              <AddChip
+                key={album.id}
+                label="Add tab"
+                busy={busy}
+                save={async (name) => {
+                  const ok = await save({ action: "add-tab", name, album: album.id, section: 0 });
+                  if (ok) switchTo(album.id, album.sections.length);
+                  return ok;
+                }}
+              />
+            </div>
+          )
+        )}
+      </div>
+      {album && album.id !== HI && gallery.albums.length > 1 && cover(album)}
+      {album && upload(album, tab ?? 0)}
+      <div className="flex flex-wrap items-center gap-2">
+        <strong>
+          {album?.name || "All images"} · {shown.length} photos
+        </strong>
+        <button
+          className={galleryControl}
+          title="Add selected to album or tab"
+          aria-label="Add selected to album or tab"
+          disabled={busy || !picks.length}
+          onClick={() => openFolder(picks)}
+        >
+          <FolderPlus size={17} />
+        </button>
+        <select
+          className={galleryInput}
+          aria-label="Sort photos"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+        >
+          <option value="custom">Custom order</option>
+          <option value="date">Date · newest first</option>
+          <option value="name">Name · A–Z</option>
+          <option value="recent">Recently added</option>
+          <option value="size">Size · largest first</option>
+        </select>
+        {sort !== "custom" && shown.length > 0 && (
+          <button disabled={busy} className={galleryControl} onClick={() => organize("order", shown)}>
+            Save order
+          </button>
+        )}
+        {shown.length > 0 && (
+          <>
+            <button
+              className={galleryControl}
+              onClick={() => select(selected.length === list.length ? [] : list.map((p) => p.position))}
+            >
+              {selected.length === list.length ? "Clear selection" : "Select all"}
+            </button>
+            <DownloadPhotos
+              photos={(picks.length ? picks : shown).map((e) => e.photo)}
+              name={album?.name || gallery.name}
+              label={picks.length ? "ZIP (" + picks.length + ")" : "Download all ZIP"}
+            />
+          </>
+        )}
+        {!!picks.length && (
+          <button className={galleryControl} disabled={busy} onClick={() => organize("remove", picks)}>
+            Delete selected ({picks.length})
+          </button>
+        )}
+      </div>
+      {message && <p>{message}</p>}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
+        {shown.map((e) => (
+          <Tile
+            key={e.position}
+            entry={e}
+            busy={busy}
+            checked={selected.includes(e.position)}
+            meta={metadata?.get(identity(e.photo))}
+            toggle={() =>
+              select((prev) =>
+                prev.includes(e.position) ? prev.filter((n) => n !== e.position) : [...prev, e.position],
+              )
+            }
+            preview={() => preview(e.photo)}
+            edit={() => rename(e)}
+            remove={() => organize("remove", [e])}
+            folder={() => openFolder(batch(e))}
+          />
+        ))}
+      </div>
+      {!shown.length && <p className="p-5 text-center">No photos here yet.</p>}
+      <DragOverlay dropAnimation={null}>
+        {dragging && (
+          <div className="organizer-drag">
+            {dragging.photo && (
+              <PhotoPreview src={dragging.photo.thumb} alt="" className="size-16 rounded-lg object-cover" />
+            )}
+            {dragging.kind === "photo" && selected.includes(dragging.i) && picks.length > 1
+              ? picks.length + " photos"
+              : dragging.name}
+          </div>
+        )}
+      </DragOverlay>
+      {!!folder.length && (
+        <dialog
+          className="organizer-modal"
+          ref={(el) => {
+            if (el && !el.open) el.showModal();
+          }}
+          onCancel={() => openFolder([])}
+        >
+          <button aria-label="Close" className="float-right" onClick={() => openFolder([])}>
+            <X />
+          </button>
+          <h3>Add {folder.length} photo(s) to…</h3>
+          <p className="mb-3 text-sm">The original stays in its current location.</p>
+          {gallery.albums.map((a) => (
+            <div key={a.id} className="mb-4">
+              <strong>{a.name}</strong>
+              <div className="flex flex-wrap gap-2">
+                {(a.sections.length ? a.sections : [{ name: "Photos" }]).map((s, i) => (
+                  <button
+                    key={i}
+                    className={galleryControl}
+                    disabled={busy}
+                    onClick={() => organize("copy", folder, a.id, i)}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </dialog>
+      )}
+      {view && (
+        <dialog
+          className="organizer-modal"
+          ref={(el) => {
+            if (el && !el.open) el.showModal();
+          }}
+          onCancel={() => preview(undefined)}
+        >
+          <button className="float-right" onClick={() => preview(undefined)}>
+            <X />
+          </button>
+          <h3>{view.name}</h3>
+          <p>{view.originalFilename}</p>
+          <PhotoPreview
+            src={view.display || view.thumb}
+            alt={view.name || ""}
+            className="h-[68dvh] w-full object-contain"
+          />
+        </dialog>
+      )}
+    </DndContext>
+  );
+}

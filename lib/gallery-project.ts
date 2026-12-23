@@ -12,7 +12,7 @@ export const PHOTO_FORMATS = {
 
 export type PhotoMime = keyof typeof PHOTO_FORMATS;
 export type PhotoSource = { id: string; type: PhotoMime };
-export type UploadedPhoto = PhotoSource & { name: string; width: number; height: number };
+export type UploadedPhoto = PhotoSource & {modified?:number; name: string; width: number; height: number };
 export type AlbumDraft = { name: string; photos: UploadedPhoto[] };
 
 const reserved = new Set(["api", "dashboard", "login", "brand", "fonts", "pixora"]);
@@ -57,6 +57,7 @@ export type GalleryListItem = {
 };
 
 export type GalleryEdit = {
+  allOrder?:string[];
   revision: string;
   name: string;
   cover: string;
@@ -66,8 +67,9 @@ export type GalleryEdit = {
 };
 
 export type GalleryOperation =
+  | {action:"organize"; mode:"move"|"copy"|"remove"|"order"; source?:string; tab?:number; indices:number[]; destination?:string; target?:number}
   | { action: "add-tab" | "rename-tab"; album: string; section: number; name: string }
-  | { action: "delete-tab"; album: string; section: number }
+  | { action: "delete-tab"; target?:number; album: string; section: number }
   | { action: "move-tab" | "move-photo"; album: string; section: number; target: number; index?: number }
   | { action: "set-cover"; scope: "gallery" | "album"; album: string; section: number; index: number }
   | { action: "rename"; name: string }

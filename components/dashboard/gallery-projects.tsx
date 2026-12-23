@@ -212,13 +212,13 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
           <GalleryProjectCreator key={creating.id} store={store} job={creating} onPublished={finishCreate} />
         </div>
       ) : (
-        <div className="grid min-h-[64vh] gap-5 xl:grid-cols-[18rem_minmax(0,1fr)]">
-          <aside aria-label="Published galleries" className="min-w-0 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3">
+        <div className="grid items-start gap-5 xl:grid-cols-[18rem_minmax(0,1fr)]">
+          <aside aria-label="Published galleries" className="xl:sticky xl:top-24 xl:h-[calc(100dvh-8rem)] flex flex-col min-w-0 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3">
             <div className="mb-3 flex items-center justify-between px-1">
               <h2 className="text-sm font-semibold">Published projects</h2>
               <button type="button" onClick={() => loadList()} disabled={loading || busy} className="rounded px-2 py-1 text-xs text-neutral-300 hover:bg-neutral-800 disabled:opacity-50">Refresh</button>
             </div>
-            <ul className="grid gap-2 sm:grid-cols-2 xl:max-h-[68vh] xl:grid-cols-1 xl:overflow-y-auto">
+            <ul className="grid content-start gap-2 sm:grid-cols-2 max-h-[40dvh] xl:max-h-none xl:min-h-0 xl:grid-cols-1 overflow-y-auto">
               {published.map((item) => (
                 <li key={item.slug}>
                   {item.deleting ? (
@@ -251,6 +251,7 @@ function Projects({ origin, store }: { origin: string; store: GalleryJobs }) {
             {active ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
+                  <a href={`/dashboard/preview?project=${encodeURIComponent(active.slug)}&studio=${store.petal?"petalstories":"roselanesbyjeev"}`} className={galleryPrimary} target="_blank" rel="noreferrer">Preview gallery</a>
                   <a href={`${origin}/${encodeURIComponent(active.slug)}`} className={`${galleryControl} inline-flex items-center gap-2`} target="_blank" rel="noreferrer">
                     <ExternalLink className="size-4" aria-hidden="true" /> View gallery
                   </a>

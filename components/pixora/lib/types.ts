@@ -8,6 +8,8 @@ export interface Photo {
     width?: number;
     height?: number;
     date?: string;
+    modified?:number;
+    addedAt?:string;
     favorite?: boolean;
 }
 
@@ -17,6 +19,7 @@ export interface Section {
 }
 
 export interface Album {
+    allOrder?:string[];
     id: string;
     name: string;
     thumbnail?: string;
@@ -26,6 +29,8 @@ export interface Album {
 }
 
 export interface Gallery {
+    allOrder?:string[];
+    createdAt?:string;
     projectName: string;
     coupleNames?: string;
     coverImage: string;

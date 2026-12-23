@@ -2,6 +2,7 @@
 
 import { usePetal } from "@/components/studio-context";
 import { useSearchParams } from "next/navigation";
+import { ordered } from "@/lib/gallery-library";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGallery } from "./GalleryProvider";
@@ -18,7 +19,7 @@ import { downloadOriginal, downloadZip, photoKey } from "./lib/gallery";
 export default function AlbumView({ albumId, projectHome = false }: { albumId: string; projectHome?: boolean }) {
     const petal = usePetal();
     const {
-        client,
+        path,
         gallery,
         legacy,
         isFavorite,
@@ -47,18 +48,28 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
         [getFavorites, hiddenView, hidden, collection, privateAlbum],
     );
     const sections = useMemo(() => {
-        if (!isFavoritesView) return album?.sections ?? [];
+        if (!isFavoritesView) {
+            if (!album) return [];
+            const all = ordered(
+                album.sections.flatMap((s) => s.photos),
+                album.allOrder,
+                photoKey,
+            );
+            return [{ name: "All", photos: all }, ...album.sections];
+        }
         const filters = [{ name: "All", photos: favorites }];
-        if ((gallery.albums?.length ?? 0) > 1) {
+        if ((gallery.albums?.length ?? 0) > 1 || params.has("from")) {
             for (const item of gallery.albums!) {
                 const keys = new Set(item.sections.flatMap((section) => section.photos.map(photoKey)));
                 filters.push({ name: item.name, photos: favorites.filter((p) => keys.has(photoKey(p))) });
             }
         }
         return filters;
-    }, [album, favorites, gallery.albums, isFavoritesView]);
-    const [sectionIndex, setSectionIndex] = useState(0);
-    const hideTabs = sections.length === 1 && sections[0].name === "default";
+    }, [album, favorites, gallery.albums, isFavoritesView, params]);
+    const source = params.get("from");
+    const initial = isFavoritesView && source ? (gallery.albums ?? []).findIndex((a) => a.id === source) + 1 : 0;
+    const [sectionIndex, setSectionIndex] = useState(initial);
+    const hideTabs = sections.length <= 1;
     const albumName = isFavoritesView
         ? hiddenView
             ? "Hidden from guests"
@@ -66,7 +77,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
         : (album?.name ?? "");
     const currentPhotos = sections[sectionIndex]?.photos ?? [];
     const allAlbumPhotos = useMemo(
-        () => (isFavoritesView ? currentPhotos : sections.flatMap((s) => s.photos)),
+        () => (isFavoritesView ? currentPhotos : (sections[0]?.photos ?? [])),
         [isFavoritesView, currentPhotos, sections],
     );
     const count = isFavoritesView ? currentPhotos.length : (album?.photoCount ?? allAlbumPhotos.length);
@@ -93,10 +104,10 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     };
 
     useEffect(() => {
-        setSectionIndex(0);
+        setSectionIndex(initial);
         setSelected(new Set());
         setSelectionMode(false);
-    }, [collection]);
+    }, [collection, initial]);
 
     // Esc leaves selection mode (but not while the lightbox/slideshow owns Esc)
     useEffect(() => {
@@ -166,9 +177,9 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     if (isFavoritesView && (collection && !hiddenView ? !privateAlbum : !couple))
         return (
             <div style={{ padding: 90, textAlign: "center" }}>
-                <FavoritesLink client={client} count={0} />
+                <FavoritesLink />
                 <p>Collection unavailable. Open My albums to verify your email.</p>
-                <Link href={"/" + encodeURIComponent(client)}>Back to gallery</Link>
+                <Link href={path()}>Back to gallery</Link>
             </div>
         );
     if (!isFavoritesView && !album) {
@@ -179,9 +190,12 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
 
     return (
         <>
-            <FavoritesLink client={client} count={favorites.length} active={isFavoritesView} />
+            <FavoritesLink
+                home={projectHome}
+                from={projectHome ? undefined : isFavoritesView ? (source ?? undefined) : albumId}
+            />
             {!projectHome && (
-                <Link id="backBtn" href={`/${encodeURIComponent(client)}`}>
+                <Link id="backBtn" href={path()}>
                     ←
                 </Link>
             )}
@@ -263,7 +277,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                                           ? "No favourites in this album yet."
                                           : "Tap the heart on a photo to save it here."}
                                 </p>
-                                <Link href={`/${encodeURIComponent(client)}`}>Browse gallery →</Link>
+                                <Link href={path()}>Browse gallery →</Link>
                             </div>
                         )}
                     </>

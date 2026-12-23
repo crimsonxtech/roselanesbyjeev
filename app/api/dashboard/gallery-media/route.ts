@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   if (
     ![PIXORA_CONFIG.PREFIX, "petalstories"].includes(key.split("/")[0]) ||
     key.split("/").includes("..") ||
-    !/\.(webp|jpe?g|png|avif)$/i.test(key)
+    !/\.(webp|jpe?g|png|avif|tiff?)$/i.test(key)
   )
     return new Response(null, { status: 404 });
   const location = await getSignedUrl(

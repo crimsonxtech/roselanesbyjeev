@@ -4,7 +4,13 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { prisma } from "./prisma";
 import { localKey, requireGallery, requireGalleryFolder } from "./gallery-admin-r2";
-import { galleryBucket, galleryStorage, storagePrefix, GalleryProjectError } from "./gallery-project-r2";
+import {
+  galleryBucket,
+  galleryStorage,
+  uploadedKeys,
+  storagePrefix,
+  GalleryProjectError,
+} from "./gallery-project-r2";
 import { getAllPhotos } from "@/components/pixora/lib/gallery";
 import type { Gallery, Photo } from "@/components/pixora/lib/types";
 import { getResend } from "./resend";
@@ -14,6 +20,8 @@ type Role = "guest" | "couple";
 type Pin = Role | "download";
 type Album = { id: string; email: string; name: string; photos: string[] };
 type Access = {
+  expiresAt?: string;
+  renewedAt?: string;
   versions: Partial<Record<Pin, string>>;
   pins: Partial<Record<Pin, string>>;
   favorites: string[];
@@ -24,6 +32,7 @@ type Access = {
 };
 type Session = { id: string; role: Role; version: string; download?: string; email?: string; expires: number };
 type Input = {
+  expiresAt?: string | null;
   action: string;
   pin: string;
   email: string;
@@ -83,7 +92,7 @@ async function read(project: string, media = false) {
   const [row] = await (media
     ? prisma.$queryRaw<
         { state: Access }[]
-      >`SELECT jsonb_build_object('versions',state->'versions','pins',state->'pins','hidden',state->'hidden') AS state FROM public."GalleryAccess" WHERE project=${project}`
+      >`SELECT jsonb_build_object('expiresAt',state->'expiresAt','versions',state->'versions','pins',state->'pins','hidden',state->'hidden') AS state FROM public."GalleryAccess" WHERE project=${project}`
     : prisma.$queryRaw<{ state: Access }[]>`SELECT state FROM public."GalleryAccess" WHERE project=${project}`);
   return row?.state ?? empty();
 }
@@ -159,11 +168,17 @@ function grant(project: string, session: Session, key: string) {
   });
   return response;
 }
-export function visibleGallery(slug: string, index: Index, state: Access, couple: boolean): Gallery {
+export function visibleGallery(slug: string, index: Index, state: Access, couple: boolean, preview = false): Gallery {
   const hidden = new Set(couple ? [] : state.hidden);
   const { gallery, urls } = index;
-  const src = (id: string, kind: string) =>
-    "/api/galleries/" + encodeURIComponent(slug) + "?photo=" + id + "&kind=" + kind;
+  const src = (id: string, kind: string) => {
+    if (preview) {
+      const p = index.photos.get(id);
+      const key = localKey(slug, kind === "thumb" ? p?.thumb : p?.display);
+      return key ? "/api/dashboard/gallery-media?key=" + encodeURIComponent(key) : "";
+    }
+    return "/api/galleries/" + encodeURIComponent(slug) + "?photo=" + id + "&kind=" + kind;
+  };
   const convert = (photos: Photo[]) =>
     photos.flatMap((p) => {
       const id = photoId(p);
@@ -194,7 +209,11 @@ export function visibleGallery(slug: string, index: Index, state: Access, couple
       id: a.id,
       name: a.name,
       sections,
-      photoCount: photos.length,
+      allOrder: a.allOrder?.flatMap((url) => {
+        const id = urls.get(url);
+        return id && !hidden.has(id) ? [id] : [];
+      }),
+      photoCount: new Set(photos.map((p) => p.id)).size,
       thumbnail: cover(a.thumbnail, "thumb") || photos[0]?.thumb,
       coverImage: cover(a.coverImage) || photos[0]?.display,
     };
@@ -212,7 +231,8 @@ export function visibleGallery(slug: string, index: Index, state: Access, couple
 export async function previewAllowed(slug: string, url: string, item: Awaited<ReturnType<typeof requireGallery>>) {
   const index = indexGallery(slug, item);
   const id = index.urls.get(url);
-  return !!id && !(await read(index.project, true)).hidden.includes(id);
+  const state = await read(index.project, true);
+  return !!id && !expired(state) && !state.hidden.includes(id);
 }
 function selections(state: Access, index: Index, session?: Session) {
   const couple = !session || session.role === "couple";
@@ -244,6 +264,26 @@ function setPins(state: Access, project: string, b: Input) {
   state.limits = {};
   return reply({ ok: true });
 }
+function expired(state: Access) {
+  return !!state.expiresAt && Date.parse(state.expiresAt) <= Date.now();
+}
+function adminChange(state: Access, project: string, b: Input) {
+  if (b.action === "pins") return setPins(state, project, b);
+  if (b.action === "delete-selection") {
+    const idx = state.albums.findIndex((a) => a.id === b.album);
+    if (idx < 0) return fail("Personal album not found.", 404);
+    state.albums.splice(idx, 1);
+    return reply({ ok: true });
+  }
+  if (b.action !== "expiry") return fail("Invalid action.");
+  const next = b.expiresAt;
+  if (next !== null && (typeof next !== "string" || !Number.isFinite(Date.parse(next))))
+    return fail("Choose a valid expiration date.");
+  if (state.expiresAt && (!next || Date.parse(next) > Math.max(Date.now(), Date.parse(state.expiresAt))))
+    state.renewedAt = new Date().toISOString();
+  state.expiresAt = next ? new Date(next).toISOString() : undefined;
+  return reply({ ok: true });
+}
 export async function accessRequest(req: Request, raw: string, admin = false) {
   try {
     const slug = requireGalleryFolder(raw);
@@ -262,13 +302,35 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
     const token = new NextRequest(req.url, { headers: req.headers }).cookies.get(key)?.value;
     if (req.method === "GET") {
       const state = await read(project, media && !admin);
+      const dates = { createdAt: index.gallery.createdAt, expiresAt: state.expiresAt, renewedAt: state.renewedAt };
+      if (admin && query.has("metadata")) {
+        const metadata = new Map<string, { bytes: number; date?: string }>();
+        await uploadedKeys(slug, undefined, undefined, metadata);
+        return reply({
+          revision: index.revision,
+          files: getAllPhotos(index.gallery).map((p) => metadata.get(localKey(slug, p.original || p.display) ?? "")),
+        });
+      }
+      if (admin && query.has("preview")) {
+        const couple = query.get("preview") === "couple";
+        return reply({
+          ...dates,
+          revision: index.revision,
+          legacy: false,
+          download: false,
+          ...selections(state, index, { role: couple ? "couple" : "guest" } as Session),
+          gallery: visibleGallery(slug, index, state, couple, true),
+        });
+      }
       if (admin)
         return reply({
+          ...dates,
           ...selections(state, index),
           legacy: index.legacy && !state.pins.guest && process.env.GALLERY_REQUIRE_PINS !== "true",
           revision: index.revision,
           ids: getAllPhotos(index.gallery).map(photoId),
         });
+      if (expired(state)) return fail("Your gallery has expired.", 410);
       // Previously public projects stay viewable during the staged migration only.
       const legacy = index.legacy && !state.pins.guest && process.env.GALLERY_REQUIRE_PINS !== "true";
       const s =
@@ -293,14 +355,17 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
               : kind === "display"
                 ? photo.display || photo.thumb
                 : null;
-        if (kind !== "original" && photo.original && url === photo.original)
-          return fail("Preview unavailable", 404);
+        if (kind !== "original" && photo.original && url === photo.original) return fail("Preview unavailable", 404);
         const Key = localKey(slug, url);
         if (!Key) return fail("Unavailable", 404);
         const location = await getSignedUrl(
           galleryStorage(),
           new GetObjectCommand({ Bucket: galleryBucket, Key, ResponseCacheControl: "private, no-store" }),
-          { expiresIn: 60 },
+          {
+            expiresIn: state.expiresAt
+              ? Math.max(1, Math.min(60, Math.floor((Date.parse(state.expiresAt) - Date.now()) / 1000)))
+              : 60,
+          },
         );
         return new Response(null, { status: 307, headers: { ...headers, location } });
       }
@@ -308,6 +373,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
         JSON.stringify([project, index.revision, s.role, s.role === "guest" ? state.hidden : []]),
       );
       return reply({
+        ...dates,
         ...selections(state, index, s),
         legacy,
         revision,
@@ -323,7 +389,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
       return fail("Invalid request.", 403);
     const b = (await req.json()) as Input;
     if (!b || typeof b.action !== "string") return fail("Invalid request.");
-    if (admin) return change(project, (state) => setPins(state, project, b));
+    if (admin) return change(project, (state) => adminChange(state, project, b));
     if (b.action === "logout") {
       const res = reply({ ok: true });
       res.cookies.set(key, "", { maxAge: 0, path: "/api/galleries/" });
@@ -331,6 +397,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
     }
     const code = randomInt(100000, 1000000).toString();
     const result = await change(project, (state) => {
+      if (expired(state)) return fail("Your gallery has expired.", 410);
       if (!state.pins.guest) return fail("Access not configured.", 403);
       const s = sessionFor(token, project, state);
       if (b.action === "login" || b.action === "download") {
@@ -389,8 +456,7 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
         return grant(project, { ...s, email: otp.email }, key);
       }
       const { ids, action, add } = b;
-      if ((action === "hidden" || action === "favorites") && s.role !== "couple")
-        return fail("Access denied.", 403);
+      if ((action === "hidden" || action === "favorites") && s.role !== "couple") return fail("Access denied.", 403);
       if (
         !Array.isArray(ids) ||
         ids.length > 5000 ||
