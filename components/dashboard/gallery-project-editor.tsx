@@ -394,7 +394,6 @@ export function GalleryProjectEditor({
 
   return (
     <section className="space-y-5">
-      <GalleryPresentation gallery={gallery} busy={busy} slug={slug} save={save}/>
       <GalleryAccess url={new URL("/"+encodeURIComponent(gallery.links?.[0]||slug),origin).href} studio={store.petal?"Petal Stories":"Roselanes by Jeev"} key={slug} slug={slug} gallery={gallery} />
       <GalleryWatermark gallery={gallery} disabled={busy} save={save} />
       {error && (
@@ -435,7 +434,7 @@ export function GalleryProjectEditor({
           disabled={busy}
           save={save}
         />
-        <p className="mt-2 break-all text-xs text-neutral-400">Client link /{gallery.links?.[0]||slug}</p>
+        <GalleryPresentation gallery={gallery} busy={busy} slug={slug} save={save}/>
       </div>
       <Organizer
         slug={slug}

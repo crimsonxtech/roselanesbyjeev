@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Copy, Share2 } from "lucide-react";
+import { Copy, Share2, Pencil, Images, FolderOpen } from "lucide-react";
 import { projectSlug, type GalleryEdit, type GalleryOperation } from "@/lib/gallery-project";
 import { galleryInput, galleryPrimary, galleryControl, errorText, request } from "./gallery-upload";
 
@@ -21,24 +21,43 @@ export function GalleryPresentation({
   const single = gallery.albums.length <= 1;
   const next = projectSlug(link);
   const current = gallery.links?.[0] || slug;
+  const [editing, setEditing] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const style = (active: boolean) =>
+    (active ? galleryPrimary : galleryControl) + " inline-flex items-center gap-2";
   return (
-    <details className="gallery-panel text-sm">
-      <summary>Link & layout · {direct ? "Direct photos" : "Albums"}</summary>
-      <div className="space-y-4 mt-3">
-        <p className="break-all">Client link /{current}</p>
+    <div className="mt-4 space-y-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="break-all">Client link /{current}</span>
+        <button
+          type="button"
+          className={style(false)}
+          disabled={busy}
+          aria-expanded={editing}
+          onClick={() => {
+            setLink(current);
+            setEditing(!editing);
+          }}
+        >
+          <Pencil size={16} />
+          {editing ? "Cancel" : "Edit link"}
+        </button>
+      </div>
+      {editing && (
         <form
           className="flex flex-wrap gap-2 items-end"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (await save({ action: "link", link: next })) setLink("");
+            if (await save({ action: "link", link: next })) setEditing(false);
           }}
         >
-          <label className="grid gap-1">
+          <label className="grid gap-1 min-w-0">
             Custom link
             <input
-              className={galleryInput}
+              autoFocus
+              onFocus={(e) => e.target.select()}
+              className={galleryInput + " min-w-0"}
               maxLength={90}
-              placeholder="gallery-name"
               value={link}
               onChange={(e) => setLink(e.target.value)}
             />
@@ -46,50 +65,85 @@ export function GalleryPresentation({
           <button disabled={busy || !next || next === current || next === slug} className={galleryPrimary}>
             Save link
           </button>
+          <p className="w-full break-all text-xs">
+            {link !== current &&
+              (next && next !== current && next !== slug
+                ? "New link /" + next + ". "
+                : "Choose a different link. ")}
+            Previous links will still work.
+          </p>
         </form>
-        <p>
-          {link &&
-            (next && next !== current && next !== slug ? "New link /" + next + ". " : "Choose a different link. ")}
-          Previous links will still work.
-        </p>
+      )}
+      <div
+        className="flex flex-wrap items-center gap-2 border-t border-current/15 pt-3"
+        role="group"
+        aria-label="Client gallery layout"
+      >
+        <span className="mr-2 font-medium">Client view</span>
+        <button
+          type="button"
+          className={style(direct)}
+          aria-pressed={direct}
+          disabled={busy}
+          onClick={() => {
+            setNaming(false);
+            if (!direct) void save({ action: "layout", layout: "direct" });
+          }}
+        >
+          <Images size={17} /> Direct photos
+        </button>
+        <button
+          type="button"
+          className={style(!direct)}
+          aria-pressed={!direct}
+          disabled={busy}
+          onClick={() => {
+            if (!direct) return;
+            if (single) {
+              setName(gallery.albums[0]?.name || "");
+              setNaming(true);
+            } else void save({ action: "layout", layout: "albums" });
+          }}
+        >
+          <FolderOpen size={17} /> Albums
+        </button>
+      </div>
+      {naming && direct && single ? (
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (
-              await save({
-                action: "layout",
-                layout: direct ? "albums" : "direct",
-                name: direct && single ? name.trim() || gallery.albums[0]?.name : undefined,
-              })
-            )
-              setName("");
+            if (await save({ action: "layout", layout: "albums", name: name.trim() })) setNaming(false);
           }}
         >
-          {direct && single && (
-            <label className="grid gap-1">
-              Album name
-              <input
-                className={galleryInput}
-                maxLength={90}
-                required={!gallery.albums.length}
-                placeholder={gallery.albums[0]?.name || "Album name"}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-          )}
-          <button disabled={busy} className={galleryControl}>
-            {direct ? (single ? "Show as one album" : "Restore albums") : "Switch to direct photos"}
+          <label className="grid gap-1 min-w-0">
+            Album name
+            <input
+              autoFocus
+              onFocus={(e) => e.target.select()}
+              className={galleryInput + " min-w-0"}
+              required
+              maxLength={90}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <button className={galleryPrimary} disabled={busy || !name.trim()}>
+            Save album
+          </button>
+          <button type="button" className={galleryControl} disabled={busy} onClick={() => setNaming(false)}>
+            Cancel
           </button>
         </form>
-        <p>
+      ) : (
+        <p className="text-xs leading-relaxed" role="status">
           {direct
-            ? "Visitors see one photo grid. Albums and tabs are preserved in the dashboard."
-            : "Direct view combines photos into one grid without deleting albums or tabs."}
+            ? "Clients see one photo grid. Choose Albums to " +
+              (single ? "show a named album." : "restore your album list.")
+            : "Clients see album covers first. Choose Direct photos to show one grid and keep your albums and tabs."}
         </p>
-      </div>
-    </details>
+      )}
+    </div>
   );
 }
 
