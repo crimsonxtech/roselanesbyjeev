@@ -1,5 +1,5 @@
 import { validateWatermark } from "./gallery-watermark-server";
-import {gallerySorts,groups,identity,libraryPhotos} from "./gallery-library";
+import {isPlaceholderTab,gallerySorts,groups,identity,libraryPhotos} from "./gallery-library";
 import { studioPrefix } from "./studio-server";
 import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { PIXORA_CONFIG } from "@/components/pixora/lib/config";
@@ -391,6 +391,7 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
   }
   if (!highlights && (body.action === "add-tab" || body.action === "rename-tab")) {
     const name = validName(body.name);
+    if (isPlaceholderTab(name) || name.toLowerCase() === "all") throw bad("Choose a tab name other than All, Photos or Default.");
     const current = body.action === "rename-tab" ? validIndex(body.section, album.sections.length) : -1;
     if (album.sections.some((tab, i) => i !== current && tab.name?.toLowerCase() === name.toLowerCase()))
       throw bad("Choose a different tab name.");

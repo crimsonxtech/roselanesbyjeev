@@ -1,5 +1,5 @@
 "use client";
-import { imageLabel } from "@/lib/gallery-library";
+import { imageLabel, isPlaceholderTab } from "@/lib/gallery-library";
 import {GalleryPresentation} from "./gallery-sharing";
 import GalleryAccess from "./gallery-access";
 import GalleryWatermark from "./gallery-watermark";
@@ -296,7 +296,7 @@ function AlbumUploader({
         <GalleryFilePicker label="Add photos" disabled={disabled} onChange={addFiles} />
         {queue.length > 0 && (
           <button type="button" disabled={disabled} className={galleryPrimary} onClick={() => upload()}>
-            Upload to {album.sections[section]?.name || "album"}
+            Upload to {isPlaceholderTab(album.sections[section]?.name) ? album.name : album.sections[section].name}
           </button>
         )}
       </div>

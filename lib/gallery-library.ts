@@ -1,9 +1,12 @@
 import type { Album, Photo } from "@/components/pixora/lib/types";
 import { HIGHLIGHTS_COLLECTION } from "./gallery-project";
 
+export function isPlaceholderTab(name?: string) {
+  return /^(photos|default)?$/i.test((name || "").trim());
+}
+
 export function hasGalleryTabs(album: Album) {
-  return album.sections.length > 1 ||
-    (album.sections.length === 1 && !/^(photos|default)?$/i.test((album.sections[0].name || "").trim()));
+  return album.sections.some(section => !isPlaceholderTab(section.name));
 }
 
 export const gallerySorts = ["custom", "date", "oldest", "name", "recent", "size"] as const;

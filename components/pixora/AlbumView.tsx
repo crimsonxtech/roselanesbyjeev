@@ -4,7 +4,7 @@ import { usePixoraUI } from "./PixoraRoot";
 import GalleryCover from "./GalleryCover";
 import { Play } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { hasGalleryTabs, ordered } from "@/lib/gallery-library";
+import { isPlaceholderTab, ordered } from "@/lib/gallery-library";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGallery } from "./GalleryProvider";
@@ -63,7 +63,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                 album.allOrder,
                 photoKey,
             );
-            return [{ name: "All", photos: all }, ...album.sections];
+            return [{ name: "All", photos: all }, ...album.sections.filter(section => !isPlaceholderTab(section.name))];
         }
         const filters = [{ name: "All", photos: favorites }];
         if ((gallery.albums?.length ?? 0) > 1 || params.has("from")) {
@@ -77,7 +77,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
     const source = params.get("from");
     const initial = isFavoritesView && source ? (gallery.albums ?? []).findIndex((a) => a.id === source) + 1 : 0;
     const [sectionIndex, setSectionIndex] = useState(initial);
-    const hideTabs = direct || !album || !hasGalleryTabs(album);
+    const hideTabs = direct || sections.length <= 1;
     const albumName = isFavoritesView
         ? hiddenView
             ? "Hidden from guests"
@@ -257,35 +257,37 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                     </>
                 )}
                 <div className={`gallery-toolbar ${selectionMode ? "selecting" : ""}`}>
-                    {!legacy && currentPhotos.length > 0 && (
-                        <SelectionToolbar
-                            selectionMode={selectionMode}
-                            selectedCount={selected.size}
-                            removing={removing}
-                            isClient={isClient}
-                            show={show}
-                            onVisibility={() => {
-                                update("hidden", selectedPhotos, !show);
-                                exitSelection();
-                            }}
-                            onSave={() => choose(selectedPhotos)}
-                            onRemove={
-                                isFavoritesView && privateAlbum
-                                    ? () => {
-                                          update("album", selectedPhotos, false, privateAlbum.id);
-                                          exitSelection();
-                                      }
-                                    : undefined
-                            }
-                            allFavorited={allFavorited}
-                            downloading={downloading}
-                            onStart={() => setSelectionMode(true)}
-                            onCancel={exitSelection}
-                            onFavorite={favoriteSelection}
-                            onDownload={downloadSelection}
-                        />
-                    )}
-
+                    <div className="gallery-tools-left">
+                        {!legacy && currentPhotos.length > 0 && (
+                            <SelectionToolbar
+                                selectionMode={selectionMode}
+                                selectedCount={selected.size}
+                                removing={removing}
+                                isClient={isClient}
+                                show={show}
+                                onVisibility={() => {
+                                    update("hidden", selectedPhotos, !show);
+                                    exitSelection();
+                                }}
+                                onSave={() => choose(selectedPhotos)}
+                                onRemove={
+                                    isFavoritesView && privateAlbum
+                                        ? () => {
+                                              update("album", selectedPhotos, false, privateAlbum.id);
+                                              exitSelection();
+                                          }
+                                        : undefined
+                                }
+                                allFavorited={allFavorited}
+                                downloading={downloading}
+                                onStart={() => setSelectionMode(true)}
+                                onCancel={exitSelection}
+                                onFavorite={favoriteSelection}
+                                onDownload={downloadSelection}
+                            />
+                        )}
+                        <p id="albumCount">{countLabel}</p>
+                    </div>
                     {!isFavoritesView && !hideTabs && (
                         <div id="sectionTabs" style={{ display: "flex" }}>
                             {sections.map((section, i) => (
@@ -300,7 +302,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                         </div>
                     )}
 
-                    <p id="albumCount">{countLabel}</p>
+
                 </div>
 
                 <div className="section-header photos-heading" />

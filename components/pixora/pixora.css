@@ -339,7 +339,24 @@ html[data-studio="petalstories"] .pixora-root {
     gap: 12px;
     padding: 16px 0;
   }
-  & #sectionTabs,
+  & .gallery-tools-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+  }
+  & #sectionTabs {
+    justify-content: safe center;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    width: 100%;
+  }
+  @media (min-width: 1000px) {
+    & .gallery-toolbar:not(.selecting) {
+      display: grid;
+      grid-template-columns: 1fr minmax(0, 48%) 1fr;
+    }
+  }
   & .favorites-filters {
     overflow: auto;
     scrollbar-width: thin;
@@ -955,6 +972,7 @@ html[data-studio="petalstories"] .pixora-root {
       gap: 6px;
       padding: 9px 0;
     }
+    & .gallery-toolbar.selecting .gallery-tools-left { width: 100%; }
     & .gallery-toolbar.selecting .selection-toolbar {
       order: -2;
       width: 100%;

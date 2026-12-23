@@ -24,7 +24,7 @@ import {
   type GalleryEdit,
   type GalleryOperation,
 } from "@/lib/gallery-project";
-import { hasGalleryTabs, type GallerySort, libraryPhotos, identity, groups, type Location } from "@/lib/gallery-library";
+import { isPlaceholderTab, hasGalleryTabs, type GallerySort, libraryPhotos, identity, groups, type Location } from "@/lib/gallery-library";
 import { imageLabel } from "@/lib/gallery-library";
 import { PhotoPreview } from "./photo-preview";
 import { DownloadPhotos } from "./gallery-download";
@@ -588,7 +588,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         {dragging?.kind === "photo" && hovered && hovered !== album && hasGalleryTabs(hovered) ? (
           <div className="organizer-row">
             <strong>{hovered.name} →</strong>
-            {hovered.sections.map((_, i) => (
+            {hovered.sections.map((s, i) => !isPlaceholderTab(s.name) && (
               <Destination album={hovered} i={i} key={hovered.id + i} />
             ))}
           </div>
@@ -598,7 +598,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
               <button className={galleryControl} aria-pressed={tab === undefined} onClick={() => switchTo(album.id)}>
                 All
               </button>
-              {album.sections.map((s, i) => (
+              {album.sections.map((s, i) => !isPlaceholderTab(s.name) && (
                 <Chip
                   key={album.id + ":" + i + ":" + s.name}
                   active={tab === i}
@@ -611,9 +611,10 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
                       alert("Keep at least one tab. You can rename this one.");
                       return;
                     }
-                    const target = i === 0 ? 1 : 0;
+                    const base = album.sections.findIndex(section => isPlaceholderTab(section.name));
+                    const target = base >= 0 ? base : i === 0 ? 1 : 0;
                     const msg = s.photos.length
-                      ? "Delete " + s.name + " and keep its photos in " + album.sections[target].name + "?"
+                      ? "Delete " + s.name + " and keep its photos in " + (base >= 0 ? "All" : album.sections[target].name) + "?"
                       : "Delete empty tab " + s.name + "?";
                     if (confirm(msg) && (await save({ action: "delete-tab", album: album.id, section: i, target })))
                       switchTo(album.id);
@@ -739,7 +740,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
                     disabled={busy}
                     onClick={() => organize("copy", folder, a.id, i)}
                   >
-                    {s.name}
+                    {isPlaceholderTab(s.name) ? "All" : s.name}
                   </button>
                 ))}
               </div>

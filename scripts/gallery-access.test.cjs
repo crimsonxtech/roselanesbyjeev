@@ -477,4 +477,5 @@ test("only implicit album filters are hidden", () => {
   for (const name of ["Photos", "default", " DEFAULT ", ""]) assert.equal(tabs(name), false);
   assert.equal(tabs("Ceremony"), true);
   assert.equal(tabs("Photos", "Reception"), true);
+  assert.equal(tabs("default", "Photos"), false);
 });
