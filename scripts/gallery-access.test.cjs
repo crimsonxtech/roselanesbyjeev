@@ -50,13 +50,14 @@ test(
     process.env.DATABASE_URL = process.env.PIXORA_TEST_DATABASE_URL;
     process.env.BETTER_AUTH_SECRET = require("crypto").randomUUID();
     process.env.RESEND_API_KEY = "offline";
-    const { accessRequest } = load("@/lib/gallery-access.ts");
+    const { accessRequest, initializeGalleryPins } = load("@/lib/gallery-access.ts");
     const { prisma } = load("@/lib/prisma.ts");
     const slug = "test-" + require("crypto").randomUUID();
     let code;
     let watermark;
     const sharp = require("sharp");
     const originalBytes = await sharp({ create: { width: 300, height: 200, channels: 3, background: "black" } })
+      .withExif({ IFD2: { DateTimeOriginal: "2022:06:21 13:15:59", OffsetTimeOriginal: "+05:30" } })
       .jpeg()
       .toBuffer();
     const logo = await sharp({ create: { width: 80, height: 40, channels: 4, background: "red" } })
@@ -113,7 +114,7 @@ test(
       await withStudio(petal, async () => {
         const key = storagePrefix(slug) + "legacy";
         t.after(async () => {
-          await prisma.$executeRaw`DELETE FROM public."GalleryAccess" WHERE project=${key}`;
+          await prisma.$executeRaw`DELETE FROM public."GalleryAccess" WHERE project=${key} OR project=${"capture:" + key}`;
         });
         const call = (cookie = "", body, query = "", admin = false) =>
           accessRequest(
@@ -249,6 +250,31 @@ test(
         await call("", { action: "pins", guest: "5555" }, "", true);
         assert.equal((await call(guest)).status, 401);
         assert.equal((await call(client)).status, 200);
+        const readPins = () =>
+          Promise.all(
+            ["client", "guest", "download"].map(
+              async (role) => (await (await admin({ action: "reveal", role })).json()).pin,
+            ),
+          );
+        await initializeGalleryPins(slug, "legacy");
+        assert.deepEqual(await readPins(), ["2222", "5555", "4444"]);
+        assert.equal((await admin({ action: "regenerate-pins" })).status, 200);
+        const updated = await readPins();
+        assert.equal(new Set(updated).size, 3);
+        assert.ok(updated.every((pin) => /^\d{6}$/.test(pin)));
+        assert.equal((await call(client)).status, 401);
+        const logged = await grant("", { action: "login", pin: updated[0] });
+        assert.deepEqual((await (await call(logged)).json()).favorites, ids);
+        const scan = { action: "capture-dates", indices: [0, 1], revision: "1" };
+        for (let i = 0; i < 2; i++)
+          assert.deepEqual((await (await admin(scan)).json()).dates, Array(2).fill("2022-06-21T07:45:59.000Z"));
+        await prisma.$executeRaw`DELETE FROM public."GalleryAccess" WHERE project=${key}`;
+        await initializeGalleryPins(slug, "legacy");
+        const generated = await readPins();
+        assert.equal(new Set(generated).size, 3);
+        assert.ok(generated.every((pin) => /^\d{6}$/.test(pin)));
+        await initializeGalleryPins(slug, "legacy");
+        assert.deepEqual(await readPins(), generated);
       });
   },
 );

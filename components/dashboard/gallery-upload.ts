@@ -115,7 +115,7 @@ export async function uploadGalleryPhotos(
             });
           }
           photo.state = "optimizing";
-          const dimensions = await preview(() => request<Pick<UploadedPhoto, "width" | "height">>(url, "PUT", { ...source, fresh }, petal));
+          const dimensions = await preview(() => request<Pick<UploadedPhoto, "width" | "height" | "capturedAt">>(url, "PUT", { ...source, fresh }, petal));
           photo.result = { id: photo.id, type: photo.type, name: photo.file.name, modified:photo.file.size?photo.file.lastModified:undefined, ...dimensions };
           delete photo.error;
           photo.state = "ready";

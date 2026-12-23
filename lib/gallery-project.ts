@@ -14,7 +14,7 @@ export const PHOTO_FORMATS = {
 
 export type PhotoMime = keyof typeof PHOTO_FORMATS;
 export type PhotoSource = { id: string; type: PhotoMime };
-export type UploadedPhoto = PhotoSource & {modified?:number; name: string; width: number; height: number };
+export type UploadedPhoto = PhotoSource & {capturedAt?:string|null; modified?:number; name: string; width: number; height: number };
 export type AlbumDraft = { name: string; photos: UploadedPhoto[] };
 
 const reserved = new Set(["api", "admin", "dashboard", "login", "brand", "fonts", "pixora", "petalstories"]);

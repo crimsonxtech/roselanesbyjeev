@@ -1,3 +1,4 @@
+import { captureDate } from "./gallery-capture";
 import { markedDownload } from "./gallery-watermark-server";
 import {
   createCipheriv,
@@ -48,6 +49,8 @@ type Access = {
 };
 type Session = { id: string; role: Role; version: string; download?: string; email?: string; expires: number };
 type Input = {
+  indices?: number[];
+  revision?: string;
   visibility?: "private" | "public";
   role?: Pin;
   projectId?: string;
@@ -180,7 +183,8 @@ function indexGallery(slug: string, item: Awaited<ReturnType<typeof requireGalle
     }
   }
   return {
-    project, slug,
+    project,
+    slug,
     photos,
     urls,
     manifest: item.key,
@@ -203,7 +207,7 @@ async function indexFor(slug: string, media: boolean, original: boolean) {
     );
     if (current.ETag === hit.index.revision) return hit.index;
   }
-  const item = await requireGallery(slug,true);
+  const item = await requireGallery(slug, true);
   const index = indexGallery(item.slug, item);
   if (cache.size >= 8) cache.delete(cache.keys().next().value!);
   cache.set(key, { index, until: Date.now() + 15000 });
@@ -334,8 +338,11 @@ export function visibleGallery(
   const highlights = convert(gallery.highlights ?? []);
   return {
     watermark: gallery.watermark?.enabled ? gallery.watermark : undefined,
-    layout:gallery.layout,
-    allOrder:gallery.allOrder?.flatMap(url=>{const id=urls.get(url);return id && !hidden.has(id)?[id]:[]}),
+    layout: gallery.layout,
+    allOrder: gallery.allOrder?.flatMap((url) => {
+      const id = urls.get(url);
+      return id && !hidden.has(id) ? [id] : [];
+    }),
     projectName: gallery.projectName,
     coupleNames: gallery.coupleNames,
     albums,
@@ -367,7 +374,7 @@ function selections(state: Access, index: Index, session?: Session) {
       .map((a) => ({ ...a, photos: valid(a.photos) })),
   };
 }
-function setPins(state: Access, project: string, b: Input) {
+function setPins(state: Access, project: string, b: Partial<Record<Pin, string>>) {
   const pins = { ...state.pins };
   const encrypted = { ...state.encrypted };
   for (const role of ["guest", "client", "download"] as const) {
@@ -385,6 +392,28 @@ function setPins(state: Access, project: string, b: Input) {
   state.limits = {};
   return reply({ ok: true });
 }
+function generatePins(state: Access, project: string) {
+  const used = new Set(Object.values(state.pins));
+  const values: Partial<Record<Pin, string>> = {};
+  for (const role of ["client", "guest", "download"] as const) {
+    let pin: string;
+    do {
+      pin = String(randomInt(100000, 1000000));
+    } while (used.has(sign("pin", project, pin)));
+    used.add(sign("pin", project, pin));
+    values[role] = pin;
+  }
+  return setPins(state, project, values);
+}
+
+export async function initializeGalleryPins(slug: string, projectId: string) {
+  const project = storagePrefix(slug) + projectId;
+  // Publication may be retried after a lost response. Never rotate on retry.
+  return change(project, (state) =>
+    Object.keys(state.pins).length ? reply({ ok: true }) : generatePins(state, project),
+  );
+}
+
 function expired(state: Access) {
   return !!state.expiresAt && Date.parse(state.expiresAt) <= Date.now();
 }
@@ -397,6 +426,7 @@ function adminChange(state: Access, project: string, b: Input) {
     state.publicVersion = b.visibility === "public" ? randomUUID() : undefined;
     return reply({ ok: true });
   }
+  if (b.action === "regenerate-pins") return generatePins(state, project);
   if (b.action === "pins") return setPins(state, project, b);
   if (b.action === "delete-selection") {
     const idx = state.albums.findIndex((a) => a.id === b.album);
@@ -413,6 +443,47 @@ function adminChange(state: Access, project: string, b: Input) {
   state.expiresAt = next ? new Date(next).toISOString() : undefined;
   return reply({ ok: true });
 }
+// Cache legacy EXIF independently so media authorization never loads the date index.
+async function readCaptureDates(slug: string, index: Index, indices: number[]) {
+  const photos = getAllPhotos(index.gallery);
+  if (indices.some((i) => !Number.isInteger(i) || !photos[i])) return fail("Invalid photo.");
+  const key = "capture:" + index.project;
+  const [row] = await prisma.$queryRaw<
+    { state: Record<string, string | null> }[]
+  >`SELECT state FROM public."GalleryAccess" WHERE project=${key}`;
+  const known = row?.state ?? {};
+  const found: Record<string, string | null> = {};
+  for (let start = 0; start < indices.length; start += 8) {
+    await Promise.all(
+      indices.slice(start, start + 8).map(async (i) => {
+        const photo = photos[i],
+          id = photoId(photo);
+        if (id in known || id in found) return;
+        const Key = localKey(slug, photo.original || photo.display);
+        if (!Key) {
+          found[id] = null;
+          return;
+        }
+        try {
+          const res = await galleryStorage().send(
+            new GetObjectCommand({ Bucket: galleryBucket, Key, Range: "bytes=0-131071" }),
+          );
+          if (res.Body) found[id] = await captureDate(await res.Body.transformToByteArray());
+        } catch {
+          // A transient read failure must not become a permanent missing date.
+        }
+      }),
+    );
+  }
+  if (Object.keys(found).length)
+    await prisma.$executeRaw`INSERT INTO public."GalleryAccess" AS g (project,state) VALUES (${key},${JSON.stringify(found)}::jsonb) ON CONFLICT (project) DO UPDATE SET state=g.state || EXCLUDED.state`;
+  const dates = { ...known, ...found };
+  const result = indices.map((i) => dates[photoId(photos[i])]);
+  if (result.some((date) => date === undefined))
+    return fail("Could not read some originals. Try sorting again.", 503);
+  return reply({ dates: result });
+}
+
 export async function accessRequest(req: Request, raw: string, admin = false) {
   try {
     const requested = requireGalleryFolder(raw);
@@ -428,8 +499,8 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
     // Downloads must see a newly enabled watermark even during the media cache window.
     const original = media && query.get("kind") === "original";
     const index = await indexFor(requested, media || query.has("since"), original);
-    const slug=index.slug;
-    if(admin && slug!==requested)return fail("Use the original project in the dashboard.",404);
+    const slug = index.slug;
+    if (admin && slug !== requested) return fail("Use the original project in the dashboard.", 404);
     const { project, photos } = index;
     const key = "pixora-" + digest(project).slice(0, 24);
     const token = new NextRequest(req.url, { headers: req.headers }).cookies.get(key)?.value;
@@ -535,6 +606,11 @@ export async function accessRequest(req: Request, raw: string, admin = false) {
       return fail("Invalid request.", 403);
     const b = (await req.json()) as Input;
     if (!b || typeof b.action !== "string") return fail("Invalid request.");
+    if (admin && b.action === "capture-dates") {
+      if (!Array.isArray(b.indices) || b.indices.length > 60) return fail("Invalid photo list.");
+      if (b.revision !== index.revision) return fail("Gallery changed. Reload before sorting.", 409);
+      return await readCaptureDates(slug, index, b.indices);
+    }
     if (admin && b.action === "reveal") return reveal(await read(project), project, b.role);
     if (admin) return change(project, (state) => adminChange(state, project, b));
     if (b.action === "logout") {

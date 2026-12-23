@@ -130,7 +130,7 @@ export function GalleryProjectCreator({ store, job, onPublished }: {
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" role="switch" disabled={running} checked={!!job.publicAccess}
             onChange={e=>{job.publicAccess=e.target.checked;store.update(job)}}/>
-          {job.publicAccess?"Public · Anyone with the link can view and download":"Private · Set PINs after publishing"}
+          {job.publicAccess?"Public · Anyone with the link can view and download":"Private · Three PINs generated on publish"}
         </label>
       </>}
       <div className="grid gap-4 xl:grid-cols-2">

@@ -1,6 +1,6 @@
 "use client";
 import { Eye, EyeOff } from "lucide-react";
-import {GalleryShare} from "./gallery-sharing";
+import { GalleryShare } from "./gallery-sharing";
 import { imageLabel } from "@/lib/gallery-library";
 import { useState, useEffect } from "react";
 import { getAllPhotos } from "@/components/pixora/lib/gallery";
@@ -108,7 +108,17 @@ function PinField({
     </div>
   );
 }
-export default function GalleryAccess({ url,studio,slug, gallery }: { url:string;studio:string;slug: string; gallery: GalleryEdit }) {
+export default function GalleryAccess({
+  url,
+  studio,
+  slug,
+  gallery,
+}: {
+  url: string;
+  studio: string;
+  slug: string;
+  gallery: GalleryEdit;
+}) {
   const path = galleryEndpoint + "/" + encodeURIComponent(slug) + "/access";
   const [data, set] = useState<Info>();
   const [message, notify] = useState("");
@@ -149,7 +159,15 @@ export default function GalleryAccess({ url,studio,slug, gallery }: { url:string
     <div className="space-y-3 text-sm">
       {data && (
         <>
-          <GalleryShare key={url+generation+data.publicAccess+gallery.revision} path={path} url={url} studio={studio} title={gallery.name} open={!!data.publicAccess} configured={data.configured}/>
+          <GalleryShare
+            key={url + generation + data.publicAccess + gallery.revision}
+            path={path}
+            url={url}
+            studio={studio}
+            title={gallery.name}
+            open={!!data.publicAccess}
+            configured={data.configured}
+          />
           <div className="gallery-panel flex flex-wrap gap-3 items-center">
             <button
               role="switch"
@@ -224,6 +242,33 @@ export default function GalleryAccess({ url,studio,slug, gallery }: { url:string
                 ))}
                 <button className={galleryPrimary} disabled={busy}>
                   Save PINs
+                </button>
+                <button
+                  type="button"
+                  className={galleryControl}
+                  disabled={busy}
+                  onClick={async () => {
+                    if (
+                      data.configured &&
+                      !confirm(
+                        "Replace all three PINs? The old PINs will stop working and viewers will need to sign in again.",
+                      )
+                    )
+                      return;
+                    wait(true);
+                    try {
+                      await request(path, "POST", { action: "regenerate-pins" });
+                      reset((n) => n + 1);
+                      set({ ...data, configured: true, legacy: false });
+                      notify("Three new PINs saved. Use the eye buttons to view them.");
+                    } catch (e) {
+                      notify(errorText(e));
+                    } finally {
+                      wait(false);
+                    }
+                  }}
+                >
+                  {data.configured ? "Regenerate all three PINs" : "Generate all three PINs"}
                 </button>
               </form>
             </details>

@@ -1,3 +1,4 @@
+import { initializeGalleryPins } from "@/lib/gallery-access";
 import { studioRoute } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { listGalleries } from "@/lib/gallery-admin-r2";
@@ -29,7 +30,9 @@ async function handlePOST(req: Request) {
   try {
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") throw new GalleryProjectError("Invalid project.");
-    return NextResponse.json(await publishGallery(body));
+    const published = await publishGallery(body);
+    await initializeGalleryPins(decodeURIComponent(published.path.slice(1)),body.projectId);
+    return NextResponse.json(published);
   } catch (error) {
     const storageError = galleryStorageError(error);
     if (storageError) return NextResponse.json({ error: storageError.message }, { status: storageError.status });

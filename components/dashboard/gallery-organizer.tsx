@@ -38,7 +38,7 @@ type Props = {
   cover: (a: Album) => ReactNode;
   upload: (a: Album, i: number) => ReactNode;
 };
-type Meta = { bytes: number; date?: string };
+type Meta = { bytes: number; date?: string; capture?:string|null };
 type Drag = { kind: "photo" | "album" | "tab"; i: number; name: string; photo?: Photo };
 type Item = Location & { position: number };
 const collision: CollisionDetection = (args) => {
@@ -321,6 +321,7 @@ function Tile({
         </span>
         <DownloadPhotos icon label="Download original" photos={[p]} name={name} />
       </div>
+      {meta && "capture" in meta && <small>{meta.capture ? new Date(meta.capture).toLocaleString() : "No capture date"}</small>}
       {meta && meta.bytes > 0 && (
         <small>
           {(meta.bytes / 1048576).toFixed(1)} MB {meta.date && " · " + new Date(meta.date).toLocaleDateString()}
@@ -353,6 +354,32 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     () => libraryPhotos(gallery, source, tab).map((l, position) => ({ ...l, position })),
     [gallery, source, tab],
   );
+  const byCapture = sort==="date" || sort==="oldest";
+  const [dates,setDates]=useState<Map<string,string|null>>(new Map());
+  const [checked,setChecked]=useState(0);
+  const pendingDates = useMemo(()=>byCapture ? list.filter(({photo})=>photo.capturedAt===undefined && !dates.has(identity(photo))) : [], [list,dates,byCapture]);
+  useEffect(()=>{
+    if(!pendingDates.length)return;
+    let active=true;
+    setChecked(0);
+    const all = [...gallery.highlights, ...gallery.albums.flatMap(a=>a.sections.flatMap(s=>s.photos))];
+    const positions=new Map(all.map((photo,i)=>[identity(photo),i]));
+    async function scan(){
+      const collected=new Map<string,string|null>();
+      for(let start=0;start<pendingDates.length;start+=60){
+        const batch=pendingDates.slice(start,start+60).map(({photo})=>identity(photo));
+        const result=await request<{dates:(string|null)[]}>(galleryEndpoint+"/"+encodeURIComponent(slug)+"/access","POST",{
+          action:"capture-dates",revision:gallery.revision,indices:batch.map(key=>positions.get(key))
+        });
+        if(!active)return;
+        result.dates.forEach((date,i)=>collected.set(batch[i],date));
+        setChecked(start+batch.length);
+      }
+      setDates(prev=>new Map([...prev,...collected]));
+    }
+    scan().catch(e=>{if(active){setSort("custom");notify(errorText(e))}});
+    return ()=>{active=false};
+  },[pendingDates,gallery,slug]);
   const total = useMemo(() => libraryPhotos(gallery).length, [gallery]);
   useEffect(() => {
     select([]);
@@ -360,7 +387,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     notify("");
   }, [gallery]);
   useEffect(() => {
-    if (sort === "custom" || sort === "name") return;
+    if (sort !== "recent" && sort !== "size") return;
     let active = true;
     const all = [...gallery.highlights, ...gallery.albums.flatMap((a) => a.sections.flatMap((s) => s.photos))];
     if (metadata && all.every((p) => metadata.has(identity(p)))) return;
@@ -392,10 +419,13 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
     const value = (p: Photo) => {
       const meta = metadata?.get(identity(p));
       if (sort === "size") return meta?.bytes ?? 0;
-      if (sort === "date" && p.modified) return p.modified;
-      return Date.parse((sort === "recent" ? p.addedAt : p.date) || meta?.date || "") || 0;
+      if (byCapture) {
+        const time=Date.parse(p.capturedAt ?? dates.get(identity(p)) ?? "");
+        return Number.isFinite(time) ? (sort==="oldest"?-time:time) : -Infinity;
+      }
+      return Date.parse(p.addedAt || meta?.date || "") || 0;
     };
-    if (sort === "custom") return list;
+    if (sort === "custom" || pendingDates.length) return list;
     return [...list].sort(({ photo: a }, { photo: b }) =>
       sort === "name"
         ? (a.name || a.originalFilename || "").localeCompare(b.name || b.originalFilename || "", undefined, {
@@ -403,7 +433,7 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
           })
         : value(b) - value(a),
     );
-  }, [list, metadata, sort]);
+  }, [list, metadata, sort, byCapture, dates, pendingDates]);
   const picks = shown.filter((p) => selected.includes(p.position));
   const batch = (entry: Item) => (selected.includes(entry.position) ? picks : [entry]);
   async function organize(
@@ -606,16 +636,17 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
           className={galleryInput}
           aria-label="Sort photos"
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
+          onChange={(e) => {notify(""); setSort(e.target.value)}}
         >
           <option value="custom">Custom order</option>
-          <option value="date">Date · newest first</option>
+          <option value="date">Date taken · newest first</option>
+          <option value="oldest">Date taken · oldest first</option>
           <option value="name">Name · A–Z</option>
           <option value="recent">Recently added</option>
           <option value="size">Size · largest first</option>
         </select>
         {sort !== "custom" && shown.length > 0 && (
-          <button disabled={busy} className={galleryControl} onClick={() => organize("order", shown)}>
+          <button disabled={busy || !!pendingDates.length} className={galleryControl} onClick={() => organize("order", shown)}>
             Save order
           </button>
         )}
@@ -640,14 +671,15 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
           </button>
         )}
       </div>
+      {byCapture && <p className="text-sm" role="status">{pendingDates.length ? "Reading camera dates · "+checked+" of "+pendingDates.length : "Photos without a capture date appear last. Save order to apply this to the gallery."}</p>}
       {message && <p>{message}</p>}
-      <PhotoGrid items={shown} active={dragging?.kind === "photo" ? dragging.i : undefined} details={!!metadata}>
+      <PhotoGrid items={shown} active={dragging?.kind === "photo" ? dragging.i : undefined} details={byCapture||!!metadata}>
         {(e) => (
           <Tile key={e.position}
             entry={e}
             busy={busy}
             checked={selected.includes(e.position)}
-            meta={metadata?.get(identity(e.photo))}
+            meta={byCapture ? {bytes:0,capture:e.photo.capturedAt ?? dates.get(identity(e.photo))} : metadata?.get(identity(e.photo))}
             toggle={() =>
               select((prev) =>
                 prev.includes(e.position) ? prev.filter((n) => n !== e.position) : [...prev, e.position],

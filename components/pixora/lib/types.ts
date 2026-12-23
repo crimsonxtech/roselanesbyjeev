@@ -8,6 +8,7 @@ export interface Photo {
     originalFilename?: string;
     width?: number;
     height?: number;
+    capturedAt?: string | null;
     date?: string;
     modified?:number;
     addedAt?:string;

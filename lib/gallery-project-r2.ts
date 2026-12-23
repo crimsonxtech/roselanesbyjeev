@@ -1,3 +1,4 @@
+import { captureDate } from "./gallery-capture";
 import { studioPrefix } from "./studio-server";
 import sharp from "sharp";
 import { Readable } from "node:stream";
@@ -264,21 +265,22 @@ export async function optimizePhoto(keys: ReturnType<typeof photoKeys>, type: Ph
   if (hasThumb && size) return size;
 
   const bytes = await readSource(keys, type);
+  const capturedAt = await captureDate(bytes);
   const put = (Key: string, Body: Buffer) => galleryStorage().send(new PutObjectCommand({
     Bucket: galleryBucket, Key, Body, ContentType: "image/webp", CacheControl: IMMUTABLE_CACHE,
   }));
   if (size || hasThumb) {
     if (size) {
       await put(keys.thumb, await convertGalleryPhoto(bytes, encodeThumbnail));
-      return size;
+      return {...size,capturedAt};
     }
     const display = await convertGalleryPhoto(bytes, encodeDisplay);
     await put(keys.display, display.data);
-    return { width: display.info.width, height: display.info.height };
+    return { capturedAt, width: display.info.width, height: display.info.height };
   }
   const { thumb, display, width, height } = await prepareGalleryVariants(bytes);
   await Promise.all([put(keys.thumb, thumb), put(keys.display, display)]);
-  return { width, height };
+  return { width, height, capturedAt };
 }
 
 export function validateAlbums(input: unknown): AlbumDraft[] {
@@ -305,7 +307,9 @@ export function validateAlbums(input: unknown): AlbumDraft[] {
         throw new GalleryProjectError("The project contains an invalid photo.");
       }
       ids.add(photo.id);
-      return { id: photo.id, type: photo.type, name: photo.name, modified:photo.modified && Number.isSafeInteger(photo.modified)&&photo.modified>0&&photo.modified<=Date.now()?photo.modified:undefined,width: photo.width, height: photo.height };
+      return { id: photo.id, type: photo.type, name: photo.name,
+        capturedAt: photo.capturedAt===null ? null : typeof photo.capturedAt==="string" && Number.isFinite(Date.parse(photo.capturedAt)) ? new Date(photo.capturedAt).toISOString() : undefined,
+        modified:photo.modified && Number.isSafeInteger(photo.modified)&&photo.modified>0&&photo.modified<=Date.now()?photo.modified:undefined,width: photo.width, height: photo.height };
     });
     return { name: album.name.trim(), photos };
   });
@@ -338,7 +342,7 @@ export function galleryPhoto(slug: string, album: string, photo: UploadedPhoto, 
     throw new GalleryProjectError("Some photos are missing from storage. Retry their uploads.");
   }
   return {
-    id: photo.id, modified:photo.modified, name: photo.name.replace(/\.[^.]+$/, ""), originalFilename: photo.name,
+    id: photo.id, capturedAt:photo.capturedAt, modified:photo.modified, name: photo.name.replace(/\.[^.]+$/, ""), originalFilename: photo.name,
     original: cdnUrl(keys.original), thumb: cdnUrl(keys.thumb), display: cdnUrl(keys.display),
     width: photo.width, height: photo.height,
   };
