@@ -2614,3 +2614,23 @@ background-position:200px;
  .pixora-root .selection-count{font-size:11px;}
  .pixora-root #backBtn{padding:10px 14px;left:6px;}
 }
+
+/* Native modal dialogs sit above the gallery cursor, including its dot. */
+@media (hover: hover) and (pointer: fine) {
+    .pixora-root:has(dialog.personal[open]) > :is(.cursor, .cursor-dot) {
+        display: none;
+    }
+
+    .pixora-root dialog.personal,
+    .pixora-root dialog.personal::backdrop {
+        cursor: default !important;
+    }
+
+    .pixora-root dialog.personal :is(button, a) {
+        cursor: pointer !important;
+    }
+
+    .pixora-root dialog.personal input {
+        cursor: text !important;
+    }
+}
