@@ -1,5 +1,5 @@
 "use client";
-import GalleryCover from "./GalleryCover";
+import GalleryCover, { coverPosition } from "./GalleryCover";
 import { ArrowUpRight } from "lucide-react";
 
 /* eslint-disable @next/next/no-img-element */
@@ -28,6 +28,7 @@ function AlbumList() {
             <FavoritesLink home />
             <GalleryCover
                 title={gallery.coupleNames || gallery.projectName}
+                focus={gallery.coverFocus}
                 image={gallery.coverImage || albums[0]?.coverImage}
                 count={legacy ? "Photo collection" : "Private collection"}
                 onView={() => document.getElementById("albumsSection")?.scrollIntoView()}
@@ -44,7 +45,14 @@ function AlbumList() {
                         return (
                             <Link key={album.id} href={path(album.id)} className="album-card" prefetch={false}>
                                 <div className="card-frame">
-                                    {image && <img loading="lazy" src={image} alt="" />}
+                                    {image && (
+                                        <img
+                                            style={{ objectPosition: coverPosition(album.coverFocus) }}
+                                            loading="lazy"
+                                            src={image}
+                                            alt=""
+                                        />
+                                    )}
                                     <span>{String(i + 1).padStart(2, "0")}</span>
                                 </div>
                                 <div className="card-details">

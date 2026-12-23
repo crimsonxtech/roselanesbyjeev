@@ -189,7 +189,21 @@ test("gallery and album covers stay independent across reordering and deletion",
     const edit = operation => withStudio(petal, () => editGallery("project",{
       revision:String(revision),album:"one",section:0,...operation,
     }));
-    await edit({action:"set-cover",scope:"gallery",index:1});
+    const focus = {x:20,y:70};
+    const albumFocus = {x:80,y:15};
+    const before = structuredClone(gallery);
+    assert.deepEqual((await edit({action:"set-cover-focus",scope:"gallery",focus})).coverFocus,focus);
+    await edit({action:"set-cover-focus",scope:"album",focus:albumFocus});
+    before.coverFocus = focus;
+    before.albums[0].coverFocus = albumFocus;
+    assert.deepEqual(gallery, before);
+    await assert.rejects(edit({action:"set-cover-focus",scope:"gallery",focus:{x:101,y:50}}));
+    assert.deepEqual(gallery,before);
+    await edit({action:"set-cover-focus",scope:"album"});
+    assert.equal(gallery.albums[0].coverFocus,undefined);
+    assert.deepEqual(gallery.coverFocus,focus);
+    await edit({action:"set-cover",scope:"gallery",index:1,focus:albumFocus});
+    assert.deepEqual(gallery.coverFocus,albumFocus);
     await edit({action:"set-cover",scope:"album",index:2});
     await edit({action:"order-photos",order:[0,2,1]});
     assert.equal(gallery.coverImage,"second");
@@ -197,6 +211,7 @@ test("gallery and album covers stay independent across reordering and deletion",
     assert.equal(gallery.albums[0].thumbnail,"third-thumb");
     await edit({action:"delete-photo",index:2});
     assert.equal(gallery.coverImage,"third");
+    assert.equal(gallery.coverFocus,undefined);
     await edit({action:"delete-photo",index:1});
     assert.equal(gallery.coverImage,"first");
     assert.equal(gallery.albums[0].thumbnail,"first-thumb");

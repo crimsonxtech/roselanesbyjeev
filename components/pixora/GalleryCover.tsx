@@ -1,10 +1,12 @@
 "use client";
 
+import type { CoverFocus } from "./lib/types";
 import { ArrowDown, Play } from "lucide-react";
 
 export default function GalleryCover({
     title,
     image,
+    focus,
     count,
     album,
     onView,
@@ -12,6 +14,7 @@ export default function GalleryCover({
 }: {
     title: string;
     image?: string;
+    focus?: CoverFocus;
     count: string;
     album?: boolean;
     onView: () => void;
@@ -21,7 +24,7 @@ export default function GalleryCover({
         <header id="hero" className={album ? "album-hero" : undefined}>
             {image && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img id="heroBg" src={image} fetchPriority="high" alt="" />
+                <img style={{ objectPosition: coverPosition(focus) }} id="heroBg" src={image} fetchPriority="high" alt="" />
             )}
             <div className="cover-type">
                 <p className="folio-label">{count}</p>
@@ -39,4 +42,8 @@ export default function GalleryCover({
             </div>
         </header>
     );
+}
+
+export function coverPosition(focus?: CoverFocus) {
+    return focus ? `${focus.x}% ${focus.y}%` : undefined;
 }

@@ -198,6 +198,7 @@ export default function AlbumView({ albumId, projectHome = false }: { albumId: s
                 <GalleryCover
                     title={projectHome ? gallery.coupleNames || gallery.projectName : albumName}
                     count={projectHome ? countLabel : gallery.coupleNames || gallery.projectName}
+                    focus={projectHome ? gallery.coverFocus : album?.coverFocus}
                     image={coverImage || album?.thumbnail || allAlbumPhotos[0]?.display}
                     album={!projectHome}
                     onPlay={() => allAlbumPhotos.length && viewer.openSlideshow(allAlbumPhotos)}

@@ -256,6 +256,7 @@ export function visibleGallery(slug: string, index: Index, state: Access, couple
       }),
       photoCount: new Set(photos.map((p) => p.id)).size,
       thumbnail: cover(a.thumbnail, "thumb") || photos[0]?.thumb,
+      coverFocus: cover(a.coverImage) ? a.coverFocus : undefined,
       coverImage: cover(a.coverImage) || photos[0]?.display,
     };
   });
@@ -265,6 +266,7 @@ export function visibleGallery(slug: string, index: Index, state: Access, couple
     coupleNames: gallery.coupleNames,
     albums,
     highlights,
+    coverFocus: cover(gallery.coverImage) ? gallery.coverFocus : undefined,
     coverImage:
       cover(gallery.coverImage) || albums.find((a) => a.coverImage)?.coverImage || highlights[0]?.display || "",
   };

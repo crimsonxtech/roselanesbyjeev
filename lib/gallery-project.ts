@@ -1,3 +1,4 @@
+import type { CoverFocus } from "@/components/pixora/lib/types";
 export const MAX_PHOTO_BYTES = 60 * 1024 * 1024;
 export const MAX_PROJECT_PHOTOS = 5000;
 export const MAX_ALBUMS = 50;
@@ -61,6 +62,7 @@ export type GalleryEdit = {
   revision: string;
   name: string;
   cover: string;
+  coverFocus?: CoverFocus;
   albums: import("@/components/pixora/lib/types").Album[];
   highlights: import("@/components/pixora/lib/types").Photo[];
   cleanupPending?: boolean;
@@ -71,7 +73,8 @@ export type GalleryOperation =
   | { action: "add-tab" | "rename-tab"; album: string; section: number; name: string }
   | { action: "delete-tab"; target?:number; album: string; section: number }
   | { action: "move-tab" | "move-photo"; album: string; section: number; target: number; index?: number }
-  | { action: "set-cover"; scope: "gallery" | "album"; album: string; section: number; index: number }
+  | { action: "set-cover-focus"; scope: "gallery" | "album"; album?: string; focus?: CoverFocus }
+  | { action: "set-cover"; focus?: CoverFocus; scope: "gallery" | "album"; album: string; section: number; index: number }
   | { action: "rename"; name: string }
   | { action: "add-album"; name: string }
   | { action: "rename-album"; album: string; name: string }

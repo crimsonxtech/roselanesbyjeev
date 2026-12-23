@@ -8,7 +8,8 @@ import { PhotoPreview } from "./photo-preview";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { X } from "lucide-react";
 import Organizer from "./gallery-organizer";
-import type { Album } from "@/components/pixora/lib/types";
+import CoverFraming from "./cover-framing";
+import type { Album, CoverFocus } from "@/components/pixora/lib/types";
 import { HIGHLIGHTS_COLLECTION, type GalleryEdit, type GalleryOperation } from "@/lib/gallery-project";
 import { GalleryFilePicker } from "./gallery-file-picker";
 import { LocalGalleryPreview } from "./local-gallery-preview";
@@ -30,12 +31,14 @@ function CoverPicker({
   albums,
   scope,
   current,
+  focus,
   disabled,
   save,
 }: {
   albums: Album[];
   scope: "gallery" | "album";
   current?: string;
+  focus?: CoverFocus;
   disabled: boolean;
   save: SaveChange;
 }) {
@@ -44,12 +47,29 @@ function CoverPicker({
   const [selected, setSelected] = useState<string>();
   const [limit, setLimit] = useState(30);
   const [failed, setFailed] = useState(false);
+  const [frame, setFrame] = useState<{
+    src: string;
+    operation: Extract<GalleryOperation, { action: "set-cover" | "set-cover-focus" }>;
+  }>();
+  function adjust(src: string) {
+    setFailed(false);
+    setFrame({
+      src,
+      operation: { action: "set-cover-focus", scope, album: scope === "album" ? albums[0].id : undefined },
+    });
+    dialog.current?.showModal();
+    dialog.current?.scrollTo(0, 0);
+  }
   const label = `Change ${scope} cover`;
   const available = albums.some((album) => album.sections.some((section) => section.photos.length));
   return (
-    <div className="mt-3 flex items-center gap-3">
+    <div className="mt-3 flex flex-wrap items-center gap-3">
       {current && (
-        <PhotoPreview src={current} alt={`Current ${scope} cover`} className="h-14 w-20 rounded-md object-cover" />
+        <PhotoPreview
+          src={current}
+          alt={`Current ${scope} cover`}
+          className="h-14 w-20 rounded-md object-cover"
+        />
       )}
       <button
         type="button"
@@ -65,14 +85,22 @@ function CoverPicker({
       >
         {label}
       </button>
+      {current && (
+        <button type="button" disabled={disabled} className={galleryControl} onClick={() => adjust(current)}>
+          Adjust {scope} focus
+        </button>
+      )}
       <dialog
         ref={dialog}
-        aria-label={label}
-        onClose={() => setOpen(false)}
+        aria-label={frame ? "Adjust cover focus" : label}
+        onClose={() => {
+          setOpen(false);
+          setFrame(undefined);
+        }}
         className="m-auto max-h-[85vh] w-[min(94vw,900px)] overflow-auto rounded-xl bg-neutral-950 text-white backdrop:bg-black/80"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between bg-neutral-950 p-4">
-          <h3 className="font-semibold">{label}</h3>
+          <h3 className="font-semibold">{frame ? "Adjust cover focus" : label}</h3>
           <button type="button" className={galleryControl} onClick={() => dialog.current?.close()}>
             Close
           </button>
@@ -82,7 +110,20 @@ function CoverPicker({
             Could not save. Close to review the gallery error.
           </p>
         )}
-        {open &&
+        {frame ? (
+          <CoverFraming
+            src={frame.src}
+            initial={frame.src === current ? focus : undefined}
+            album={scope === "album"}
+            busy={disabled}
+            cancel={() => dialog.current?.close()}
+            save={async (position) => {
+              if (await save({ ...frame.operation, focus: position })) dialog.current?.close();
+              else setFailed(true);
+            }}
+          />
+        ) : (
+          open &&
           albums.map((album) => {
             const count = album.sections.reduce((n, s) => n + s.photos.length, 0);
             const active = selected === album.id;
@@ -120,18 +161,20 @@ function CoverPicker({
                           title={imageLabel(photo)}
                           aria-pressed={current === photo.display}
                           className="min-w-0 overflow-hidden rounded-lg border-2 border-transparent hover:border-white aria-pressed:border-amber-400"
-                          onClick={async () => {
-                            if (
-                              await save({
+                          onClick={() => {
+                            if (photo.display === current) return adjust(photo.display);
+                            setFailed(false);
+                            setFrame({
+                              src: photo.display,
+                              operation: {
                                 action: "set-cover",
                                 scope,
                                 album: album.id,
                                 section: sectionIndex,
                                 index,
-                              })
-                            )
-                              dialog.current?.close();
-                            else setFailed(true);
+                              },
+                            });
+                            dialog.current?.scrollTo(0, 0);
                           }}
                         >
                           <PhotoPreview
@@ -153,7 +196,8 @@ function CoverPicker({
                 )}
               </div>
             );
-          })}
+          })
+        )}
       </dialog>
     </div>
   );
@@ -380,6 +424,7 @@ export function GalleryProjectEditor({
         <CoverPicker
           scope="gallery"
           albums={highlights ? [...gallery.albums, highlights] : gallery.albums}
+          focus={gallery.coverFocus}
           current={gallery.cover}
           disabled={busy}
           save={save}
@@ -392,7 +437,14 @@ export function GalleryProjectEditor({
         save={save}
         busy={busy}
         cover={(album) => (
-          <CoverPicker scope="album" albums={[album]} current={album.coverImage} disabled={busy} save={save} />
+          <CoverPicker
+            scope="album"
+            albums={[album]}
+            focus={album.coverFocus}
+            current={album.coverImage}
+            disabled={busy}
+            save={save}
+          />
         )}
         upload={(album, section) => (
           <AlbumUploader

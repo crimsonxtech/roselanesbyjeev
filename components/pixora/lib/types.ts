@@ -18,7 +18,10 @@ export interface Section {
     photos: Photo[];
 }
 
+export type CoverFocus = { x: number; y: number };
+
 export interface Album {
+    coverFocus?: CoverFocus;
     allOrder?:string[];
     id: string;
     name: string;
@@ -29,6 +32,7 @@ export interface Album {
 }
 
 export interface Gallery {
+    coverFocus?: CoverFocus;
     allOrder?:string[];
     createdAt?:string;
     projectName: string;

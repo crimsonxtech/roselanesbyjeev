@@ -99,6 +99,7 @@ function summary(item: Snapshot): GalleryEdit {
     allOrder:item.gallery.allOrder,
     name: item.gallery.coupleNames || item.gallery.projectName,
     cover: item.gallery.coverImage,
+    coverFocus: item.gallery.coverFocus,
     albums: item.gallery.albums ?? [],
     highlights: item.gallery.highlights ?? [],
     cleanupPending: Boolean(item.gallery.pendingRemoval?.length),
@@ -174,6 +175,7 @@ function updateCover(album: Album) {
   const photos = photosOf(album);
   album.photoCount = photos.length;
   if (album.coverImage && photos.some(photo => photo.display === album.coverImage)) return;
+  delete album.coverFocus;
   album.thumbnail = photos[0]?.thumb;
   album.coverImage = photos[0]?.display;
 }
@@ -197,6 +199,7 @@ function validIndex(value: unknown, size: number) {
 
 function galleryCover(gallery: StoredGallery, oldCover: ReadonlySet<string>) {
   if (!gallery.coverImage || oldCover.has(gallery.coverImage)) {
+    delete gallery.coverFocus;
     gallery.coverImage = gallery.highlights?.[0]?.display || gallery.albums?.find((item) => item.coverImage)?.coverImage || "";
   }
   if (gallery.ogImage && oldCover.has(gallery.ogImage)) gallery.ogImage = gallery.coverImage;
@@ -263,8 +266,23 @@ function organize(g:StoredGallery,b:Record<string,unknown>){
  return removed.flatMap(photoUrls);
 }
 
+function readFocus(value: unknown) {
+  if (value === undefined) return undefined;
+  const { x, y } = (value ?? {}) as Record<string, unknown>;
+  if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)
+    || x < 0 || x > 100 || y < 0 || y > 100) throw bad("Invalid cover position.");
+  return { x, y };
+}
+
 async function applyEdit(slug: string, gallery: StoredGallery, body: Record<string, unknown>) {
   const albums = gallery.albums ??= [];
+  if (body.action === "set-cover-focus") {
+    const target = body.scope === "gallery" ? gallery :
+      body.scope === "album" ? albums.find(a => a.id === body.album) : undefined;
+    if (!target?.coverImage) throw bad("Choose a cover first.");
+    target.coverFocus = readFocus(body.focus);
+    return;
+  }
   if(body.action==="organize")return organize(gallery,body);
   if (body.action === "rename") {
     const name = validName(body.name);
@@ -362,9 +380,11 @@ async function applyEdit(slug: string, gallery: StoredGallery, body: Record<stri
     const photo = section.photos[validIndex(body.index, section.photos.length)];
     if (!photo.display) throw bad("This photo has no display image.");
     if (body.scope === "gallery") {
+      gallery.coverFocus = readFocus(body.focus);
       gallery.coverImage = photo.display;
       gallery.ogImage = photo.display;
     } else if (body.scope === "album" && !highlights && albums.length > 1) {
+      albums[albumIndex].coverFocus = readFocus(body.focus);
       album.coverImage = photo.display;
       album.thumbnail = photo.thumb || photo.display;
     } else throw bad("Choose an album in a multi-album gallery.");

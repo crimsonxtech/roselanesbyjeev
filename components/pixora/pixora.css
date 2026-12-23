@@ -350,7 +350,7 @@ html[data-studio="petalstories"] .pixora-root {
     margin: 0 8px;
     white-space: nowrap;
   }
-  & :is(#sectionTabs, .favorites-filters, .selection-toolbar) button,
+  & :where(#sectionTabs, .favorites-filters, .selection-toolbar) button,
   & .select-toggle-btn {
     border-radius: 24px;
     min-height: 42px;
@@ -359,7 +359,7 @@ html[data-studio="petalstories"] .pixora-root {
     white-space: nowrap;
     flex: none;
   }
-  & :is(#sectionTabs, .favorites-filters, .selection-toolbar) button:hover {
+  & :where(#sectionTabs, .favorites-filters, .selection-toolbar) button:hover {
     background: var(--wash);
   }
   & #sectionTabs button.active,
@@ -384,13 +384,16 @@ html[data-studio="petalstories"] .pixora-root {
   }
   & .selecting .selection-toolbar button {
     padding: 0;
-    width: 42px;
+    width: 46px;
+    height: 46px;
   }
   & .selection-toolbar svg {
-    width: 18px;
-    height: 18px;
+    width: 22px;
+    height: 22px;
+    stroke-width: 1.9;
   }
   & .selection-count {
+    padding-left: 4px;
     white-space: nowrap;
     font-size: 13px;
     padding-right: 8px;
@@ -960,13 +963,13 @@ html[data-studio="petalstories"] .pixora-root {
     & .gallery-toolbar.selecting #albumCount {
       display: none;
     }
-    & :is(#sectionTabs, .favorites-filters, .selection-toolbar) button {
+    & :where(#sectionTabs, .favorites-filters, .selection-toolbar) button {
       padding-inline: 12px;
       font-size: 13px;
     }
     & .selecting .selection-toolbar button {
       padding: 0;
-      width: 36px;
+      width: 44px;
     }
     & #albumCount {
       font-size: 11px;
