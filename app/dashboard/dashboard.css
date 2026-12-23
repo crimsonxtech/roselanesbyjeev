@@ -1270,8 +1270,8 @@
 .gallery-notices { max-height:22dvh; overflow:auto; flex:none; }
 .gallery-columns, .gallery-create { flex:1; min-height:0; overflow:auto; }
 .gallery-editor-shell { position:relative; }
-.gallery-editor-scroll { padding:3px 8px 64px 3px; }
-.gallery-workspace .organizer-bar { top:0; }
+.gallery-editor-scroll { padding:0 8px 64px 3px; }
+.gallery-workspace .organizer-bar { top:0; box-shadow:0 -4px var(--paper); }
 .organizer-photo .photo-caption { height:32px; }
 .drag-hit:active { cursor:grabbing; }
 .gallery-workspace .gallery-up {
@@ -1294,3 +1294,5 @@
   .gallery-workspace .gallery-up { position:fixed; bottom:24px; }
   .gallery-columns { grid-template-rows:max-content max-content; }
 }
+.gallery-photo-grid { position:relative; overflow-anchor:none; }
+.gallery-photo-grid .organizer-photo small { display:block; line-height:22px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useRef, useLayoutEffect, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -173,33 +173,84 @@ function Destination({ album, i }: { album: Album; i: number }) {
     </div>
   );
 }
-// Only register nearby cards with dnd-kit. Keep the source mounted during auto-scroll.
-const visibility = new WeakMap<Element, (visible: boolean) => void>();
-let observer: IntersectionObserver | undefined;
-function PhotoSlot({ active, children, details }: { active: boolean; children: ReactNode; details: boolean }) {
-  const slot = useRef<HTMLDivElement>(null);
-  const [visible, show] = useState(false);
-  useEffect(() => {
-    const node = slot.current!;
-    observer ??= new IntersectionObserver((entries) => {
-      for (const entry of entries) visibility.get(entry.target)?.(entry.isIntersecting);
-    }, { rootMargin: "400px 0px", scrollMargin: "400px 0px" } as IntersectionObserverInit);
-    visibility.set(node, show);
-    observer.observe(node);
-    return () => {
-      observer?.unobserve(node);
-      visibility.delete(node);
-    };
-  }, []);
+const PhotoRow = memo(function PhotoRow({ row, columns, height, items, children }: {
+  row: number;
+  columns: number;
+  height: number;
+  items: Item[];
+  children: (item: Item) => ReactNode;
+}) {
   return (
-    <div ref={slot} className="min-w-0">
-      {visible || active ? children : (
-        <div className="organizer-photo" aria-hidden="true">
-          <div className="aspect-square" />
-          <div className="photo-caption" />
-          {details && <small className="block">&nbsp;</small>}
-        </div>
-      )}
+    <div className="absolute inset-x-0 grid gap-3" style={{ top: row * height, gridTemplateColumns: "inherit" }}>
+      {items.slice(row * columns, (row + 1) * columns).map(children)}
+    </div>
+  );
+});
+
+// Render a small window of rows and keep the drag source mounted during auto-scroll.
+function PhotoGrid({ items, active, details, children }: {
+  items: Item[];
+  active?: number;
+  details: boolean;
+  children: (item: Item) => ReactNode;
+}) {
+  const grid = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState({ columns: 1, height: 0, first: 0, last: 0 });
+  useLayoutEffect(() => {
+    const node = grid.current!;
+    const editor = node.closest<HTMLElement>(".gallery-editor-scroll")!;
+    const columns = node.closest<HTMLElement>(".gallery-columns")!;
+    let frame = 0;
+    let previous = "";
+    function measure() {
+      frame = 0;
+      const panel = matchMedia("(min-width: 64rem)").matches ? editor : columns;
+      const style = getComputedStyle(node);
+      const tracks = style.gridTemplateColumns.split(" ");
+      const count = tracks.length;
+      const gap = parseFloat(style.rowGap) || 0;
+      // Square thumbnail plus the caption, optional file details and row gap.
+      const height = parseFloat(tracks[0]) + 32 + (details ? 22 : 0) + gap;
+      if (!height) return;
+      const offset = panel.getBoundingClientRect().top - node.getBoundingClientRect().top;
+      const first = Math.max(0, Math.floor(offset / height) - 2);
+      const last = Math.max(0, Math.ceil((offset + panel.clientHeight) / height) + 2);
+      const key = [count, height, first, last].join(":");
+      if (key === previous) return;
+      previous = key;
+      setLayout({ columns: count, height, first, last });
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(measure);
+    }
+    const resize = new ResizeObserver(schedule);
+    for (const el of [node, editor, columns, node.parentElement!]) resize.observe(el);
+    editor.addEventListener("scroll", schedule, { passive: true });
+    columns.addEventListener("scroll", schedule, { passive: true });
+    measure();
+    return () => {
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+      editor.removeEventListener("scroll", schedule);
+      columns.removeEventListener("scroll", schedule);
+    };
+  }, [details, items.length]);
+  const { columns, height, first, last } = layout;
+  const rows = Math.ceil(items.length / columns);
+  const indices = new Set<number>();
+  for (let row = first; row < Math.min(last, rows); row++) indices.add(row);
+  if (active !== undefined) {
+    const index = items.findIndex(item => item.position === active);
+    if (index >= 0) indices.add(Math.floor(index / columns));
+  }
+  return (
+    <div ref={grid} className="gallery-photo-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5"
+      style={{ height: rows * height }}>
+      {[...indices].map(row => (
+        <PhotoRow key={row} row={row} columns={columns} height={height} items={items}>
+          {children}
+        </PhotoRow>
+      ))}
     </div>
   );
 }
@@ -590,11 +641,9 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
         )}
       </div>
       {message && <p>{message}</p>}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
-        {shown.map((e) => (
-          <PhotoSlot key={e.position} active={dragging?.kind === "photo" && dragging.i === e.position}
-            details={!!metadata?.get(identity(e.photo))?.bytes}>
-          <Tile
+      <PhotoGrid items={shown} active={dragging?.kind === "photo" ? dragging.i : undefined} details={!!metadata}>
+        {(e) => (
+          <Tile key={e.position}
             entry={e}
             busy={busy}
             checked={selected.includes(e.position)}
@@ -609,9 +658,8 @@ export default function Organizer({ slug, gallery, save, busy, cover, upload }: 
             remove={() => organize("remove", [e])}
             folder={() => openFolder(batch(e))}
           />
-          </PhotoSlot>
-        ))}
-      </div>
+        )}
+      </PhotoGrid>
       {!shown.length && <p className="p-5 text-center">No photos here yet.</p>}
       <DragOverlay dropAnimation={null}>
         {dragging && (
