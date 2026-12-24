@@ -1006,3 +1006,153 @@
     padding: 4px;
   }
 }
+
+/* This editor lives inside the request portal, outside the dashboard sidebar. */
+.quotation-entry,
+.quotation-row,
+.quotation-composer header,
+.quotation-composer footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.quotation-entry {
+  padding: 16px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: var(--accent-wash);
+  border: 1px solid var(--line);
+}
+.quotation-entry p,
+.quotation-composer small,
+.quotation-composer footer span,
+.quote-hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+.quotation-composer {
+  margin: auto;
+  width: min(94vw, 760px);
+  max-height: 92dvh;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 24px 100px #0d163145;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.quotation-composer[open] {
+  display: flex;
+  flex-direction: column;
+}
+.quotation-composer :is(header, footer),
+.quotation-preview > div {
+  padding: 16px clamp(14px, 3vw, 26px);
+  flex: none;
+}
+.quotation-composer header,
+.quotation-preview > div {
+  border-bottom: 1px solid var(--line);
+}
+.quotation-composer header > div {
+  min-width: 0;
+  flex: 1;
+}
+.quotation-composer h2 {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.quotation-composer h3 {
+  font-size: 17px;
+  font-weight: 650;
+}
+.quotation-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px clamp(14px, 3vw, 26px);
+}
+.quotation-composer fieldset,
+.quotation-composer label,
+.quotation-item,
+.quotation-fields {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+.quotation-composer fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+.quotation-composer label {
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.quotation-fields {
+  grid-template-columns: 1fr 2fr;
+}
+.quotation-composer :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink);
+}
+.quotation-item {
+  border-radius: 15px;
+  background: var(--paper);
+  padding: 14px;
+  gap: 8px;
+  border: 1px solid var(--line);
+}
+.quotation-composer select {
+  width: auto;
+  padding: 7px 10px;
+}
+.quotation-composer fieldset > button {
+  justify-self: start;
+}
+.quotation-composer footer {
+  border-top: 1px solid var(--line);
+}
+.quotation-composer footer span {
+  flex: 1;
+  min-width: 100px;
+}
+.quotation-composer [role="alert"] {
+  padding: 10px 18px;
+  color: var(--danger);
+  background: var(--paper);
+}
+.quotation-preview {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.quotation-preview iframe {
+  width: 100%;
+  height: 67dvh;
+  min-height: 0;
+  background: white;
+}
+@media (max-width: 600px) {
+  .quotation-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quotation-composer :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  .quotation-composer .console-secondary {
+    font-size: 12px;
+  }
+  .quotation-composer footer span {
+    font-size: 11px;
+  }
+}

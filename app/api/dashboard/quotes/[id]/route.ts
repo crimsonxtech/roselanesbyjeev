@@ -1,3 +1,4 @@
+import { quotationKey } from "@/lib/quotation-draft";
 import { studioRoute } from "@/lib/studio-server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
@@ -368,6 +369,7 @@ async function handleDELETE(
       // above already relies on this).
       await tx.quoteEvent.deleteMany({ where: { quoteId: id } });
       await tx.quoteAddOn.deleteMany({ where: { quoteId: id } });
+      await tx.siteContent.deleteMany({where:{section:quotationKey(id)}});
       await tx.quote.delete({ where: { id } });
     });
 

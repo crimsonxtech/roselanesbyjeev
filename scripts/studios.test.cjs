@@ -147,3 +147,42 @@ test("calendar extensions keep local time and clamp month ends",()=>{
   assert.equal(localDateTime(extendDate(new Date(2028,0,31,12,5),1)),"2028-02-29T12:05");
   assert.equal(localDateTime(extendDate(new Date(2028,1,29,14,30),12)),"2029-02-28T14:30");
 });
+
+test("Awaiting Client emails render the edited amount and every selected deliverable", () => {
+  const {newQuotation,ceremonyPackage,validateQuotation}=load("@/lib/quotation-draft.ts");
+  const {quotationEmail}=load("@/lib/quotation-email.ts");
+  const request={
+    name:"Mira & Dev",events:[{label:"Haldi",date:"12 December",venue:"Studio",services:[{name:"Photography",qty:1}]}],addOns:[]
+  };
+  withStudio(true,()=>{
+    const initial=newQuotation(true,null);
+    assert.ok(validateQuotation(initial));
+    const draft={...initial,price:65000,deliverables:ceremonyPackage()};
+    assert.equal(validateQuotation(draft),"");
+    assert.equal(draft.deliverables.length,6);
+    const html=quotationEmail(request,draft);
+    assert.match(html,/₹65,000/);
+    assert.match(html,/Mira &amp; Dev/);
+    assert.match(html,/petalstories\/logo-email.png/);
+    assert.doesNotMatch(html,/Family portraits|Terms and Conditions|Roselanes by Jeev|previous quotation|follow-up/i);
+    for(const item of draft.deliverables)assert.ok(html.includes(item.details));
+    const edit={...draft,price:60000,introduction:"New price <today>",deliverables:draft.deliverables.slice(0,2)};
+    const updated=quotationEmail(request,edit);
+    assert.match(updated,/₹60,000/);
+    assert.match(updated,/New price &lt;today&gt;/);
+    assert.doesNotMatch(updated,/₹65,000|Cinematic short film|One photo album/);
+    assert.ok(validateQuotation({...draft,subject:"hi\nBcc: bad"}));
+    assert.ok(validateQuotation({...draft,deliverables:[]}));
+    assert.ok(validateQuotation({...draft,price:10.4}));
+    assert.ok(!JSON.stringify(newQuotation(true,null)).includes("Haldi"));
+  });
+  withStudio(false,()=>{
+    const draft=newQuotation(false,95000);
+    assert.equal(validateQuotation(draft),"");
+    const html=quotationEmail(request,draft);
+    assert.match(html,/Roselanes by Jeev/);
+    assert.match(html,/Cinematic Film/);
+    assert.match(html,/Travel Expenses/);
+    assert.doesNotMatch(html,/Petal Stories/);
+  });
+});

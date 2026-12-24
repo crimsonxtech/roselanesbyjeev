@@ -5,43 +5,15 @@ import { dashboardFetch } from "./studio";
 
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { Minus, Pencil, Plus, Save, Send, Trash2, X } from "lucide-react";
+import { Minus, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock";
-import { PRODUCTION_STAGE_LABELS, isEmailPending } from "@/lib/quote-status";
+import { QuotationComposer } from "./quotation-composer";
+import { PRODUCTION_STAGE_LABELS } from "@/lib/quote-status";
 import type { QuoteWithRelations } from "./kanban-board";
 import type { EventProductionStage } from "@/generated/prisma/client";
 
 const inputClass =
   "w-full rounded-lg border border-[var(--glass-border)] bg-black/20 px-3 py-2.5 text-sm text-[var(--cream)] outline-none focus:border-[var(--secondary)]";
-
-const DEFAULT_DELIVERABLES = [
-  `Edited
-Edited photos from all events, based on the number of events, delivered on cloud. All the raw photos will be delivered through HDDs.`,
-  `Cinematic Film
-A cinematic film of 5-7 minutes with the best footage from your events, edited according to our style, to be delivered on cloud. (You can suggest any number of changes within a week of a delivery.)`,
-  `One Hour Traditional Video
-A traditional video of about 30 to 60 min each depending on the event, with the best footage from your events. If you need a dedicated video specific to an event, additional charges are applicable at RS. 10,000/- and event raw videos will be delivered through HDDs, just as they are shot in clips.`,
-  `Note: Cloud deliverables will be available for 1 year from delivery`,
-];
-
-const DEFAULT_TERMS = [
-  `Travel Expenses
-You shall arrange for the travel and accommodation of our shoot crew for all your events occurring in places away from our offices.`,
-  `Change of Plans
-Any change of plans or postponement of events will be accommodated with the best team available on the new dates and chargeable depending on the type of events and crew required.`,
-  `Event timings
-Any events happening at home will be considered within 6 hours. In case of any extension in timings, it has to be intimated in the group, not to the team.`,
-  `2 Print Albums (25 sheets in each album)
-Please note that the albums will be hand-picked and designed by us. We need you to suggest any changes within 3 days, after which, if no changes are suggested, they will go into printing. (₹10,000 for an extra album and ₹875 for each additional sheet in albums.)`,
-  `HDDs
-We need 2 hard drives from the client side. This helps us maintain a secure backup, and we will return your hard drives with all event raw data dumps and edited files.`,
-  `Food & Dining Coverage
-We don't cover food and dining areas, as the guests could feel inconvenienced being watched and recorded. We cover only the setups and keep the shots minimal.`,
-  `Cloud Expiry
-All the photos and videos shared on cloud will expire in 1 year from the date of delivery. Please download & save the data needed before they expire.`,
-  `With Love
-Roselanes by jeev`,
-];
 
 type DraftEvent = {
   id?: string;
@@ -125,14 +97,6 @@ export function QuoteDetailModal({
   const [addOnFormOpen, setAddOnFormOpen] = React.useState(false);
   const [addOnName, setAddOnName] = React.useState("");
   const [addOnQty, setAddOnQty] = React.useState(1);
-
-  const [price, setPrice] = React.useState("");
-  const [sending, setSending] = React.useState(false);
-  const [sent, setSent] = React.useState(false);
-  const [sendError, setSendError] = React.useState<string | null>(null);
-  const [wasPreviouslySent, setWasPreviouslySent] = React.useState(
-    !!quote.confirmationSentAt
-  );
 
   const [confirmingDelete, setConfirmingDelete] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
@@ -308,9 +272,6 @@ export function QuoteDetailModal({
     setSaving(true);
     setSaveError(null);
 
-    // Did anything actually change? (avoid re-opening "send" on a no-op save)
-    const hasChanges = JSON.stringify(draft) !== JSON.stringify(makeDraft(quote));
-
     try {
       const response = await dashboardFetch(`/api/dashboard/quotes/${quote.id}`, {
         method: "PATCH",
@@ -324,20 +285,7 @@ export function QuoteDetailModal({
         throw new Error(result.error || "Failed to save changes.");
       }
 
-      // An edit invalidates the previously sent email -> allow sending again
-      const wasSent = !!quote.confirmationSentAt;
-      const updated =
-        hasChanges && wasSent
-          ? { ...result.quote, confirmationSentAt: null }
-          : result.quote;
-
-      if (hasChanges && wasSent) {
-        setSent(false); // re-enable the Send button
-        setSendError(null);
-        setWasPreviouslySent(true);
-      }
-
-      onQuoteUpdated(updated);
+      onQuoteUpdated(result.quote);
       setEditing(false);
     } catch (error) {
       setSaveError(
@@ -345,64 +293,6 @@ export function QuoteDetailModal({
       );
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function sendQuotation() {
-    const amount = Number(price);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setSendError("Enter a valid quotation amount.");
-      return;
-    }
-
-    setSending(true);
-    setSendError(null);
-
-    try {
-      const response = await dashboardFetch("/api/quote/confirm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          quoteId: quote.id,
-          client: {
-            name: quote.name,
-            phone: quote.phone,
-            email: quote.email,
-            additionalEmail: quote.additionalEmail,
-            budget: quote.budget,
-          },
-          events: quote.events.map((ev) => ({
-            id: ev.id,
-            label: ev.label,
-            date: ev.date,
-            venue: ev.venue,
-            services: ev.services.map((s) => ({ name: s.name, qty: s.qty })),
-          })),
-          addOns: quote.addOns.map((a) => ({
-            id: a.id,
-            name: a.name,
-            qty: a.qty,
-          })),
-          price: amount,
-          deliverables: petal ? ["Family portraits as agreed for your session"] : DEFAULT_DELIVERABLES,
-          terms: petal ? ["With love, Petal Stories"] : DEFAULT_TERMS,
-        }),
-      });
-
-      const result = await response.json();
-      if (!response.ok || !result.success) {
-        throw new Error(result.error || "Failed to send quotation.");
-      }
-
-      setSent(true);
-      setWasPreviouslySent(true);
-      onQuoteUpdated({ ...quote, confirmationSentAt: new Date() });
-    } catch (error) {
-      setSendError(
-        error instanceof Error ? error.message : "Failed to send quotation."
-      );
-    } finally {
-      setSending(false);
     }
   }
 
@@ -429,8 +319,6 @@ export function QuoteDetailModal({
       setDeleting(false);
     }
   }
-
-  const showSendForm = quote.status === "ACCEPTED" && isEmailPending(quote);
 
   return createPortal(
     <div
@@ -975,13 +863,16 @@ export function QuoteDetailModal({
 
               <div className="mb-4 flex items-center justify-between">
                 <p className="text-[.82rem] text-[var(--cream)]/80">
-                  Budget: {quote.budget}
+                  Requested budget: {quote.budget}
                 </p>
                 <span className="text-[.7rem] text-[var(--cream)]/40">
-                  {quote.status.replaceAll("_", " ")}
+                  {quote.status === "ACCEPTED" ? "Awaiting client" : quote.status.replaceAll("_", " ")}
                 </span>
               </div>
 
+              {quote.status === "ACCEPTED" && !confirmingDelete && (
+                <QuotationComposer key={quote.id} quote={quote} petal={petal} onSent={onQuoteUpdated} />
+              )}
               <div className="space-y-3">
                 {quote.events.map((ev) => (
                   <div
@@ -1016,41 +907,6 @@ export function QuoteDetailModal({
                 </p>
               )}
 
-              {showSendForm && (
-                <div className="mt-5 rounded-[10px] border border-[var(--secondary)]/30 bg-[var(--secondary)]/[0.06] p-4">
-                  <p className="mb-2 text-[.7rem] font-semibold uppercase tracking-[0.1em] text-[var(--secondary-light)]">
-                    {wasPreviouslySent ? "Send updated quotation" : "Send quotation"}
-                  </p>
-                  <div className="flex gap-2">
-                    <input
-                      type="number"
-                      min="0"
-                      step="1000"
-                      inputMode="numeric"
-                      value={price}
-                      onChange={(e) => setPrice(e.target.value)}
-                      placeholder="₹ Enter amount"
-                      disabled={sent}
-                      className={`${inputClass} min-h-[40px] flex-1`}
-                    />
-                    <button
-                      type="button"
-                      onClick={sendQuotation}
-                      disabled={sending || sent}
-                      className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[var(--secondary)] px-4 text-sm font-semibold text-[var(--primary-darkest)] disabled:opacity-60"
-                    >
-                      <Send size={14} />
-                      {sent ? "Sent" : sending ? "Sending..." : "Send"}
-                    </button>
-                  </div>
-                  {sendError && <p className="mt-2 text-xs text-red-300">{sendError}</p>}
-                  {sent && (
-                    <p className="mt-2 text-xs text-[var(--secondary-light)]">
-                      Quotation sent to the client.
-                    </p>
-                  )}
-                </div>
-              )}
             </>
           )}
         </div>
