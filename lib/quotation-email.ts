@@ -141,7 +141,7 @@ export function quotationEmail(quote: QuoteDetails, draft: QuotationDraft) {
 
           <div style="margin:0 0 25px;padding:20px;border:1px solid rgba(131,17,50,.13);border-radius:14px;background:#fffaf5;">
             <div style="font:10px Arial,sans-serif;text-transform:uppercase;letter-spacing:1.2px;color:#8a6d58;">Quoted amount</div>
-            <div style="margin-top:5px;font:36px Georgia,serif;color:#831132;">${money(draft.price)}</div>
+            <div style="margin-top:5px;font:36px Georgia,serif;color:#831132;">${draft.price ? money(draft.price) : "Amount pending"}</div>
           </div>
 
           <!-- EVENTS -->

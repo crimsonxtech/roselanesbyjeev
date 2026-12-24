@@ -927,7 +927,7 @@
 .request-card[data-dragging="true"] {
   opacity: 0.78;
 }
-.request-card button {
+.request-card > button:first-child {
   cursor: grab;
   width: 100%;
   text-align: left;
@@ -985,6 +985,20 @@
 .request-list button {
   flex: 1;
   min-width: 0;
+}
+.request-list .request-preview,
+.request-card .request-preview {
+  flex: none;
+  justify-content: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.request-card .request-preview {
+  width: 100%;
+  margin-top: 12px;
+}
+.request-card .request-preview + select {
+  margin-top: 8px;
 }
 .request-list button:hover {
   color: var(--accent);

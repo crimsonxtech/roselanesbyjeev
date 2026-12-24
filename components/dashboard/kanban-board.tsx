@@ -2,6 +2,7 @@
 import { dashboardFetch } from "./studio";
 
 import {
+  Eye,
   Inbox,
   CalendarCheck,
   Camera,
@@ -54,7 +55,10 @@ type Move = (id: string, status: QuoteStatus) => void;
 
 export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelations[] }) {
   const [quotes, setQuotes] = React.useState(initialQuotes);
-  const [selected, setSelected] = React.useState<QuoteWithRelations | null>(null);
+  const [selected, setSelected] = React.useState<{ quote: QuoteWithRelations; preview: boolean } | null>(null);
+  function openRequest(quote: QuoteWithRelations, preview = false) {
+    setSelected({ quote, preview });
+  }
   const [pendingId, setPendingId] = React.useState<string | null>(null);
 
   const [search, setSearch] = React.useState("");
@@ -120,7 +124,7 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
 
   function handleQuoteUpdated(updated: QuoteWithRelations) {
     setQuotes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
-    setSelected(updated);
+    openRequest(updated);
   }
 
   function handleQuoteDeleted(quoteId: string) {
@@ -228,7 +232,7 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
           {!matches.length && <p className="board-empty">No requests yet</p>}
           {matches.map((q) => (
             <div key={q.id} data-stage={q.status}>
-              <button onClick={() => setSelected(q)} disabled={!!pendingId}>
+              <button onClick={() => openRequest(q)} disabled={!!pendingId}>
                 <span className="avatar">{q.name[0]}</span>
                 <span>
                   <strong>{q.name}</strong>
@@ -236,7 +240,7 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
                 </span>
                 <ArrowRight size={16} />
               </button>
-              <StageSelect quote={q} move={move} disabled={!!pendingId} />
+              <StageSelect quote={q} move={move} disabled={!!pendingId} onPreview={() => openRequest(q, true)} />
             </div>
           ))}
         </div>
@@ -251,7 +255,7 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
                 label={col.label}
                 items={byStatus.get(col.status) ?? []}
                 pendingId={pendingId}
-                onCardClick={setSelected}
+                onCardClick={openRequest}
               />
             ))}
           </div>
@@ -260,7 +264,8 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
 
       {selected && (
         <QuoteDetailModal
-          quote={selected}
+          quote={selected.quote}
+          previewOnOpen={selected.preview}
           onClose={() => setSelected(null)}
           onQuoteUpdated={handleQuoteUpdated}
           onQuoteDeleted={handleQuoteDeleted}
@@ -283,7 +288,7 @@ function Column({
   label: string;
   items: QuoteWithRelations[];
   pendingId: string | null;
-  onCardClick: (q: QuoteWithRelations) => void;
+  onCardClick: (q: QuoteWithRelations, preview?: boolean) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
 
@@ -302,28 +307,57 @@ function Column({
         </div>
       ) : (
         items.map((q) => (
-          <QuoteCard key={q.id} quote={q} disabled={!!pendingId} move={move} onClick={() => onCardClick(q)} />
+          <QuoteCard
+            key={q.id}
+            quote={q}
+            disabled={!!pendingId}
+            move={move}
+            onClick={() => onCardClick(q)}
+            onPreview={() => onCardClick(q, true)}
+          />
         ))
       )}
     </section>
   );
 }
 
-function StageSelect({ quote, move, disabled }: { quote: QuoteWithRelations; move: Move; disabled: boolean }) {
+function StageSelect({
+  quote,
+  move,
+  disabled,
+  onPreview,
+}: {
+  quote: QuoteWithRelations;
+  move: Move;
+  disabled: boolean;
+  onPreview: () => void;
+}) {
   return (
-    <select
-      className="stage-select"
-      aria-label={"Stage for " + quote.name}
-      disabled={disabled}
-      value={quote.status}
-      onChange={(e) => move(quote.id, e.target.value as QuoteStatus)}
-    >
-      {STATUS_COLUMNS.map((col) => (
-        <option key={col.status} value={col.status}>
-          {col.label}
-        </option>
-      ))}
-    </select>
+    <>
+      {quote.status === "ACCEPTED" && (
+        <button
+          type="button"
+          className="console-secondary request-preview"
+          disabled={disabled}
+          onClick={onPreview}
+        >
+          <Eye size={16} /> Preview email
+        </button>
+      )}
+      <select
+        className="stage-select"
+        aria-label={"Stage for " + quote.name}
+        disabled={disabled}
+        value={quote.status}
+        onChange={(e) => move(quote.id, e.target.value as QuoteStatus)}
+      >
+        {STATUS_COLUMNS.map((col) => (
+          <option key={col.status} value={col.status}>
+            {col.label}
+          </option>
+        ))}
+      </select>
+    </>
   );
 }
 
@@ -331,11 +365,13 @@ function QuoteCard({
   quote,
   disabled,
   onClick,
+  onPreview,
   move,
 }: {
   quote: QuoteWithRelations;
   disabled: boolean;
   onClick: () => void;
+  onPreview: () => void;
   move: Move;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: quote.id, disabled });
@@ -344,9 +380,7 @@ function QuoteCard({
     <article
       className="request-card"
       ref={setNodeRef}
-      style={
-        transform ? { transform: `translate3d(${transform.x}px,${transform.y}px,0)`, zIndex: 5 } : undefined
-      }
+      style={transform ? { transform: `translate3d(${transform.x}px,${transform.y}px,0)`, zIndex: 5 } : undefined}
       data-dragging={isDragging}
     >
       <button type="button" {...attributes} {...listeners} onClick={onClick} disabled={disabled}>
@@ -374,7 +408,7 @@ function QuoteCard({
           </>
         )}
       </button>
-      <StageSelect quote={quote} move={move} disabled={disabled} />
+      <StageSelect quote={quote} move={move} disabled={disabled} onPreview={onPreview} />
     </article>
   );
 }

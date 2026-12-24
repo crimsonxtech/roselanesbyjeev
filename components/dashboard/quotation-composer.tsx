@@ -1,9 +1,10 @@
 "use client";
-import { useRef, useState } from "react";
-import { ArrowLeft, Eye, Mail, Plus, Send, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Eye, Pencil, Plus, Send, Trash2, X } from "lucide-react";
 import {
   ceremonyPackage,
   groups,
+  newQuotation,
   validateQuotation,
   type Deliverable,
   type QuotationDraft,
@@ -12,9 +13,14 @@ import type { QuoteWithRelations } from "./kanban-board";
 import { PETAL_HOST } from "@/lib/studios";
 import { dashboardFetch } from "./studio";
 
-type Props = { quote: QuoteWithRelations; petal: boolean; onSent: (quote: QuoteWithRelations) => void };
-type Preview = { review: string; html: string; subject: string; to: string[] };
-type Saved = { draft: QuotationDraft; lastSent: string | null; previous: boolean };
+type Props = {
+  previewOnOpen: boolean;
+  quote: QuoteWithRelations;
+  petal: boolean;
+  onSent: (quote: QuoteWithRelations) => void;
+};
+type Preview = { review: string | null; html: string; subject: string; to: string[] };
+type Saved = { suggested: boolean; draft: QuotationDraft; lastSent: string | null; previous: boolean };
 const endpoint = "/api/quote/confirm";
 const money = (n: number) => "₹" + n.toLocaleString("en-IN");
 const when = (date: string | Date) =>
@@ -32,14 +38,26 @@ async function call<T>(url: string, body?: object): Promise<T> {
   return result;
 }
 
-export function QuotationComposer({ quote, petal, onSent }: Props) {
+function loadPreview(quoteId: string, draft: QuotationDraft) {
+  return call<Preview>(endpoint, { action: "preview", quoteId, draft });
+}
+
+export function QuotationComposer({ quote, petal, onSent, previewOnOpen }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const deliverablesHeading = useRef<HTMLHeadingElement>(null);
   const [draft, setDraft] = useState<QuotationDraft>();
   const [saved, setSaved] = useState<Saved>();
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const isCeremony =
+    petal &&
+    draft?.deliverables.length === 6 &&
+    ceremonyPackage().every((item, i) => {
+      const current = draft.deliverables[i];
+      return item.group === current.group && item.title === current.title && item.details === current.details;
+    });
   const alreadySent = !!quote.confirmationSentAt || quote.price != null;
   function edit(change: Partial<QuotationDraft>) {
     if (!draft) return;
@@ -50,22 +68,47 @@ export function QuotationComposer({ quote, petal, onSent }: Props) {
   function item(index: number, patch: Partial<Deliverable>) {
     edit({ deliverables: draft?.deliverables.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) });
   }
-  async function open() {
-    setBusy(true);
-    setError("");
-    setSuccess(false);
+  const open = useCallback(
+    async (showPreview: boolean) => {
+      if (dialog.current?.open) return;
+      setBusy(true);
+      setError("");
+      setSuccess(false);
+      setPreview(undefined);
+      setDraft(undefined);
+      setSaved(undefined);
+      dialog.current?.showModal();
+      try {
+        const result = await call<Saved>(endpoint + "?quoteId=" + encodeURIComponent(quote.id));
+        try {
+          if (showPreview) setPreview(await loadPreview(quote.id, result.draft));
+        } finally {
+          setDraft(result.draft);
+          setSaved(result);
+        }
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [quote.id],
+  );
+  const initiallyPreview = useRef(previewOnOpen);
+  useEffect(() => {
+    if (initiallyPreview.current) {
+      initiallyPreview.current = false;
+      void open(true);
+    }
+  }, [open]);
+  function showEditor(atDeliverables = false) {
     setPreview(undefined);
-    setDraft(undefined);
-    setSaved(undefined);
-    dialog.current?.showModal();
-    try {
-      const result = await call<Saved>(endpoint + "?quoteId=" + encodeURIComponent(quote.id));
-      setDraft(result.draft);
-      setSaved(result);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
+    setError("");
+    if (atDeliverables) {
+      requestAnimationFrame(() => {
+        deliverablesHeading.current?.focus({ preventScroll: true });
+        deliverablesHeading.current?.scrollIntoView({ block: "start" });
+      });
     }
   }
   function close() {
@@ -79,7 +122,7 @@ export function QuotationComposer({ quote, petal, onSent }: Props) {
   }
   async function reviewOrSend() {
     if (!draft || busy) return;
-    const invalid = validateQuotation(draft);
+    const invalid = validateQuotation(draft, preview ? "send" : "preview");
     if (invalid) {
       setError(invalid);
       return;
@@ -88,7 +131,7 @@ export function QuotationComposer({ quote, petal, onSent }: Props) {
     setError("");
     try {
       if (!preview) {
-        setPreview(await call<Preview>(endpoint, { action: "preview", quoteId: quote.id, draft }));
+        setPreview(await loadPreview(quote.id, draft));
       } else {
         const result = await call<{ sentAt: string; price: number }>(endpoint, {
           action: "send",
@@ -118,10 +161,14 @@ export function QuotationComposer({ quote, petal, onSent }: Props) {
               : "Ready to review before sending"}
           </p>
         </div>
-        <button type="button" className="console-action" onClick={open}>
-          <Mail size={16} />
-          {alreadySent ? "Edit & send again" : "Create quotation"}
-        </button>
+        <div className="quotation-row">
+          <button type="button" className="console-secondary" onClick={() => open(false)}>
+            <Pencil size={15} /> Edit quotation
+          </button>
+          <button type="button" className="console-action" onClick={() => open(true)}>
+            <Eye size={16} /> Preview email
+          </button>
+        </div>
       </div>
       <dialog
         className="quotation-composer"
@@ -137,7 +184,7 @@ export function QuotationComposer({ quote, petal, onSent }: Props) {
             <small>
               {petal ? "Petal Stories" : "Roselanes by Jeev"} · {quote.name}
             </small>
-            <h2 id="quotation-heading">{preview ? "Preview quotation" : "Edit quotation"}</h2>
+            <h2 id="quotation-heading">{preview ? "Email preview" : draft ? "Edit quotation" : "Quotation"}</h2>
           </div>
           <button type="button" className="icon-btn" disabled={busy} aria-label="Close quotation" onClick={close}>
             <X size={18} />
@@ -148,6 +195,21 @@ export function QuotationComposer({ quote, petal, onSent }: Props) {
             <div>
               <p>To · {preview.to.join(", ")}</p>
               <strong>{preview.subject}</strong>
+              <p className="quote-hint">
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="quotation-edit-items"
+                  onClick={() => showEditor(true)}
+                >
+                  Edit {draft?.deliverables.length}{" "}
+                  {draft?.deliverables.length === 1 ? "deliverable" : "deliverables"}
+                </button>
+                {saved?.suggested &&
+                  draft?.deliverables === saved.draft.deliverables &&
+                  " · Suggested Haldi + Half Saree package"}
+                {!preview.review && " · Edit the quotation to add the amount before sending."}
+              </p>
             </div>
             <iframe
               title="Client email"
@@ -162,11 +224,13 @@ export function QuotationComposer({ quote, petal, onSent }: Props) {
           <div className="quotation-scroll">
             <fieldset disabled={busy}>
               <p className="quote-hint">
-                {saved.previous
-                  ? "Based on the quotation sent " + when(saved.lastSent!) + "."
-                  : saved.lastSent
-                    ? "The earlier email wasn’t saved. Check the amount and package before sending."
-                    : "Your client’s requested budget is " + quote.budget + "."}{" "}
+                {saved.suggested && draft.deliverables === saved.draft.deliverables
+                  ? "Suggested Haldi + Half Saree package. Please check all six deliverables and the amount."
+                  : saved.previous
+                    ? "Based on the quotation sent " + when(saved.lastSent!) + "."
+                    : saved.lastSent
+                      ? "The earlier email wasn’t saved. Check the amount and package before sending."
+                      : "Your client’s requested budget is " + quote.budget + "."}{" "}
                 Each send is a standalone quotation.
               </p>
               <div className="quotation-fields">
@@ -201,21 +265,22 @@ export function QuotationComposer({ quote, petal, onSent }: Props) {
                 />
               </label>
               <div className="quotation-row">
-                <h3>Deliverables</h3>
+                <h3 tabIndex={-1} ref={deliverablesHeading}>
+                  Deliverables ({draft.deliverables.length})
+                </h3>
                 {petal && (
                   <button
                     type="button"
                     className="console-secondary"
                     onClick={() => {
-                      if (
-                        JSON.stringify(draft.deliverables) !== JSON.stringify(saved.draft.deliverables) &&
-                        !confirm("Replace the current deliverables with this package?")
-                      )
+                      if (!confirm("Replace the deliverables in this draft? The other fields will stay the same."))
                         return;
-                      edit({ deliverables: ceremonyPackage() });
+                      edit({
+                        deliverables: isCeremony ? newQuotation(true, null).deliverables : ceremonyPackage(),
+                      });
                     }}
                   >
-                    Use Haldi + Half Saree package
+                    {isCeremony ? "Use family portraits" : "Use Haldi + Half Saree package"}
                   </button>
                 )}
               </div>
@@ -298,22 +363,19 @@ export function QuotationComposer({ quote, petal, onSent }: Props) {
         {draft && (
           <footer>
             {preview ? (
-              <button
-                type="button"
-                className="console-secondary"
-                disabled={busy}
-                onClick={() => {
-                  setPreview(undefined);
-                  setError("");
-                }}
-              >
-                <ArrowLeft size={15} />
-                Edit
+              <button type="button" className="console-secondary" disabled={busy} onClick={() => showEditor()}>
+                <Pencil size={15} />
+                Edit quotation
               </button>
             ) : (
               <span>The studio will receive a copy</span>
             )}
-            <button type="button" className="console-action" disabled={busy} onClick={reviewOrSend}>
+            <button
+              type="button"
+              className="console-action"
+              disabled={busy || (!!preview && !preview.review)}
+              onClick={reviewOrSend}
+            >
               {preview ? (
                 <>
                   <Send size={16} />

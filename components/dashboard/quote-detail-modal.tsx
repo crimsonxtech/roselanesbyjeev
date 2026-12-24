@@ -77,11 +77,13 @@ function makeDraft(quote: QuoteWithRelations): QuoteEditDraft {
 
 export function QuoteDetailModal({
   quote,
+  previewOnOpen,
   onClose,
   onQuoteUpdated,
   onQuoteDeleted,
 }: {
   quote: QuoteWithRelations;
+  previewOnOpen: boolean;
   onClose: () => void;
   onQuoteUpdated: (quote: QuoteWithRelations) => void;
   onQuoteDeleted: (quoteId: string) => void;
@@ -366,7 +368,7 @@ export function QuoteDetailModal({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--secondary)]/40 px-3 py-2 text-xs font-semibold text-[var(--secondary-light)] hover:bg-[var(--secondary)]/10"
                 >
                   <Pencil size={14} />
-                  Edit
+                  Edit<span className="hidden sm:inline">request</span>
                 </button>
                 <button
                   type="button"
@@ -871,7 +873,7 @@ export function QuoteDetailModal({
               </div>
 
               {quote.status === "ACCEPTED" && !confirmingDelete && (
-                <QuotationComposer key={quote.id} quote={quote} petal={petal} onSent={onQuoteUpdated} />
+                <QuotationComposer key={quote.id} quote={quote} petal={petal} onSent={onQuoteUpdated} previewOnOpen={previewOnOpen} />
               )}
               <div className="space-y-3">
                 {quote.events.map((ev) => (

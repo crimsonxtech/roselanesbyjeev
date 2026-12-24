@@ -5,7 +5,7 @@ import { studioRoute, isPetal } from "@/lib/studio-server";
 import { NextResponse } from "next/server";
 import { getResend } from "@/lib/resend";
 import { studioDb } from "@/lib/prisma";
-import { newQuotation, quotationKey, validateQuotation, type QuotationDraft } from "@/lib/quotation-draft";
+import { quotationForRequest, quotationKey, validateQuotation, type QuotationDraft } from "@/lib/quotation-draft";
 import { quotationEmail } from "@/lib/quotation-email";
 
 const failure = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -19,14 +19,20 @@ async function getDraft(request: Request) {
   const db = studioDb();
   const quote = await db.quote.findUnique({
     where: { id },
-    select: { status: true, price: true, confirmationSentAt: true },
+    select: {
+      status: true,
+      price: true,
+      confirmationSentAt: true,
+      message: true,
+      events: { select: { label: true } },
+    },
   });
   if (!quote) return failure("Quote not found.", 404);
   if (quote.status !== "ACCEPTED") return unavailable();
   const last = await db.siteContent.findUnique({ where: { section: quotationKey(id) } });
   return NextResponse.json(
     {
-      draft: last?.data ?? newQuotation(isPetal(), quote.price),
+      ...quotationForRequest(isPetal(), quote, last?.data as QuotationDraft | undefined),
       previous: !!last,
       lastSent: last?.updatedAt ?? quote.confirmationSentAt,
     },
@@ -41,7 +47,7 @@ async function handlePOST(request: Request) {
   if (body.action !== "preview" && body.action !== "send")
     return failure("Open the quotation editor and preview the email first.");
   const draft: QuotationDraft = body.draft;
-  const invalid = validateQuotation(draft);
+  const invalid = validateQuotation(draft, body.action);
   if (invalid) return failure(invalid);
   const db = studioDb();
   const include = { events: { include: { services: true } }, addOns: true } as const;
@@ -68,7 +74,12 @@ async function handlePOST(request: Request) {
     .update(JSON.stringify([isPetal(), quote.id, quote.confirmationSentAt, message]))
     .digest("hex");
   if (body.action === "preview")
-    return NextResponse.json({ review, to, subject: message.subject, html: message.html });
+    return NextResponse.json({
+      review: draft.price ? review : null,
+      to,
+      subject: message.subject,
+      html: message.html,
+    });
   const stale = () =>
     failure("This quotation has changed or was already sent. Reopen it and review the latest details.", 409);
   if (body.review !== review) return stale();

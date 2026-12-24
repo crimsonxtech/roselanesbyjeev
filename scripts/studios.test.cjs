@@ -186,3 +186,36 @@ test("Awaiting Client emails render the edited amount and every selected deliver
     assert.doesNotMatch(html,/Petal Stories/);
   });
 });
+
+test("Preview preloads the ceremony package for Petal Stories and preserves negotiated drafts", () => {
+  const { quotationForRequest, newQuotation, ceremonyPackage, validateQuotation } = load("@/lib/quotation-draft.ts");
+  const { quotationEmail } = load("@/lib/quotation-email.ts");
+  const quote = {
+    name: "Client", price: null, confirmationSentAt: new Date(), message: null, addOns: [],
+    events: [{ label: "Family", date: "", venue: "", services: [] }],
+  };
+  withStudio(true, () => {
+    const { draft, suggested } = quotationForRequest(true, quote);
+    assert.equal(suggested, true);
+    assert.deepEqual(draft.deliverables, ceremonyPackage());
+    assert.equal(validateQuotation(draft, "preview"), "");
+    assert.ok(validateQuotation(draft, "send"));
+    const html = quotationEmail(quote, draft);
+    assert.match(html, /Amount pending/);
+    assert.doesNotMatch(html, /₹0|Family portraits/);
+    for (const item of draft.deliverables) assert.ok(html.includes(item.details));
+
+    const first = { ...quote, confirmationSentAt: null };
+    assert.equal(quotationForRequest(true, first).suggested, false);
+    assert.equal(quotationForRequest(true, { ...first, message: "HALDI & Half-Saree" }).suggested, true);
+    assert.equal(quotationForRequest(true, { ...quote, events: [{label: "Newborn"}] }).suggested, false);
+    const old = { ...newQuotation(true, 61000), subject: "Our offer" };
+    assert.deepEqual(quotationForRequest(true, quote, old), {draft: old, suggested: false});
+    old.deliverables[0].details = "Family portraits as agreed for your session.";
+    const updated = quotationForRequest(true, quote, old);
+    assert.deepEqual(updated.draft, { ...old, deliverables: ceremonyPackage() });
+    const negotiated = { ...updated.draft, deliverables: updated.draft.deliverables.slice(0, 2) };
+    assert.deepEqual(quotationForRequest(true, quote, negotiated), {draft: negotiated, suggested: false});
+  });
+  assert.deepEqual(quotationForRequest(false, quote).draft, newQuotation(false, null));
+});

@@ -47,7 +47,7 @@ export function ceremonyPackage(): Deliverable[] {
     {
       group: "Videos",
       title: "Cinematic short film",
-      details: "One 5–7 minute film bringing together highlights from both ceremonies.",
+      details: "One edited 5–7 minute cinematic film combining highlights from both ceremonies.",
     },
     {
       group: "Videos",
@@ -77,7 +77,7 @@ export function newQuotation(petal: boolean, price: number | null): QuotationDra
       studio +
       ". Here is your quotation with the services and deliverables included in your package.",
     deliverables: petal
-      ? [{ group: "Photos", title: "Family portraits", details: "Family portraits as agreed for your session." }]
+      ? [{ group: "Photos", title: "Family portraits", details: "Edited family portraits from your session." }]
       : DEFAULT_DELIVERABLES.slice(0, 3).map((item, i) => {
           const [title, ...details] = item.split("\n");
           return { group: i === 0 ? "Photos" : "Videos", title, details: details.join("\n") };
@@ -87,8 +87,46 @@ export function newQuotation(petal: boolean, price: number | null): QuotationDra
   };
 }
 
-export function validateQuotation(draft: QuotationDraft) {
-  if (!draft || !Number.isSafeInteger(draft.price) || draft.price < 1 || draft.price > 999999999)
+type RequestDetails = {
+  price: number | null;
+  confirmationSentAt: Date | null;
+  events: { label: string }[];
+  message: string | null;
+};
+
+export function quotationForRequest(petal: boolean, quote: RequestDetails, saved?: QuotationDraft) {
+  const defaults = newQuotation(petal, quote.price);
+  const draft = saved ?? defaults;
+  if (!petal) return { draft, suggested: false };
+
+  // Older emails stored only a send date. The public form also used "Family"
+  // for ceremonies, so an older request can have no specific event labels.
+  const description = [...quote.events.map((event) => event.label), quote.message].join(" ");
+  const haldi = /\bhaldi\b/i.test(description);
+  const halfSaree = /\bhalf[\s-]*sa(?:ree|ri)\b/i.test(description);
+  const legacy = !!quote.confirmationSentAt || !!saved;
+  const generic = quote.events.every(({ label }) =>
+    /^(family( session)?|other|session|event)$/i.test(label.trim()),
+  );
+  const ceremony = (haldi && halfSaree) || (legacy && (haldi || halfSaree || generic));
+  // Only upgrade the old placeholder. A newly chosen family package must survive reopening.
+  const first = draft.deliverables[0];
+  const placeholder =
+    draft.deliverables.length === 1 &&
+    first.group === "Photos" &&
+    first.title === "Family portraits" &&
+    first.details === "Family portraits as agreed for your session.";
+  if (!ceremony || (saved && draft.deliverables.length && !placeholder)) return { draft, suggested: false };
+  return { draft: { ...draft, deliverables: ceremonyPackage() }, suggested: true };
+}
+
+export function validateQuotation(draft: QuotationDraft, mode: "preview" | "send" = "send") {
+  if (
+    !draft ||
+    !Number.isSafeInteger(draft.price) ||
+    draft.price < (mode === "preview" ? 0 : 1) ||
+    draft.price > 999999999
+  )
     return "Enter the quotation amount in whole rupees.";
   if (
     typeof draft.subject !== "string" ||
