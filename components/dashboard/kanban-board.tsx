@@ -2,7 +2,7 @@
 import { dashboardFetch } from "./studio";
 
 import {
-  Eye,
+  FileText,
   Inbox,
   CalendarCheck,
   Camera,
@@ -55,10 +55,7 @@ type Move = (id: string, status: QuoteStatus) => void;
 
 export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelations[] }) {
   const [quotes, setQuotes] = React.useState(initialQuotes);
-  const [selected, setSelected] = React.useState<{ quote: QuoteWithRelations; preview: boolean } | null>(null);
-  function openRequest(quote: QuoteWithRelations, preview = false) {
-    setSelected({ quote, preview });
-  }
+  const [selected, openRequest] = React.useState<QuoteWithRelations | null>(null);
   const [pendingId, setPendingId] = React.useState<string | null>(null);
 
   const [search, setSearch] = React.useState("");
@@ -129,7 +126,7 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
 
   function handleQuoteDeleted(quoteId: string) {
     setQuotes((prev) => prev.filter((q) => q.id !== quoteId));
-    setSelected(null);
+    openRequest(null);
   }
 
   return (
@@ -240,7 +237,7 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
                 </span>
                 <ArrowRight size={16} />
               </button>
-              <StageSelect quote={q} move={move} disabled={!!pendingId} onPreview={() => openRequest(q, true)} />
+              <StageSelect quote={q} move={move} disabled={!!pendingId} onQuotation={() => openRequest(q)} />
             </div>
           ))}
         </div>
@@ -264,9 +261,8 @@ export function KanbanBoard({ quotes: initialQuotes }: { quotes: QuoteWithRelati
 
       {selected && (
         <QuoteDetailModal
-          quote={selected.quote}
-          previewOnOpen={selected.preview}
-          onClose={() => setSelected(null)}
+          quote={selected}
+          onClose={() => openRequest(null)}
           onQuoteUpdated={handleQuoteUpdated}
           onQuoteDeleted={handleQuoteDeleted}
         />
@@ -288,7 +284,7 @@ function Column({
   label: string;
   items: QuoteWithRelations[];
   pendingId: string | null;
-  onCardClick: (q: QuoteWithRelations, preview?: boolean) => void;
+  onCardClick: (q: QuoteWithRelations) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
 
@@ -307,14 +303,7 @@ function Column({
         </div>
       ) : (
         items.map((q) => (
-          <QuoteCard
-            key={q.id}
-            quote={q}
-            disabled={!!pendingId}
-            move={move}
-            onClick={() => onCardClick(q)}
-            onPreview={() => onCardClick(q, true)}
-          />
+          <QuoteCard key={q.id} quote={q} disabled={!!pendingId} move={move} onClick={() => onCardClick(q)} />
         ))
       )}
     </section>
@@ -325,12 +314,12 @@ function StageSelect({
   quote,
   move,
   disabled,
-  onPreview,
+  onQuotation,
 }: {
   quote: QuoteWithRelations;
   move: Move;
   disabled: boolean;
-  onPreview: () => void;
+  onQuotation: () => void;
 }) {
   return (
     <>
@@ -339,9 +328,9 @@ function StageSelect({
           type="button"
           className="console-secondary request-preview"
           disabled={disabled}
-          onClick={onPreview}
+          onClick={onQuotation}
         >
-          <Eye size={16} /> Preview email
+          <FileText size={16} /> {quote.confirmationSentAt ? "Open quotation" : "Prepare quotation"}
         </button>
       )}
       <select
@@ -365,13 +354,11 @@ function QuoteCard({
   quote,
   disabled,
   onClick,
-  onPreview,
   move,
 }: {
   quote: QuoteWithRelations;
   disabled: boolean;
   onClick: () => void;
-  onPreview: () => void;
   move: Move;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: quote.id, disabled });
@@ -394,7 +381,12 @@ function QuoteCard({
             timeZone: "Asia/Kolkata",
           })}
         </small>
-        {isEmailPending(quote) && (
+        {quote.status === "ACCEPTED" && quote.confirmationSentAt && (
+          <small>
+            <CheckCheck size={14} /> Sent{quote.price ? " · ₹" + quote.price.toLocaleString("en-IN") : ""}
+          </small>
+        )}
+        {quote.status !== "ACCEPTED" && isEmailPending(quote) && (
           <small className="text-amber-400">
             <Mail size={13} /> Email not sent
           </small>
@@ -408,7 +400,7 @@ function QuoteCard({
           </>
         )}
       </button>
-      <StageSelect quote={quote} move={move} disabled={disabled} onPreview={onPreview} />
+      <StageSelect quote={quote} move={move} disabled={disabled} onQuotation={onClick} />
     </article>
   );
 }

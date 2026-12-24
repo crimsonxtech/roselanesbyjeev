@@ -7,7 +7,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { Minus, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock";
-import { QuotationComposer } from "./quotation-composer";
+import { QuotationComposer, PreviousEmails } from "./quotation-composer";
 import { PRODUCTION_STAGE_LABELS } from "@/lib/quote-status";
 import type { QuoteWithRelations } from "./kanban-board";
 import type { EventProductionStage } from "@/generated/prisma/client";
@@ -77,19 +77,18 @@ function makeDraft(quote: QuoteWithRelations): QuoteEditDraft {
 
 export function QuoteDetailModal({
   quote,
-  previewOnOpen,
   onClose,
   onQuoteUpdated,
   onQuoteDeleted,
 }: {
   quote: QuoteWithRelations;
-  previewOnOpen: boolean;
   onClose: () => void;
   onQuoteUpdated: (quote: QuoteWithRelations) => void;
   onQuoteDeleted: (quoteId: string) => void;
 }) {
   const petal = usePetal();
-  useBodyScrollLock(true);
+  const panel = React.useRef<HTMLDivElement>(null);
+  useBodyScrollLock(true, panel);
 
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState<QuoteEditDraft>(() => makeDraft(quote));
@@ -322,8 +321,18 @@ export function QuoteDetailModal({
     }
   }
 
+  if (quote.status === "ACCEPTED" && !editing && !confirmingDelete) {
+    return createPortal(
+      <div ref={panel}>
+        <QuotationComposer key={quote.id} quote={quote} petal={petal} onSent={onQuoteUpdated}
+          onClose={onClose} onEdit={startEditing}
+          onDelete={() => { setDeleteError(null); setConfirmingDelete(true); }} />
+      </div>, document.body
+    );
+  }
+
   return createPortal(
-    <div
+    <div ref={panel}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4"
       style={{ touchAction: "pan-y" }}
     >
@@ -832,7 +841,7 @@ export function QuoteDetailModal({
                   </p>
                   <p className="mt-1 text-xs text-[var(--cream)]/60">
                     This permanently removes {quote.name}&apos;s request, including its
-                    events, services and add-ons, from the database. This cannot be
+                    events, services, email history and drafts. This cannot be
                     undone.
                   </p>
                   {deleteError && (
@@ -872,9 +881,7 @@ export function QuoteDetailModal({
                 </span>
               </div>
 
-              {quote.status === "ACCEPTED" && !confirmingDelete && (
-                <QuotationComposer key={quote.id} quote={quote} petal={petal} onSent={onQuoteUpdated} previewOnOpen={previewOnOpen} />
-              )}
+              {!confirmingDelete && (quote.confirmationSentAt || quote.price != null) && <PreviousEmails id={quote.id} />}
               <div className="space-y-3">
                 {quote.events.map((ev) => (
                   <div

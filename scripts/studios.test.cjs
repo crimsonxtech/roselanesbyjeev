@@ -219,3 +219,36 @@ test("Preview preloads the ceremony package for Petal Stories and preserves nego
   });
   assert.deepEqual(quotationForRequest(false, quote).draft, newQuotation(false, null));
 });
+
+test("Saving, negotiating and resending identical quotations preserve separate sent emails", () => {
+  const { newQuotation } = load("@/lib/quotation-draft.ts");
+  const { readQuotation, updateQuotation } = load("@/lib/quotation-history.ts");
+  const now = new Date("2026-12-20T12:00:00Z");
+  const request = { price: null, events: [], message: null, confirmationSentAt: null };
+  for (const petal of [true, false]) {
+    const draft = newQuotation(petal, 65000);
+    const message = { subject: draft.subject, to: ["client@example.invalid"] };
+    const first = updateQuotation([], draft, "save", now);
+    assert.equal(first.history.length, 0);
+    assert.equal(first.savedAt, now.toISOString());
+    const sent = updateQuotation(first.history, draft, "mail1", now, message);
+    const again = updateQuotation(sent.history, draft, "mail2", now, message);
+    assert.equal(sent.history.length, 1);
+    assert.equal(again.savedAt, null);
+    assert.deepEqual(again.history.map(item => item.id), ["mail2", "mail1"]);
+    const changed = { ...draft, price: 58500, subject: "Your package" };
+    const saved = updateQuotation(again.history, changed, "save2", now);
+    const restored = readQuotation(petal, request, {data: saved, updatedAt: now});
+    assert.deepEqual(restored.draft, changed);
+    assert.deepEqual(restored.history, again.history);
+    const final = updateQuotation(restored.history, restored.draft, "mail3", now, {...message, subject:changed.subject});
+    assert.deepEqual(final.history.map(item => item.price), [58500, 65000, 65000]);
+    assert.deepEqual(final.history.map(item => item.subject), [changed.subject, draft.subject, draft.subject]);
+    const previous = readQuotation(petal, request, {data: draft, updatedAt: now});
+    assert.equal(previous.history[0].id, null);
+    assert.equal(previous.history[0].price, draft.price);
+    const old = readQuotation(petal, {...request, confirmationSentAt: now}, null);
+    assert.equal(old.history[0].sentAt, now.toISOString());
+    assert.equal(old.history[0].price, null);
+  }
+});

@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Eye, Pencil, Plus, Send, Trash2, X } from "lucide-react";
+
+import { useEffect, useRef, useState } from "react";
+import { CalendarDays, Check, ChevronDown, FileText, History, Pencil, Plus, Send, Trash2, X } from "lucide-react";
 import {
   ceremonyPackage,
   groups,
@@ -9,22 +10,23 @@ import {
   type Deliverable,
   type QuotationDraft,
 } from "@/lib/quotation-draft";
+import type { QuotationPreview, QuotationState, SentQuotation } from "@/lib/quotation-history";
 import type { QuoteWithRelations } from "./kanban-board";
 import { PETAL_HOST } from "@/lib/studios";
 import { dashboardFetch } from "./studio";
 
 type Props = {
-  previewOnOpen: boolean;
   quote: QuoteWithRelations;
   petal: boolean;
   onSent: (quote: QuoteWithRelations) => void;
+  onClose: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
 };
-type Preview = { review: string | null; html: string; subject: string; to: string[] };
-type Saved = { suggested: boolean; draft: QuotationDraft; lastSent: string | null; previous: boolean };
 const endpoint = "/api/quote/confirm";
+const readUrl = (id: string) => endpoint + "?quoteId=" + encodeURIComponent(id);
 const money = (n: number) => "₹" + n.toLocaleString("en-IN");
-const when = (date: string | Date) =>
-  new Date(date).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+const when = (date: string) => new Date(date).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
 async function call<T>(url: string, body?: object): Promise<T> {
   const response = await dashboardFetch(
@@ -38,359 +40,609 @@ async function call<T>(url: string, body?: object): Promise<T> {
   return result;
 }
 
-function loadPreview(quoteId: string, draft: QuotationDraft) {
-  return call<Preview>(endpoint, { action: "preview", quoteId, draft });
+function EmailView({ html, title }: { html: string; title: string }) {
+  return (
+    <iframe
+      className="qt-email"
+      title={title}
+      sandbox=""
+      srcDoc={html.replace(
+        `src="https://${PETAL_HOST}/petalstories/logo-email.png"`,
+        'src="/petalstories/logo-email.png"',
+      )}
+    />
+  );
 }
 
-export function QuotationComposer({ quote, petal, onSent, previewOnOpen }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const deliverablesHeading = useRef<HTMLHeadingElement>(null);
-  const [draft, setDraft] = useState<QuotationDraft>();
-  const [saved, setSaved] = useState<Saved>();
-  const [preview, setPreview] = useState<Preview>();
-  const [busy, setBusy] = useState(false);
+function HistoryEntry({ entry, quoteId, position }: { entry: SentQuotation; quoteId: string; position: number }) {
+  const [open, setOpen] = useState(false);
+  const [html, setHtml] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
+  async function toggle() {
+    setOpen(!open);
+    if (open || html || !entry.id) return;
+    setError("");
+    try {
+      const copy = await call<{ html: string }>(readUrl(quoteId) + "&messageId=" + encodeURIComponent(entry.id));
+      setHtml(copy.html);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  return (
+    <article className="qt-mail-entry">
+      <button type="button" aria-expanded={open} onClick={toggle}>
+        <span className="qt-mail-icon">
+          <Send size={16} />
+        </span>
+        <span>
+          <strong>{entry.subject}</strong>
+          <small>
+            #{position} · {when(entry.sentAt)}
+          </small>
+        </span>
+        {entry.price != null && <strong>{money(entry.price)}</strong>}
+        <ChevronDown size={17} />
+      </button>
+      {open &&
+        (!entry.id ? (
+          <p className="qt-note">Sent before email history was enabled. The original email isn’t available.</p>
+        ) : (
+          <>
+            <p className="qt-note">To · {entry.to.join(", ")}</p>
+            {error ? (
+              <p role="alert">{error}</p>
+            ) : html ? (
+              <EmailView title="Sent email" html={html} />
+            ) : (
+              <p role="status">Loading email…</p>
+            )}
+          </>
+        ))}
+    </article>
+  );
+}
+
+function HistoryList({ entries, id }: { entries: SentQuotation[]; id: string }) {
+  return (
+    <div className="qt-mail-list">
+      {entries.length === 0 ? (
+        <p className="qt-note">No quotations sent yet. Saved drafts are private.</p>
+      ) : (
+        entries.map((entry, index) => (
+          <HistoryEntry position={entries.length - index} key={entry.id ?? "legacy"} quoteId={id} entry={entry} />
+        ))
+      )}
+    </div>
+  );
+}
+
+export function PreviousEmails({ id }: { id: string }) {
+  const [entries, setEntries] = useState<SentQuotation[]>();
+  const [error, setError] = useState("");
+  return (
+    <details
+      className="qt-previous"
+      onToggle={(e) => {
+        if (!e.currentTarget.open || entries) return;
+        setError("");
+        call<SentQuotation[]>(readUrl(id) + "&history=1")
+          .then(setEntries)
+          .catch((e) => setError(e.message));
+      }}
+    >
+      <summary>Email history</summary>
+      {entries ? <HistoryList id={id} entries={entries} /> : error || "Loading…"}
+    </details>
+  );
+}
+
+function EmailEditor({
+  draft,
+  edit,
+  petal,
+}: {
+  draft: QuotationDraft;
+  edit: (change: Partial<QuotationDraft>) => void;
+  petal: boolean;
+}) {
   const isCeremony =
     petal &&
-    draft?.deliverables.length === 6 &&
+    draft.deliverables.length === 6 &&
     ceremonyPackage().every((item, i) => {
       const current = draft.deliverables[i];
       return item.group === current.group && item.title === current.title && item.details === current.details;
     });
-  const alreadySent = !!quote.confirmationSentAt || quote.price != null;
-  function edit(change: Partial<QuotationDraft>) {
-    if (!draft) return;
-    setError("");
-    setPreview(undefined);
-    setDraft({ ...draft, ...change });
+  function item(index: number, change: Partial<Deliverable>) {
+    edit({ deliverables: draft.deliverables.map((d, i) => (i === index ? { ...d, ...change } : d)) });
   }
-  function item(index: number, patch: Partial<Deliverable>) {
-    edit({ deliverables: draft?.deliverables.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) });
-  }
-  const open = useCallback(
-    async (showPreview: boolean) => {
-      if (dialog.current?.open) return;
-      setBusy(true);
-      setError("");
-      setSuccess(false);
-      setPreview(undefined);
-      setDraft(undefined);
-      setSaved(undefined);
-      dialog.current?.showModal();
-      try {
-        const result = await call<Saved>(endpoint + "?quoteId=" + encodeURIComponent(quote.id));
-        try {
-          if (showPreview) setPreview(await loadPreview(quote.id, result.draft));
-        } finally {
-          setDraft(result.draft);
-          setSaved(result);
+  return (
+    <div className="qt-editor">
+      <label>
+        Email subject
+        <input maxLength={180} value={draft.subject} onChange={(e) => edit({ subject: e.target.value })} />
+      </label>
+      <label>
+        Opening message
+        <textarea
+          rows={3}
+          maxLength={2000}
+          value={draft.introduction}
+          onChange={(e) => edit({ introduction: e.target.value })}
+        />
+      </label>
+      <div className="quotation-row">
+        <h3>Deliverables ({draft.deliverables.length})</h3>
+        {petal && (
+          <button
+            type="button"
+            className="console-secondary"
+            onClick={() => {
+              if (!confirm("Replace the deliverables in this draft? The other fields will stay the same.")) return;
+              edit({
+                deliverables: isCeremony ? newQuotation(true, null).deliverables : ceremonyPackage(),
+              });
+            }}
+          >
+            {isCeremony ? "Use family portraits" : "Use Haldi + Half Saree package"}
+          </button>
+        )}
+      </div>
+      {draft.deliverables.map((d, i) => (
+        <div className="quotation-item" key={i}>
+          <div className="quotation-row">
+            <select
+              aria-label={"Category " + (i + 1)}
+              value={d.group}
+              onChange={(e) => item(i, { group: e.target.value as Deliverable["group"] })}
+            >
+              {groups.map((group) => (
+                <option key={group}>{group}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              aria-label={"Remove deliverable " + (i + 1)}
+              className="icon-btn"
+              onClick={() => edit({ deliverables: draft.deliverables.filter((_, j) => i !== j) })}
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+          <input
+            aria-label={"Deliverable title " + (i + 1)}
+            placeholder="Title"
+            value={d.title}
+            maxLength={150}
+            onChange={(e) => item(i, { title: e.target.value })}
+          />
+          <textarea
+            aria-label={"Deliverable description " + (i + 1)}
+            placeholder="What the client will receive"
+            rows={2}
+            value={d.details}
+            maxLength={2000}
+            onChange={(e) => item(i, { details: e.target.value })}
+          />
+        </div>
+      ))}
+      <button
+        type="button"
+        disabled={draft.deliverables.length >= 40}
+        className="console-secondary"
+        onClick={() =>
+          edit({ deliverables: [...draft.deliverables, { group: "Photos", title: "", details: "" }] })
         }
-      } catch (e) {
-        setError((e as Error).message);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [quote.id],
+      >
+        <Plus size={16} />
+        Add deliverable
+      </button>
+      <label>
+        Terms and conditions (optional)
+        <textarea
+          rows={draft.terms ? 6 : 2}
+          maxLength={12000}
+          value={draft.terms}
+          placeholder="Separate terms with a blank line"
+          onChange={(e) => edit({ terms: e.target.value })}
+        />
+      </label>
+      <label>
+        Closing message
+        <textarea
+          rows={2}
+          maxLength={2000}
+          value={draft.closing}
+          onChange={(e) => edit({ closing: e.target.value })}
+        />
+      </label>
+    </div>
   );
-  const initiallyPreview = useRef(previewOnOpen);
+}
+
+function RequestInfo({
+  quote,
+  edit,
+  remove,
+  busy,
+}: {
+  quote: QuoteWithRelations;
+  edit: () => void;
+  remove: () => void;
+  busy: boolean;
+}) {
+  return (
+    <aside className="qt-info">
+      <details open>
+        <summary>
+          Client request <ChevronDown size={16} />
+        </summary>
+        <div>
+          <p>
+            {quote.email}
+            {quote.additionalEmail && (
+              <>
+                <br />
+                {quote.additionalEmail}
+              </>
+            )}
+            <br />
+            {quote.phone}
+          </p>
+          <div className="qt-budget">
+            <small>Requested budget</small>
+            <strong>{quote.budget}</strong>
+          </div>
+          {quote.events.map((ev) => (
+            <div key={ev.id} className="qt-event">
+              <strong>
+                <CalendarDays size={15} />
+                {ev.label}
+              </strong>
+              <small>{[ev.date, ev.timeOfDay, ev.venue].filter(Boolean).join(" · ")}</small>
+              {ev.services.map((s) => (
+                <p key={s.id}>
+                  {s.qty} × {s.name}
+                </p>
+              ))}
+            </div>
+          ))}
+          {!!quote.addOns.length && <p>Add-ons · {quote.addOns.map((a) => a.qty + " × " + a.name).join(", ")}</p>}
+          {quote.message && <p className="whitespace-pre-wrap">{quote.message}</p>}
+          <div className="quotation-row">
+            <button type="button" className="qt-link" disabled={busy} onClick={edit}>
+              <Pencil size={14} />
+              Edit request
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Delete request"
+              title="Delete request"
+              disabled={busy}
+              onClick={remove}
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        </div>
+      </details>
+    </aside>
+  );
+}
+
+export function QuotationComposer({ quote, petal, onSent, onClose, onEdit, onDelete }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<QuotationState>();
+  const [draft, setDraft] = useState<QuotationDraft>();
+  const [history, setHistory] = useState(false);
+  const [mode, setMode] = useState<"closed" | "edit" | "preview">("closed");
+  const [preview, setPreview] = useState<QuotationPreview>();
+  const [busy, setBusy] = useState<"save" | "send" | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [retry, setRetry] = useState(0);
+  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(state?.draft);
+  const recipients = [quote.email, quote.additionalEmail].filter(Boolean).map((x) => x!.trim().toLowerCase());
+  const latest = state?.history[0];
+  const version = state?.version;
   useEffect(() => {
-    if (initiallyPreview.current) {
-      initiallyPreview.current = false;
-      void open(true);
-    }
-  }, [open]);
-  function showEditor(atDeliverables = false) {
+    const el = dialog.current!;
+    el.showModal();
+    const info = el.querySelector<HTMLDetailsElement>(".qt-info details");
+    if (info && window.matchMedia("(max-width: 720px)").matches) info.open = false;
+    return () => el.close();
+  }, []);
+  useEffect(() => {
+    let active = true;
+    call<QuotationState>(readUrl(quote.id))
+      .then((result) => {
+        if (active) {
+          setState(result);
+          setDraft(result.draft);
+        }
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [quote.id, retry]);
+  useEffect(() => {
+    if (!dirty) return;
+    const guard = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [dirty]);
+  useEffect(() => {
+    if (mode !== "preview" || !draft || !version || history) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      call<QuotationPreview>(endpoint, { action: "preview", quoteId: quote.id, version, draft })
+        .then((result) => {
+          if (active) setPreview(result);
+        })
+        .catch((e) => {
+          if (active) setError(e.message);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [draft, version, mode, quote.id, history]);
+
+  function leave(next: () => void) {
+    if (!busy && (!dirty || confirm("Discard unsaved changes? Save the draft first to keep them."))) next();
+  }
+  function edit(patch: Partial<QuotationDraft>) {
+    if (!draft) return;
+    setDraft({ ...draft, ...patch });
     setPreview(undefined);
     setError("");
-    if (atDeliverables) {
-      requestAnimationFrame(() => {
-        deliverablesHeading.current?.focus({ preventScroll: true });
-        deliverablesHeading.current?.scrollIntoView({ block: "start" });
-      });
-    }
+    setNotice("");
   }
-  function close() {
-    if (busy) return;
-    if (
-      JSON.stringify(saved?.draft) !== JSON.stringify(draft) &&
-      !confirm("Discard your unsent quotation changes?")
-    )
-      return;
-    dialog.current?.close();
+  function show(next: typeof mode) {
+    setMode(next);
+    setError("");
+    setNotice("");
+    if (next !== "preview") setPreview(undefined);
+    scroll.current?.scrollTo({ top: 0 });
   }
-  async function reviewOrSend() {
-    if (!draft || busy) return;
-    const invalid = validateQuotation(draft, preview ? "send" : "preview");
+  async function submit(action: "save" | "send") {
+    if (!draft || !state || busy) return;
+    const sending = action === "send";
+    const invalid = validateQuotation(draft, sending ? "send" : "preview");
     if (invalid) {
       setError(invalid);
       return;
     }
-    setBusy(true);
+    setBusy(action);
     setError("");
+    setNotice("");
     try {
-      if (!preview) {
-        setPreview(await loadPreview(quote.id, draft));
-      } else {
-        const result = await call<{ sentAt: string; price: number }>(endpoint, {
-          action: "send",
-          review: preview.review,
-          quoteId: quote.id,
-          draft,
-        });
-        dialog.current?.close();
-        onSent({ ...quote, price: result.price, confirmationSentAt: new Date(result.sentAt) });
-        setSuccess(true);
+      const payload = { quoteId: quote.id, version: state.version, draft };
+      let review: string | null = null;
+      if (sending) {
+        const rendered = preview ?? (await call<QuotationPreview>(endpoint, { ...payload, action: "preview" }));
+        if (rendered.to.join(",") !== recipients.join(","))
+          throw Error("Recipients have changed. Refresh Studio before sending.");
+        review = rendered.review;
       }
+      const result = await call<QuotationState>(endpoint, { ...payload, action, review });
+      setState(result);
+      setDraft(result.draft);
+      show("closed");
+      if (sending) {
+        onSent({ ...quote, price: draft.price, confirmationSentAt: new Date(result.history[0].sentAt) });
+        setNotice("Quotation sent");
+      } else setNotice("Draft saved");
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
+
   return (
-    <>
-      <div className="quotation-entry">
-        <div role="status">
-          <strong>{success ? "Quotation sent" : alreadySent ? "Client quotation" : "Prepare a quotation"}</strong>
-          <p>
-            {quote.price != null && money(quote.price) + " · "}
-            {quote.confirmationSentAt
-              ? "Sent " + when(quote.confirmationSentAt)
-              : "Ready to review before sending"}
-          </p>
+    <dialog
+      className="qt"
+      ref={dialog}
+      aria-labelledby="qt-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        leave(onClose);
+      }}
+    >
+      <header className="qt-head">
+        <span className="qt-avatar">{quote.name.trim().slice(0, 1).toUpperCase()}</span>
+        <div>
+          <small>{petal ? "Petal Stories" : "Roselanes by Jeev"} · Awaiting client</small>
+          <h2 id="qt-title">{quote.name}</h2>
         </div>
-        <div className="quotation-row">
-          <button type="button" className="console-secondary" onClick={() => open(false)}>
-            <Pencil size={15} /> Edit quotation
-          </button>
-          <button type="button" className="console-action" onClick={() => open(true)}>
-            <Eye size={16} /> Preview email
-          </button>
-        </div>
-      </div>
-      <dialog
-        className="quotation-composer"
-        ref={dialog}
-        aria-labelledby="quotation-heading"
-        onCancel={(e) => {
-          e.preventDefault();
-          close();
-        }}
-      >
-        <header>
-          <div>
-            <small>
-              {petal ? "Petal Stories" : "Roselanes by Jeev"} · {quote.name}
-            </small>
-            <h2 id="quotation-heading">{preview ? "Email preview" : draft ? "Edit quotation" : "Quotation"}</h2>
-          </div>
-          <button type="button" className="icon-btn" disabled={busy} aria-label="Close quotation" onClick={close}>
-            <X size={18} />
-          </button>
-        </header>
-        {preview ? (
-          <div className="quotation-preview">
-            <div>
-              <p>To · {preview.to.join(", ")}</p>
-              <strong>{preview.subject}</strong>
-              <p className="quote-hint">
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="quotation-edit-items"
-                  onClick={() => showEditor(true)}
-                >
-                  Edit {draft?.deliverables.length}{" "}
-                  {draft?.deliverables.length === 1 ? "deliverable" : "deliverables"}
-                </button>
-                {saved?.suggested &&
-                  draft?.deliverables === saved.draft.deliverables &&
-                  " · Suggested Haldi + Half Saree package"}
-                {!preview.review && " · Edit the quotation to add the amount before sending."}
-              </p>
-            </div>
-            <iframe
-              title="Client email"
-              sandbox=""
-              srcDoc={preview.html.replace(
-                `src="https://${PETAL_HOST}/petalstories/logo-email.png"`,
-                'src="/petalstories/logo-email.png"',
-              )}
-            />
-          </div>
-        ) : draft && saved ? (
-          <div className="quotation-scroll">
-            <fieldset disabled={busy}>
-              <p className="quote-hint">
-                {saved.suggested && draft.deliverables === saved.draft.deliverables
-                  ? "Suggested Haldi + Half Saree package. Please check all six deliverables and the amount."
-                  : saved.previous
-                    ? "Based on the quotation sent " + when(saved.lastSent!) + "."
-                    : saved.lastSent
-                      ? "The earlier email wasn’t saved. Check the amount and package before sending."
-                      : "Your client’s requested budget is " + quote.budget + "."}{" "}
-                Each send is a standalone quotation.
-              </p>
-              <div className="quotation-fields">
-                <label>
-                  Quoted amount (₹)
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    inputMode="numeric"
-                    value={draft.price || ""}
-                    placeholder="Enter amount"
-                    onChange={(e) => edit({ price: Number(e.target.value) })}
-                  />
-                </label>
-                <label>
-                  Email subject
-                  <input
-                    maxLength={180}
-                    value={draft.subject}
-                    onChange={(e) => edit({ subject: e.target.value })}
-                  />
-                </label>
-              </div>
-              <label>
-                Opening message
-                <textarea
-                  rows={3}
-                  maxLength={2000}
-                  value={draft.introduction}
-                  onChange={(e) => edit({ introduction: e.target.value })}
-                />
-              </label>
-              <div className="quotation-row">
-                <h3 tabIndex={-1} ref={deliverablesHeading}>
-                  Deliverables ({draft.deliverables.length})
-                </h3>
-                {petal && (
-                  <button
-                    type="button"
-                    className="console-secondary"
-                    onClick={() => {
-                      if (!confirm("Replace the deliverables in this draft? The other fields will stay the same."))
-                        return;
-                      edit({
-                        deliverables: isCeremony ? newQuotation(true, null).deliverables : ceremonyPackage(),
-                      });
-                    }}
-                  >
-                    {isCeremony ? "Use family portraits" : "Use Haldi + Half Saree package"}
-                  </button>
-                )}
-              </div>
-              {draft.deliverables.map((d, i) => (
-                <div className="quotation-item" key={i}>
-                  <div className="quotation-row">
-                    <select
-                      aria-label={"Category " + (i + 1)}
-                      value={d.group}
-                      onChange={(e) => item(i, { group: e.target.value as Deliverable["group"] })}
-                    >
-                      {groups.map((group) => (
-                        <option key={group}>{group}</option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      aria-label={"Remove deliverable " + (i + 1)}
-                      className="icon-btn"
-                      onClick={() => edit({ deliverables: draft.deliverables.filter((_, j) => i !== j) })}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                  <input
-                    aria-label={"Deliverable title " + (i + 1)}
-                    placeholder="Title"
-                    value={d.title}
-                    maxLength={150}
-                    onChange={(e) => item(i, { title: e.target.value })}
-                  />
-                  <textarea
-                    aria-label={"Deliverable description " + (i + 1)}
-                    placeholder="What the client will receive"
-                    rows={2}
-                    value={d.details}
-                    maxLength={2000}
-                    onChange={(e) => item(i, { details: e.target.value })}
-                  />
-                </div>
-              ))}
-              <button
-                type="button"
-                disabled={draft.deliverables.length >= 40}
-                className="console-secondary"
-                onClick={() =>
-                  edit({ deliverables: [...draft.deliverables, { group: "Photos", title: "", details: "" }] })
-                }
-              >
-                <Plus size={16} />
-                Add deliverable
-              </button>
-              <label>
-                Terms and conditions (optional)
-                <textarea
-                  rows={draft.terms ? 6 : 2}
-                  maxLength={12000}
-                  value={draft.terms}
-                  placeholder="Separate terms with a blank line"
-                  onChange={(e) => edit({ terms: e.target.value })}
-                />
-              </label>
-              <label>
-                Closing message
-                <textarea
-                  rows={2}
-                  maxLength={2000}
-                  value={draft.closing}
-                  onChange={(e) => edit({ closing: e.target.value })}
-                />
-              </label>
-            </fieldset>
-          </div>
-        ) : busy ? (
-          <p role="status" className="p-5">
-            Opening quotation…
-          </p>
-        ) : null}
-        {error && <p role="alert">{error}</p>}
-        {draft && (
-          <footer>
-            {preview ? (
-              <button type="button" className="console-secondary" disabled={busy} onClick={() => showEditor()}>
-                <Pencil size={15} />
-                Edit quotation
-              </button>
-            ) : (
-              <span>The studio will receive a copy</span>
-            )}
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Close quotation"
+          disabled={!!busy}
+          onClick={() => leave(onClose)}
+        >
+          <X size={19} />
+        </button>
+      </header>
+      <div className="qt-layout">
+        <RequestInfo quote={quote} busy={!!busy} edit={() => leave(onEdit)} remove={() => leave(onDelete)} />
+        <section className="qt-body">
+          <div className="qt-tabs">
+            <button type="button" aria-pressed={!history} disabled={!!busy} onClick={() => setHistory(false)}>
+              <FileText size={17} />
+              Quotation
+            </button>
             <button
               type="button"
-              className="console-action"
-              disabled={busy || (!!preview && !preview.review)}
-              onClick={reviewOrSend}
+              aria-pressed={history}
+              disabled={!!busy || !state}
+              onClick={() => setHistory(true)}
             >
-              {preview ? (
-                <>
-                  <Send size={16} />
-                  {busy ? "Sending…" : "Send quotation"}
-                </>
-              ) : (
-                <>
-                  <Eye size={16} />
-                  {busy ? "Preparing…" : "Preview email"}
-                </>
-              )}
+              <History size={17} />
+              Email history <span>{state?.history.length ?? 0}</span>
             </button>
-          </footer>
-        )}
-      </dialog>
-    </>
+          </div>
+          <div className="qt-scroll" ref={scroll} key={String(history)}>
+            {!state || !draft ? (
+              error ? (
+                <button
+                  className="console-secondary"
+                  onClick={() => {
+                    setError("");
+                    setRetry((n) => n + 1);
+                  }}
+                >
+                  Try again
+                </button>
+              ) : (
+                <p role="status">Loading quotation…</p>
+              )
+            ) : history ? (
+              <HistoryList entries={state.history} id={quote.id} />
+            ) : (
+              <fieldset disabled={!!busy}>
+                <div className="qt-price">
+                  <label>
+                    Quotation amount
+                    <span>
+                      ₹
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="Enter amount"
+                        value={draft.price ? draft.price.toLocaleString("en-IN") : ""}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[₹,\s]/g, "");
+                          if (/^\d{0,9}$/.test(raw)) edit({ price: Number(raw) });
+                          else {
+                            edit({ price: 0 });
+                            setError("Use whole rupees, up to nine digits.");
+                          }
+                        }}
+                      />
+                    </span>
+                  </label>
+                  {latest && (
+                    <div>
+                      <small>Last sent{latest.price ? " · " + money(latest.price) : ""}</small>
+                      <span>{when(latest.sentAt)}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="qt-envelope">
+                  <div className="qt-envelope-title">
+                    <button
+                      type="button"
+                      aria-expanded={mode === "preview"}
+                      onClick={() => show(mode === "preview" ? "closed" : "preview")}
+                    >
+                      <ChevronDown size={17} />
+                      {mode === "preview" ? "Hide email preview" : "Preview email"}
+                    </button>
+                    <button
+                      type="button"
+                      className="qt-link"
+                      onClick={() => show(mode === "edit" ? "closed" : "edit")}
+                    >
+                      {mode === "edit" ? (
+                        <>
+                          <Check size={15} />
+                          Done editing
+                        </>
+                      ) : (
+                        <>
+                          <Pencil size={14} />
+                          Edit email
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <div className="qt-address">
+                    <small>To</small>
+                    <span>{recipients.join(", ")}</span>
+                    {mode !== "edit" && (
+                      <>
+                        <small>Subject</small>
+                        <strong>{draft.subject}</strong>
+                      </>
+                    )}
+                  </div>
+                  {mode === "preview" &&
+                    (preview ? (
+                      <EmailView title="Client email preview" html={preview.html} />
+                    ) : (
+                      !error && (
+                        <p className="qt-note" role="status">
+                          Preparing email…
+                        </p>
+                      )
+                    ))}
+                  {mode === "edit" && <EmailEditor petal={petal} draft={draft} edit={edit} />}
+                  {mode === "closed" && (
+                    <div className="qt-package">
+                      <strong>
+                        Deliverables <span>({draft.deliverables.length})</span>
+                      </strong>
+                      {draft.deliverables.map((d, i) => (
+                        <p key={i}>
+                          <Check size={14} />
+                          {d.title || "Untitled item"}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {state.suggested && draft.deliverables === state.draft.deliverables && (
+                  <p className="qt-note">
+                    Suggested Haldi + Half Saree package. Check the deliverables before sending.
+                  </p>
+                )}
+              </fieldset>
+            )}
+          </div>
+          {!history && error && <p role="alert">{error}</p>}
+          {!history && draft && state && (
+            <footer>
+              <small role="status">
+                {notice ||
+                  (dirty
+                    ? "Unsaved changes"
+                    : state.savedAt
+                      ? "Saved " + when(state.savedAt)
+                      : "Studio receives a copy")}
+              </small>
+              <button
+                type="button"
+                className="console-secondary"
+                disabled={!!busy || (!dirty && !!state.savedAt)}
+                onClick={() => submit("save")}
+              >
+                {busy === "save" ? "Saving…" : "Save draft"}
+              </button>
+              <button
+                type="button"
+                className="console-action"
+                disabled={!!busy || !draft.price}
+                onClick={() => submit("send")}
+              >
+                <Send size={16} />
+                {busy === "send" ? "Sending…" : latest ? "Send again" : "Send quotation"}
+              </button>
+            </footer>
+          )}
+        </section>
+      </div>
+    </dialog>
   );
 }

@@ -1,30 +1,10 @@
+import { mailPrefix } from "@/lib/quotation-history";
 import { quotationKey } from "@/lib/quotation-draft";
 import { studioRoute } from "@/lib/studio-server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { studioDb } from "@/lib/prisma";
-
-type Snapshot = {
-  name: string;
-  phone: string;
-  email: string;
-  additionalEmail: string;
-  budget: string;
-  message: string;
-  events: {
-    id: string;
-    label: string;
-    date: string;
-    timeOfDay: string;
-    venue: string;
-    services: { name: string; qty: number }[];
-  }[];
-  addOns: { name: string; qty: number }[];
-};
-
-const byName = (a: { name: string }, b: { name: string }) =>
-  a.name.localeCompare(b.name);
 
 function clampQty(value: unknown) {
   return Math.max(1, Math.min(5, Number(value) || 1));
@@ -115,8 +95,6 @@ async function handlePATCH(
     }
   }
 
-  // Normalise the incoming payload once, so the same values are used for
-  // both the change detection and the database writes.
   const incomingEvents = body.events.map(
     (event: {
       id?: string;
@@ -150,74 +128,8 @@ async function handlePATCH(
   try {
     const quote = await studioDb().$transaction(
       async (tx) => {
-        // Load the current quote so we can tell whether this save
-        // actually changed anything.
-        const current = await tx.quote.findUnique({
-          where: { id },
-          include: {
-            events: { include: { services: true } },
-            addOns: true,
-          },
-        });
-
-        if (!current) {
-          throw new Error("Quote not found.");
-        }
-
-        // ---- Change detection -------------------------------------------
-        const hasNewEvent = incomingEvents.some(
-          (event: { id?: string }) => !event.id
-        );
-
-        const before: Snapshot = {
-          name: current.name,
-          phone: current.phone,
-          email: current.email,
-          additionalEmail: current.additionalEmail ?? "",
-          budget: current.budget,
-          message: current.message ?? "",
-          events: current.events
-            .map((ev) => ({
-              id: ev.id,
-              label: ev.label,
-              date: ev.date ?? "",
-              timeOfDay: ev.timeOfDay ?? "",
-              venue: ev.venue ?? "",
-              services: ev.services
-                .map((s) => ({ name: s.name, qty: s.qty }))
-                .sort(byName),
-            }))
-            .sort((a, b) => a.id.localeCompare(b.id)),
-          addOns: current.addOns
-            .map((a) => ({ name: a.name, qty: a.qty }))
-            .sort(byName),
-        };
-
-        const after: Snapshot = {
-          name: String(body.name).trim(),
-          phone: String(body.phone).trim(),
-          email,
-          additionalEmail,
-          budget: String(body.budget).trim(),
-          message: String(body.message || "").trim(),
-          events: incomingEvents
-            .map((ev: (typeof incomingEvents)[number]) => ({
-              id: ev.id ?? "",
-              label: ev.label,
-              date: ev.date,
-              timeOfDay: ev.timeOfDay,
-              venue: ev.venue,
-              services: [...ev.services].sort(byName),
-            }))
-            .sort((a: { id: string }, b: { id: string }) =>
-              a.id.localeCompare(b.id)
-            ),
-          addOns: [...incomingAddOns].sort(byName),
-        };
-
-        const changed =
-          hasNewEvent || JSON.stringify(before) !== JSON.stringify(after);
-
+        const current = await tx.quote.findUnique({ where: { id }, select: { id: true } });
+        if (!current) throw new Error("Quote not found.");
         // ---- Writes -----------------------------------------------------
         const incomingIds = incomingEvents
           .map((event: { id?: string }) => event.id)
@@ -285,19 +197,16 @@ async function handlePATCH(
           });
         }
 
-        // Update the main quote.
-        // If anything changed, clear confirmationSentAt so the quotation
-        // email becomes "pending" again and can be re-sent with the changes.
+        // Editing a request doesn't erase when the last email was sent.
         return tx.quote.update({
           where: { id },
           data: {
-            name: after.name,
-            phone: after.phone,
+            name: String(body.name || "").trim(),
+            phone: String(body.phone || "").trim(),
             email,
             additionalEmail: additionalEmail || null,
-            budget: after.budget,
-            message: after.message,
-            ...(changed ? { confirmationSentAt: null } : {}),
+            budget: String(body.budget || "").trim(),
+            message: String(body.message || "").trim(),
           },
           include: {
             events: {
@@ -369,8 +278,10 @@ async function handleDELETE(
       // above already relies on this).
       await tx.quoteEvent.deleteMany({ where: { quoteId: id } });
       await tx.quoteAddOn.deleteMany({ where: { quoteId: id } });
-      await tx.siteContent.deleteMany({where:{section:quotationKey(id)}});
       await tx.quote.delete({ where: { id } });
+      await tx.siteContent.deleteMany({
+        where: { OR: [{ section: quotationKey(id) }, { section: { startsWith: mailPrefix(id) } }] },
+      });
     });
 
     return NextResponse.json({ success: true });
