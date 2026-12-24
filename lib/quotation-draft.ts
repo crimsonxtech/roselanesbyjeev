@@ -8,22 +8,34 @@ A traditional video of about 30 to 60 min each depending on the event, with the 
   `Note: Cloud deliverables will be available for 1 year from delivery`,
 ];
 
-const DEFAULT_TERMS = [
-  `Travel Expenses
+export function standardTerms(petal: boolean) {
+  const album = petal ? "1 Print Album (25 sheets)" : "2 Print Albums (25 sheets in each album)";
+  const terms = [
+    `Travel Expenses
 You shall arrange for the travel and accommodation of our shoot crew for all your events occurring in places away from our offices.`,
-  `Change of Plans
+    `Change of Plans
 Any change of plans or postponement of events will be accommodated with the best team available on the new dates and chargeable depending on the type of events and crew required.`,
-  `Event timings
+    `Event timings
 Any events happening at home will be considered within 6 hours. In case of any extension in timings, it has to be intimated in the group, not to the team.`,
-  `2 Print Albums (25 sheets in each album)
-Please note that the albums will be hand-picked and designed by us. We need you to suggest any changes within 3 days, after which, if no changes are suggested, they will go into printing. (₹10,000 for an extra album and ₹875 for each additional sheet in albums.)`,
-  `HDDs
+    `${album}
+Please note that the ${petal ? "album" : "albums"} will be hand-picked and designed by us. We need you to suggest any changes within 3 days, after which, if no changes are suggested, ${petal ? "it" : "they"} will go into printing. (₹10,000 for an extra album and ₹875 for each additional sheet in albums.)`,
+    `HDDs
 We need 2 hard drives from the client side. This helps us maintain a secure backup, and we will return your hard drives with all event raw data dumps and edited files.`,
-  `Food & Dining Coverage
+    `Food & Dining Coverage
 We don't cover food and dining areas, as the guests could feel inconvenienced being watched and recorded. We cover only the setups and keep the shots minimal.`,
-  `Cloud Expiry
+    `Cloud Expiry
 All the photos and videos shared on cloud will expire in 1 year from the date of delivery. Please download & save the data needed before they expire.`,
-];
+  ];
+  if (!petal) terms.unshift(DEFAULT_DELIVERABLES[3]);
+  return terms.join("\n\n");
+}
+
+export function termSections(text: string) {
+  return text
+    .trim()
+    .split(/\n\s*\n/)
+    .filter(Boolean);
+}
 
 export const groups = ["Photos", "Videos", "Print album", "Other"] as const;
 export type Deliverable = { group: (typeof groups)[number]; title: string; details: string };
@@ -82,7 +94,7 @@ export function newQuotation(petal: boolean, price: number | null): QuotationDra
           const [title, ...details] = item.split("\n");
           return { group: i === 0 ? "Photos" : "Videos", title, details: details.join("\n") };
         }),
-    terms: petal ? "" : [DEFAULT_DELIVERABLES[3], ...DEFAULT_TERMS].join("\n\n"),
+    terms: standardTerms(petal),
     closing: "To confirm your booking or discuss the package, please contact us by phone or email.",
   };
 }

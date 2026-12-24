@@ -164,7 +164,8 @@ test("Awaiting Client emails render the edited amount and every selected deliver
     assert.match(html,/₹65,000/);
     assert.match(html,/Mira &amp; Dev/);
     assert.match(html,/petalstories\/logo-email.png/);
-    assert.doesNotMatch(html,/Family portraits|Terms and Conditions|Roselanes by Jeev|previous quotation|follow-up/i);
+    assert.match(html,/Terms and Conditions/);
+    assert.doesNotMatch(html,/Family portraits|2 Print Albums|Roselanes by Jeev|previous quotation|follow-up/i);
     for(const item of draft.deliverables)assert.ok(html.includes(item.details));
     const edit={...draft,price:60000,introduction:"New price <today>",deliverables:draft.deliverables.slice(0,2)};
     const updated=quotationEmail(request,edit);
@@ -251,4 +252,56 @@ test("Saving, negotiating and resending identical quotations preserve separate s
     assert.equal(old.history[0].sentAt, now.toISOString());
     assert.equal(old.history[0].price, null);
   }
+});
+
+test("Petal quotation terms include one album, stay editable and leave saved emails alone", () => {
+  const {newQuotation, ceremonyPackage, termSections} = load("@/lib/quotation-draft.ts");
+  const {quotationEmail} = load("@/lib/quotation-email.ts");
+  const {readQuotation, updateQuotation} = load("@/lib/quotation-history.ts");
+  const now = new Date("2026-12-20T12:00:00Z");
+  const request = {name:"Client", price:65000, events:[], addOns:[], message:null, confirmationSentAt:now};
+  const draft = {...newQuotation(true, request.price), deliverables:ceremonyPackage()};
+  const sections = termSections(draft.terms);
+  assert.deepEqual(sections.map(s => s.split("\n")[0]), [
+    "Travel Expenses", "Change of Plans", "Event timings", "1 Print Album (25 sheets)",
+    "HDDs", "Food & Dining Coverage", "Cloud Expiry",
+  ]);
+  const html = withStudio(true, () => quotationEmail(request, draft));
+  for (const heading of ["1 Print Album (25 sheets)", "Food &amp; Dining Coverage", "Cloud Expiry"]) {
+    assert.equal(html.split(heading).length, 2);
+  }
+  assert.match(html,/One photo album/);
+  assert.match(html,/₹10,000 for an extra album and ₹875 for each additional sheet/);
+  assert.doesNotMatch(html,/2 Print Albums/);
+  assert.match(newQuotation(false, null).terms,/2 Print Albums \(25 sheets in each album\)/);
+
+  const blank = {...draft, terms:""};
+  const legacy = {revision:"old",draft:blank,savedAt:null,history:[{
+    id:"earlier",sentAt:now.toISOString(),price:65000,subject:blank.subject,to:["client@example.invalid"]
+  }]};
+  for (const old of [blank, legacy]) {
+    const record = readQuotation(true, request, {data:old, updatedAt:now});
+    assert.equal(record.draft.terms, draft.terms);
+    assert.equal(record.draft.price, 65000);
+  }
+  assert.equal(legacy.draft.terms, "");
+  assert.equal(readQuotation(true,request,{data:{...draft,terms:"Custom"},updatedAt:now}).draft.terms,"Custom");
+  const saved = updateQuotation(legacy.history, blank, "saved", now);
+  assert.equal(readQuotation(true,request,{data:saved,updatedAt:now}).draft.terms,"");
+  assert.deepEqual(saved.history,legacy.history);
+});
+
+test("Both studios place selected add-ons after deliverables and before the terms", () => {
+  const {newQuotation} = load("@/lib/quotation-draft.ts");
+  const {quotationEmail} = load("@/lib/quotation-email.ts");
+  for (const petal of [true,false]) withStudio(petal, () => {
+    const draft = newQuotation(petal, 45000);
+    const request = {name:"Client", events:[], addOns:[{name:"Prints & frames", qty:2}]};
+    const html = quotationEmail(request,draft);
+    const addOns = html.indexOf(">Add-ons</h2>");
+    assert.ok(addOns > html.indexOf(draft.deliverables.at(-1).title));
+    assert.ok(addOns < html.indexOf("Prints &amp; frames"));
+    assert.ok(html.indexOf("Prints &amp; frames") < html.indexOf("Terms and Conditions"));
+    assert.doesNotMatch(quotationEmail({...request,addOns:[]},draft),/>Add-ons</);
+  });
 });

@@ -1,4 +1,4 @@
-import { quotationForRequest, type QuotationDraft } from "./quotation-draft";
+import { quotationForRequest, standardTerms, type QuotationDraft } from "./quotation-draft";
 
 export type SentQuotation = {
   id: string | null;
@@ -10,6 +10,7 @@ export type SentQuotation = {
 
 export type QuotationRecord = {
   revision: string;
+  termsVersion?: 1;
   draft: QuotationDraft;
   savedAt: string | null;
   history: SentQuotation[];
@@ -28,10 +29,18 @@ export function readQuotation(
   row: { data: unknown; updatedAt: Date } | null,
 ): QuotationRecord & { suggested: boolean } {
   const previous = row?.data as QuotationRecord | QuotationDraft | undefined;
-  if (previous && "revision" in previous) return { ...previous, suggested: false };
+  // Older Petal drafts started with blank terms. Once edited or sent under
+  // this version, an intentionally empty terms field must stay empty.
+  function withTerms(draft: QuotationDraft) {
+    return petal && !draft.terms.trim() ? { ...draft, terms: standardTerms(true) } : draft;
+  }
+  if (previous && "revision" in previous) {
+    const draft = previous.termsVersion ? previous.draft : withTerms(previous.draft);
+    return { ...previous, draft, suggested: false };
+  }
   const sentAt = row?.updatedAt ?? quote.confirmationSentAt;
   return {
-    ...quotationForRequest(petal, quote, previous),
+    ...quotationForRequest(petal, quote, previous && withTerms(previous)),
     revision: "initial",
     savedAt: null,
     history: sentAt
@@ -58,6 +67,7 @@ export function updateQuotation(
   const timestamp = now.toISOString();
   return {
     revision,
+    termsVersion: 1,
     draft,
     savedAt: sent ? null : timestamp,
     history: sent

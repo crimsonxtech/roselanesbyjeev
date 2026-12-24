@@ -1,7 +1,7 @@
 import { studioEmail } from "@/lib/studio-email";
 import { isPetal } from "@/lib/studio-server";
 import { PETAL_HOST } from "@/lib/studios";
-import { groups, type QuotationDraft } from "./quotation-draft";
+import { groups, termSections, type QuotationDraft } from "./quotation-draft";
 
 type Service = { name: string; qty: number };
 type EventItem = { label: string; date: string; venue: string; services: Service[] };
@@ -86,7 +86,7 @@ function renderList(items: string[]) {
 function renderAddOns(items: Service[]) {
   if (!items?.length) return "";
   return studioEmail`
-    <h2 style="margin-top:30px;font:22px Georgia,serif;font-weight:400;color:#831132;">Add-ons</h2>
+    <h2 style="margin:32px 0 20px;font:700 25px Georgia,serif;color:#2b0510;">Add-ons</h2>
     <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
       ${items
         .map(
@@ -151,16 +151,14 @@ export function quotationEmail(quote: QuoteDetails, draft: QuotationDraft) {
 
           ${renderEvents(quote.events)}
 
-          ${renderAddOns(quote.addOns)}
-
-
           <h2 style="margin:32px 0 20px;font:700 25px Georgia,serif;color:#2b0510;">Deliverables</h2>
           ${renderDeliverables(draft)}
+          ${renderAddOns(quote.addOns)}
           ${
             draft.terms.trim()
               ? studioEmail`
             <h2 style="margin:32px 0 20px;font:700 25px Georgia,serif;color:#2b0510;">Terms and Conditions</h2>
-            ${renderList(draft.terms.trim().split(/\n\s*\n/))}
+            ${renderList(termSections(draft.terms))}
           `
               : ""
           }

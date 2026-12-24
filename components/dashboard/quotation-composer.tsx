@@ -6,6 +6,8 @@ import {
   ceremonyPackage,
   groups,
   newQuotation,
+  standardTerms,
+  termSections,
   validateQuotation,
   type Deliverable,
   type QuotationDraft,
@@ -137,15 +139,35 @@ export function PreviousEmails({ id }: { id: string }) {
   );
 }
 
+function QuotationAddOns({ items }: { items: QuoteWithRelations["addOns"] }) {
+  if (!items.length) return null;
+  return (
+    <div className="qt-package">
+      <strong>
+        Add-ons <span>({items.length})</span>
+      </strong>
+      {items.map((item) => (
+        <p key={item.id}>
+          <Check size={14} />
+          {item.qty} × {item.name}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function EmailEditor({
+  addOns,
   draft,
   edit,
   petal,
 }: {
+  addOns: QuoteWithRelations["addOns"];
   draft: QuotationDraft;
   edit: (change: Partial<QuotationDraft>) => void;
   petal: boolean;
 }) {
+  const defaultTerms = standardTerms(petal);
   const isCeremony =
     petal &&
     draft.deliverables.length === 6 &&
@@ -237,16 +259,30 @@ function EmailEditor({
         <Plus size={16} />
         Add deliverable
       </button>
-      <label>
-        Terms and conditions (optional)
-        <textarea
-          rows={draft.terms ? 6 : 2}
-          maxLength={12000}
-          value={draft.terms}
-          placeholder="Separate terms with a blank line"
-          onChange={(e) => edit({ terms: e.target.value })}
-        />
-      </label>
+      <QuotationAddOns items={addOns} />
+      <div className="quotation-row">
+        <label htmlFor="quotation-terms">Terms and conditions</label>
+        {draft.terms !== defaultTerms && (
+          <button
+            type="button"
+            className="qt-link"
+            onClick={() => {
+              if (draft.terms.trim() && !confirm("Replace the current terms with the standard terms?")) return;
+              edit({ terms: defaultTerms });
+            }}
+          >
+            {draft.terms.trim() ? "Restore standard terms" : "Add standard terms"}
+          </button>
+        )}
+      </div>
+      <textarea
+        id="quotation-terms"
+        rows={draft.terms ? 10 : 2}
+        maxLength={12000}
+        value={draft.terms}
+        placeholder="Separate terms with a blank line"
+        onChange={(e) => edit({ terms: e.target.value })}
+      />
       <label>
         Closing message
         <textarea
@@ -307,7 +343,6 @@ function RequestInfo({
               ))}
             </div>
           ))}
-          {!!quote.addOns.length && <p>Add-ons · {quote.addOns.map((a) => a.qty + " × " + a.name).join(", ")}</p>}
           {quote.message && <p className="whitespace-pre-wrap">{quote.message}</p>}
           <div className="quotation-row">
             <button type="button" className="qt-link" disabled={busy} onClick={edit}>
@@ -345,6 +380,7 @@ export function QuotationComposer({ quote, petal, onSent, onClose, onEdit, onDel
   const [retry, setRetry] = useState(0);
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(state?.draft);
   const recipients = [quote.email, quote.additionalEmail].filter(Boolean).map((x) => x!.trim().toLowerCase());
+  const sections = termSections(draft?.terms ?? "");
   const latest = state?.history[0];
   const version = state?.version;
   useEffect(() => {
@@ -588,7 +624,9 @@ export function QuotationComposer({ quote, petal, onSent, onClose, onEdit, onDel
                         </p>
                       )
                     ))}
-                  {mode === "edit" && <EmailEditor petal={petal} draft={draft} edit={edit} />}
+                  {mode === "edit" && (
+                    <EmailEditor addOns={quote.addOns} petal={petal} draft={draft} edit={edit} />
+                  )}
                   {mode === "closed" && (
                     <div className="qt-package">
                       <strong>
@@ -602,7 +640,25 @@ export function QuotationComposer({ quote, petal, onSent, onClose, onEdit, onDel
                       ))}
                     </div>
                   )}
+                  {mode === "closed" && <QuotationAddOns items={quote.addOns} />}
                 </div>
+                {mode === "closed" && sections.length > 0 && (
+                  <details className="qt-terms">
+                    <summary>
+                      Terms and conditions ({sections.length})
+                      <ChevronDown size={16} />
+                    </summary>
+                    {sections.map((section, index) => {
+                      const [heading, ...lines] = section.split("\n");
+                      return (
+                        <div key={index}>
+                          <strong>{heading}</strong>
+                          <p>{lines.join("\n")}</p>
+                        </div>
+                      );
+                    })}
+                  </details>
+                )}
                 {state.suggested && draft.deliverables === state.draft.deliverables && (
                   <p className="qt-note">
                     Suggested Haldi + Half Saree package. Check the deliverables before sending.

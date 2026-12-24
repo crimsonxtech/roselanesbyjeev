@@ -1291,6 +1291,10 @@
   padding: 14px 0 18px;
   font-size: 13px;
 }
+.qt-editor .qt-package {
+  margin: 0;
+  padding-bottom: 0;
+}
 .qt-package span {
   color: var(--muted);
 }
@@ -1299,6 +1303,35 @@
 }
 .qt-package svg {
   color: var(--success);
+}
+.qt-terms {
+  margin-top: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.qt-terms summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  font-weight: 620;
+  cursor: pointer;
+  color: var(--accent);
+}
+.qt-terms summary::-webkit-details-marker {
+  display: none;
+}
+.qt-terms[open] svg {
+  transform: rotate(180deg);
+}
+.qt-terms div {
+  margin: 0 16px 14px;
+}
+.qt-terms p {
+  margin-top: 4px;
+  white-space: pre-line;
+  color: var(--muted);
 }
 .qt-note {
   margin: 12px 0 0;
